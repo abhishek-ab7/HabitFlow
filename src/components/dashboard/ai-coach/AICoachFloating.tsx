@@ -43,13 +43,13 @@ export function AICoachFloating() {
           data-testid="mobile-add-entry-fab"
           onClick={handleMobileAddEntry}
           aria-label="Add Entry"
-          className="md:hidden fixed bottom-[76px] left-4 z-40 inline-flex items-center gap-1.5 h-11 px-4 rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/25 font-semibold text-xs active:scale-95 transition-transform"
+          className="md:hidden fixed bottom-[76px] right-4 z-40 inline-flex items-center gap-1.5 h-11 px-4 rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/25 font-semibold text-xs active:scale-95 transition-transform"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
           <span>Add Entry</span>
         </button>
       )}
-      <div className="fixed bottom-[76px] right-4 md:bottom-6 md:right-6 z-50 flex flex-col items-end gap-2.5">
+      <div className="fixed bottom-[76px] left-4 md:left-auto md:bottom-6 md:right-6 z-50 flex flex-col items-start md:items-end gap-2.5">
         {isExpanded ? (
           <div
             data-testid="ai-coach-floating-panel"

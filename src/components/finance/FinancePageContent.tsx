@@ -223,7 +223,7 @@ function FinanceHeaderActions(props: {
         Budgets
       </Button>
 
-      <Button type="button" size="sm" onClick={props.onOpenNewTx} className="inline-flex h-9 px-2.5 sm:px-3.5 rounded-xl gap-1.5 whitespace-nowrap">
+      <Button type="button" size="sm" onClick={props.onOpenNewTx} className="inline-flex ml-auto sm:ml-0 h-9 px-3.5 rounded-xl gap-1.5 whitespace-nowrap">
         <Plus className="w-4 h-4" />
         Add Entry
       </Button>
