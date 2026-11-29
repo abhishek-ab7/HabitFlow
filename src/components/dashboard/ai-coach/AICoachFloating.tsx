@@ -2,8 +2,8 @@
 
 import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
-import { usePathname } from 'next/navigation';
-import { Sparkles, X } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { Plus, Sparkles, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/providers/auth-provider';
 
@@ -19,6 +19,7 @@ const AskFinancesDrawer = dynamic(
 
 export function AICoachFloating() {
   const pathname = usePathname() ?? '';
+  const router = useRouter();
   const { user } = useAuth();
   const [isExpanded, setIsExpanded] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -26,8 +27,28 @@ export function AICoachFloating() {
   const isAppRoute = pathname !== '/' && pathname !== '/login' && !pathname.startsWith('/auth');
   if (!isAppRoute) return null;
 
+  const handleMobileAddEntry = () => {
+    if (pathname.startsWith('/finance')) {
+      window.dispatchEvent(new CustomEvent('open-finance-add-entry'));
+    } else {
+      router.push('/finance?add=1');
+    }
+  };
+
   return (
     <>
+      {!isExpanded && (
+        <button
+          type="button"
+          data-testid="mobile-add-entry-fab"
+          onClick={handleMobileAddEntry}
+          aria-label="Add Entry"
+          className="md:hidden fixed bottom-[76px] left-4 z-40 inline-flex items-center gap-1.5 h-11 px-4 rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/25 font-semibold text-xs active:scale-95 transition-transform"
+        >
+          <Plus className="w-4 h-4 stroke-[2.5]" />
+          <span>Add Entry</span>
+        </button>
+      )}
       <div className="fixed bottom-[76px] right-4 md:bottom-6 md:right-6 z-50 flex flex-col items-end gap-2.5">
         {isExpanded ? (
           <div
