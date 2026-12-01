@@ -1,77 +1,158 @@
-import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Activity, BarChart3, Sparkles } from 'lucide-react-native';
+import React, { useCallback, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+import { Activity, Award, CheckSquare, Sparkles, Wallet } from 'lucide-react-native';
+import type { AnalyticsRangeKey } from '@habitflow/core';
 import { useLifeOsAnalytics } from '@habitflow/controllers';
+import { RADII, SPACING } from '@habitflow/ui-tokens';
+import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
+import { Chip, ScreenHeader } from '../../components/ui';
+import { PulseTab } from '../../components/analytics/PulseTab';
+import { HabitsAnalyticsTab } from '../../components/analytics/HabitsAnalyticsTab';
+import { FinanceAnalyticsTab } from '../../components/analytics/FinanceAnalyticsTab';
+import { FitnessAnalyticsTab } from '../../components/analytics/FitnessAnalyticsTab';
+import { YearInReviewTab } from '../../components/analytics/YearInReviewTab';
+
+type AnalyticsTabId = 'pulse' | 'habits' | 'finance' | 'fitness' | 'year';
+
+const TABS: { id: AnalyticsTabId; label: string }[] = [
+  { id: 'pulse', label: 'Pulse' },
+  { id: 'habits', label: 'Habits' },
+  { id: 'finance', label: 'Finance' },
+  { id: 'fitness', label: 'Fitness' },
+  { id: 'year', label: 'Year' },
+];
+
+const RANGES: AnalyticsRangeKey[] = ['7d', '30d', '90d'];
 
 export default function AnalyticsTabScreen(): React.JSX.Element {
+  const insets = useSafeAreaInsets();
   const { tokens } = useAppTheme();
-  const snapshot = useLifeOsAnalytics('30d');
+  const { triggerSync } = useMobileApp();
+
+  const [activeTab, setActiveTab] = useState<AnalyticsTabId>('pulse');
+  const [range, setRange] = useState<AnalyticsRangeKey>('30d');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const snapshot = useLifeOsAnalytics(range);
+
+  const handleRefresh = useCallback(async () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    setRefreshing(true);
+    try {
+      await triggerSync();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [triggerSync]);
+
+  const handleTabChange = (tab: AnalyticsTabId) => {
+    if (tab === activeTab) return;
+    void Haptics.selectionAsync().catch(() => undefined);
+    setActiveTab(tab);
+  };
+
+  const handleRangeChange = (next: AnalyticsRangeKey) => {
+    if (next === range) return;
+    void Haptics.selectionAsync().catch(() => undefined);
+    setRange(next);
+  };
+
+  const renderTabIcon = (id: AnalyticsTabId, active: boolean) => {
+    const color = active ? tokens.primaryForeground : tokens.mutedForeground;
+    switch (id) {
+      case 'pulse':
+        return <Sparkles size={13} color={color} />;
+      case 'habits':
+        return <CheckSquare size={13} color={color} />;
+      case 'finance':
+        return <Wallet size={13} color={color} />;
+      case 'fitness':
+        return <Activity size={13} color={color} />;
+      case 'year':
+        return <Award size={13} color={color} />;
+    }
+  };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.title, { color: tokens.foreground }]}>Life OS Analytics</Text>
-        <Text style={[styles.subtitle, { color: tokens.mutedForeground }]}>
-          30-day unified score across Habits, Finance & Fitness
-        </Text>
+      <ScreenHeader
+        title="Analytics Hub"
+        subtitle={`${snapshot.window.label} · Life OS Score ${Math.round(snapshot.lifeOsScore)}/100`}
+        rightAction={
+          <View style={styles.rangeRow}>
+            {RANGES.map((r) => (
+              <Chip
+                key={r}
+                label={r}
+                selected={range === r}
+                onPress={() => handleRangeChange(r)}
+              />
+            ))}
+          </View>
+        }
+      />
 
-        <View style={[styles.heroCard, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-          <View style={styles.rowHeader}>
-            <Sparkles size={18} color={tokens.primary} />
-            <Text style={[styles.cardTitle, { color: tokens.foreground }]}>Unified Life OS Score</Text>
-          </View>
-          <Text style={[styles.scoreVal, { color: tokens.primary }]}>
-            {Math.round(snapshot.lifeOsScore)} / 100
-          </Text>
-          <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
-            Delta vs previous period: {snapshot.lifeOsScoreDelta >= 0 ? '+' : ''}
-            {Math.round(snapshot.lifeOsScoreDelta)} pts
-          </Text>
+      <View style={styles.segmentWrap}>
+        <View
+          style={[
+            styles.segmentBar,
+            { backgroundColor: tokens.card, borderColor: tokens.border },
+          ]}
+        >
+          {TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <Pressable
+                key={tab.id}
+                onPress={() => handleTabChange(tab.id)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                style={[
+                  styles.segmentBtn,
+                  active ? { backgroundColor: tokens.primary } : null,
+                ]}
+              >
+                {renderTabIcon(tab.id, active)}
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.segmentLabel,
+                    { color: active ? tokens.primaryForeground : tokens.mutedForeground },
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
+      </View>
 
-        <View style={styles.grid}>
-          <View style={[styles.pillarCard, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-            <BarChart3 size={16} color={tokens.success} />
-            <Text style={[styles.meta, { color: tokens.mutedForeground }]}>Habits</Text>
-            <Text style={[styles.pillarVal, { color: tokens.foreground }]}>
-              {Math.round(snapshot.habits.score)}
-            </Text>
-          </View>
-          <View style={[styles.pillarCard, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-            <Activity size={16} color={tokens.warning} />
-            <Text style={[styles.meta, { color: tokens.mutedForeground }]}>Fitness</Text>
-            <Text style={[styles.pillarVal, { color: tokens.foreground }]}>
-              {Math.round(snapshot.fitness.score)}
-            </Text>
-          </View>
-          <View style={[styles.pillarCard, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-            <BarChart3 size={16} color={tokens.info} />
-            <Text style={[styles.meta, { color: tokens.mutedForeground }]}>Finance</Text>
-            <Text style={[styles.pillarVal, { color: tokens.foreground }]}>
-              {Math.round(snapshot.finance.score)}
-            </Text>
-          </View>
-        </View>
-
-        <View style={[styles.heroCard, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-          <Text style={[styles.cardTitle, { color: tokens.foreground }]}>
-            Cross-Domain Signals ({snapshot.intelligence.alerts.length})
-          </Text>
-          {snapshot.intelligence.alerts.length === 0 ? (
-            <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
-              All systems balanced. Keep logging habits, meals, and spend to unlock correlations.
-            </Text>
-          ) : (
-            snapshot.intelligence.alerts.slice(0, 5).map((alert) => (
-              <View key={alert.id} style={[styles.alertRow, { borderTopColor: tokens.border }]}>
-                <Text style={[styles.alertTitle, { color: tokens.foreground }]}>{alert.title}</Text>
-                <Text style={[styles.meta, { color: tokens.mutedForeground }]}>{alert.description}</Text>
-              </View>
-            ))
-          )}
-        </View>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, 24) + 28 },
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              void handleRefresh();
+            }}
+            tintColor={tokens.primary}
+            colors={[tokens.primary]}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {activeTab === 'pulse' ? <PulseTab snapshot={snapshot} /> : null}
+        {activeTab === 'habits' ? <HabitsAnalyticsTab snapshot={snapshot} /> : null}
+        {activeTab === 'finance' ? <FinanceAnalyticsTab snapshot={snapshot} /> : null}
+        {activeTab === 'fitness' ? <FitnessAnalyticsTab snapshot={snapshot} /> : null}
+        {activeTab === 'year' ? <YearInReviewTab snapshot={snapshot} /> : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -79,17 +160,25 @@ export default function AnalyticsTabScreen(): React.JSX.Element {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  content: { padding: 16, gap: 14, paddingBottom: 32 },
-  title: { fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
-  subtitle: { fontSize: 13 },
-  heroCard: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 8 },
-  rowHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cardTitle: { fontSize: 14, fontWeight: '700' },
-  scoreVal: { fontSize: 32, fontWeight: '800', letterSpacing: -0.6 },
-  grid: { flexDirection: 'row', gap: 10 },
-  pillarCard: { flex: 1, borderRadius: 14, borderWidth: 1, padding: 12, gap: 4 },
-  pillarVal: { fontSize: 22, fontWeight: '800' },
-  meta: { fontSize: 12, lineHeight: 17 },
-  alertRow: { borderTopWidth: 1, paddingTop: 8, gap: 2 },
-  alertTitle: { fontSize: 13, fontWeight: '700' },
+  rangeRow: { flexDirection: 'row', gap: 6 },
+  segmentWrap: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm },
+  segmentBar: {
+    flexDirection: 'row',
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    padding: 4,
+    gap: 3,
+  },
+  segmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: RADII.md,
+  },
+  segmentLabel: { fontSize: 11, fontWeight: '700' },
+  content: { paddingHorizontal: SPACING.lg, paddingTop: SPACING.xs, gap: SPACING.md },
 });

@@ -1,0 +1,79 @@
+appId: tech.habitflow.app
+name: Finance Expense & Android SMS Capture E2E (Android)
+tags:
+  - finance
+  - sms-capture
+  - e2e
+---
+# Verifies manual ₹250 expense logging + on-device HDFC UPI SMS paste/import
+# and confirms both transactions appear in the Activity Ledger.
+
+- launchApp
+
+# Enter Offline Demo automatically if starting on the Login screen
+- runFlow:
+    when:
+      visible: "Continue Offline Demo"
+    commands:
+      - tapOn:
+          text: "Continue Offline Demo"
+
+# 1. Open Finance tab
+- tapOn:
+    text: "Finance"
+- assertVisible:
+    text: "Daily Safe Spend"
+
+# 2. Open Add Transaction sheet and log a ₹250 expense
+- tapOn:
+    text: "+ Transaction"
+- assertVisible:
+    text: "Add Transaction"
+- tapOn:
+    text: "0"
+- inputText: "250"
+- tapOn:
+    text: "Expense"
+- tapOn:
+    text: "Swiggy, Uber, Salary, Rent..."
+- inputText: "E2E Coffee"
+- hideKeyboard
+- tapOn:
+    text: "Add Transaction"
+    index: 1
+
+# Verify manual expense is visible on Overview
+- assertVisible:
+    text: "E2E Coffee"
+
+# 3. Open Auto-SMS Import sheet and paste a sample HDFC UPI debit SMS
+- tapOn:
+    text: "Auto-SMS Import"
+- assertVisible:
+    text: "Android SMS & UPI Capture"
+- scrollUntilVisible:
+    element:
+      text: "Paste bank SMS or UPI notification text..."
+    direction: DOWN
+- tapOn:
+    text: "Paste bank SMS or UPI notification text..."
+- inputText: "HDFC Bank: Rs. 450.00 debited from A/c XX1234 to Zomato via UPI Ref 607112345678. Avl Bal Rs. 18,200.00"
+- hideKeyboard
+- tapOn:
+    text: "Parse Text"
+
+# 4. Verify staged draft and commit import
+- assertVisible:
+    text: "Review Checklist (1/1)"
+- assertVisible:
+    text: "Zomato"
+- tapOn:
+    text: "Import Selected (1)"
+
+# 5. Switch to Activity Ledger and verify both transactions appear
+- tapOn:
+    text: "Activity"
+- assertVisible:
+    text: "E2E Coffee"
+- assertVisible:
+    text: "Zomato"

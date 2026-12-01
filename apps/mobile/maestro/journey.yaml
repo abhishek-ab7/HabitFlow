@@ -1,0 +1,90 @@
+appId: tech.habitflow.app
+name: Complete User Journey E2E (Android)
+tags:
+  - journey
+  - smoke
+  - e2e
+---
+# Translates apps/web/e2e/journey.spec.ts for Android:
+# Launch -> Offline Demo / Login -> Dashboard -> Habits -> Tasks -> Goals -> Analytics -> Settings -> Sign Out
+
+- launchApp:
+    clearState: true
+
+# 1. Enter Offline Demo from Login screen
+- assertVisible:
+    text: "HabitFlow"
+- assertVisible:
+    text: "Continue Offline Demo"
+- tapOn:
+    text: "Continue Offline Demo"
+
+# 2. Verify Dashboard (Home tab)
+- assertVisible:
+    text: "Demo Explorer"
+- assertVisible:
+    text: "10-Second Voice & Text Capture"
+
+# 3. Navigate to Habits via More sheet
+- tapOn:
+    text: "More"
+- assertVisible:
+    text: "More Workspaces"
+- tapOn:
+    text: "Habits & Routines"
+- assertVisible:
+    text: "Habits"
+- assertVisible:
+    id: "new-habit-btn"
+
+# 4. Navigate to Tasks via More sheet
+- tapOn:
+    text: "More"
+- tapOn:
+    text: "Tasks"
+- assertVisible:
+    text: "Tasks"
+- assertVisible:
+    text: "New Task"
+- tapOn:
+    text: "Go back"
+
+# 5. Navigate to Goals via More sheet
+- tapOn:
+    text: "More"
+- tapOn:
+    text: "Goals"
+- assertVisible:
+    text: "Goals & Milestones"
+- assertVisible:
+    text: "New Goal"
+- tapOn:
+    text: "Go back"
+
+# 6. Navigate to Analytics via More sheet
+- tapOn:
+    text: "More"
+- tapOn:
+    text: "Analytics"
+- assertVisible:
+    text: "Analytics Hub"
+- assertVisible:
+    text: "Pulse"
+
+# 7. Navigate to Settings & Sign Out / Exit Offline Demo
+- tapOn:
+    text: "More"
+- tapOn:
+    text: "Settings & Profile"
+- assertVisible:
+    text: "Settings & Profile"
+- scrollUntilVisible:
+    element:
+      text: "(Exit Offline Demo|Sign Out)"
+    direction: DOWN
+- tapOn:
+    text: "(Exit Offline Demo|Sign Out)"
+
+# 8. Verify redirected back to Login screen
+- assertVisible:
+    text: "Continue Offline Demo"
