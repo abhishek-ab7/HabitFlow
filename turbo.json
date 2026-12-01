@@ -1,0 +1,32 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "build:tokens": {
+      "outputs": ["dist/**", "generated/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build:tokens"],
+      "outputs": []
+    },
+    "lint": {
+      "outputs": []
+    },
+    "test": {
+      "dependsOn": ["^build:tokens"],
+      "outputs": ["coverage/**"]
+    },
+    "build": {
+      "dependsOn": ["^build:tokens", "^build"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"],
+      "passThroughEnv": [
+        "NEXT_PUBLIC_*",
+        "CODECOV_TOKEN",
+        "INSTRUMENT_COVERAGE"
+      ]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

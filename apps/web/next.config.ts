@@ -3,6 +3,14 @@ import { codecovNextJSWebpackPlugin } from "@codecov/nextjs-webpack-plugin";
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  transpilePackages: [
+    '@habitflow/core',
+    '@habitflow/ai-contracts',
+    '@habitflow/storage',
+    '@habitflow/sync-engine',
+    '@habitflow/controllers',
+    '@habitflow/ui-tokens',
+  ],
   // ⚡ PERFORMANCE OPTIMIZATIONS
   experimental: {
     // Optimize package imports to reduce bundle size
