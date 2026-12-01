@@ -55,4 +55,14 @@ describe('POST /api/ai/transcribe-audio (Hold-to-Talk fallback)', () => {
     const json = await res.json();
     expect(json.transcript).toBe('Spent 180 on auto, drank 2L water');
   });
+
+  it('accepts Android m4a and aac audio MIME types', async () => {
+    for (const mimeType of ['audio/m4a', 'audio/x-m4a', 'audio/aac']) {
+      mockFailover.mockResolvedValueOnce('Paid 90 for coffee');
+      const res = await POST(makeReq({ audioBase64: 'ZmFrZQ==', mimeType }, '10.8.0.5'));
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.transcript).toBe('Paid 90 for coffee');
+    }
+  });
 });

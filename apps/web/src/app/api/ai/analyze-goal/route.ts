@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { HabitFlowAI } from '@/lib/ai/service';
 import { smartGoalAnalysisSchema } from '@/lib/ai/schemas';
 import { buildGoalAnalysisPrompt } from '@/lib/ai/prompts';
+import { authenticateApiRequest } from '@/lib/supabase/api-auth';
 
 function buildAiErrorResponse(error: any, fallbackMessage: string) {
   const msg = String(error?.message || '');
@@ -48,6 +49,9 @@ async function validateAnalyzeGoalRequest(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await authenticateApiRequest(req, { limit: 20, windowMs: 60_000 });
+    if (auth.error) return auth.error;
+
     const validated = await validateAnalyzeGoalRequest(req);
     if (validated.error) return validated.error;
     return NextResponse.json(await executeGoalAnalysis(validated.body));

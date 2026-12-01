@@ -3,6 +3,7 @@ import { HabitFlowAI } from '@/lib/ai/service';
 import { habitRecommendationSchema } from '@/lib/ai/schemas';
 import { buildHabitRecommendationPrompt } from '@/lib/ai/prompts';
 import type { HabitRecommendationInput, HabitRecommendationOutput } from '@/lib/ai/types';
+import { authenticateApiRequest } from '@/lib/supabase/api-auth';
 
 function buildRecommendHabitsErrorResponse(error: unknown) {
   const message = error instanceof Error ? error.message : String(error ?? '');
@@ -31,6 +32,9 @@ async function generateHabitRecommendations(body: HabitRecommendationInput) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await authenticateApiRequest(req, { limit: 20, windowMs: 60_000 });
+    if (auth.error) return auth.error;
+
     if (process.env.NEXT_PUBLIC_ENABLE_AI_FEATURES !== 'true') {
       return NextResponse.json({ error: 'AI features are currently disabled' }, { status: 503 });
     }

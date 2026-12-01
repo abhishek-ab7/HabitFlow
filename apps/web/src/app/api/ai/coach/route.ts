@@ -5,8 +5,7 @@ import type { CoachSwarmOutput } from '@/lib/ai/graphs/coach-swarm-types';
 import type { CoachBriefingInput } from '@/lib/ai/types';
 import { getIstIsoDate } from '@/lib/mcp/config';
 import { loadUserExternalMcpSnippets } from '@/lib/mcp/outbound-client';
-import { rateLimit, rateLimitResponse } from '@/lib/security/rate-limit';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { authenticateApiRequest, type ApiSupabaseClient } from '@/lib/supabase/api-auth';
 
 const COACH_CACHE_TTL_SECONDS = 6 * 60 * 60;
 
@@ -60,7 +59,7 @@ function buildNormalizedCoachInput(params: {
 }
 
 async function handleCoachBriefing(params: {
-  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>;
+  supabase: ApiSupabaseClient;
   userId: string;
   body: CoachBriefingInput;
 }) {
@@ -94,21 +93,17 @@ async function handleCoachBriefing(params: {
 }
 
 async function authorizeCoachRequest(req: NextRequest) {
-  const supabase = await createServerSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
+  const auth = await authenticateApiRequest(req, { limit: 20, windowMs: 60_000 });
+  if (auth.error) return { error: auth.error };
 
   if (process.env.NEXT_PUBLIC_ENABLE_AI_FEATURES !== 'true') {
     return { error: NextResponse.json({ error: 'AI features are currently disabled' }, { status: 503 }) };
   }
 
-  const limitResult = await rateLimit(req, { limit: 20, windowMs: 60 * 1000 });
-  if (!limitResult.success) return { error: rateLimitResponse(limitResult.retryAfter) };
-
   const body = await parseCoachRequestBody(req);
   if (!body) return { error: NextResponse.json({ error: 'Invalid request body' }, { status: 400 }) };
 
-  return { supabase, userId: user.id, body };
+  return { supabase: auth.supabase, userId: auth.user.id, body };
 }
 
 export async function POST(req: NextRequest) {

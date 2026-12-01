@@ -10,6 +10,7 @@ import {
   RecentTransactionRefSchema,
   type RecentTransactionRef,
 } from '@/lib/ai/graphs/capture-state';
+import { authenticateApiRequest } from '@/lib/supabase/api-auth';
 
 interface ReceiptImagePayload {
   data: string; // base64 without data: prefix
@@ -199,6 +200,9 @@ function attachReceiptDuplicateWarnings(
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await authenticateApiRequest(req, { limit: 20, windowMs: 60_000 });
+    if (auth.error) return auth.error;
+
     const body = await req.json();
     const rawImages: ReceiptImagePayload[] = Array.isArray(body?.images) ? body.images.slice(0, 5) : [];
     const categories: CategoryInput[] = Array.isArray(body?.categories) ? body.categories : [];

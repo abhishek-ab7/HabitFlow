@@ -14,6 +14,7 @@ import {
   extractTransactionDate,
   isLikelyOtpOrNonTransaction,
 } from '@/lib/finance/sms-extractors';
+import { authenticateApiRequest } from '@/lib/supabase/api-auth';
 
 interface CategoryInput {
   id: string;
@@ -271,6 +272,9 @@ function tryTier1BankSmsFastPath(rawText: string): ParsedExpenseResult | null {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await authenticateApiRequest(req, { limit: 25, windowMs: 60_000 });
+    if (auth.error) return auth.error;
+
     const body = await req.json();
     const rawText = typeof body?.rawText === 'string' ? body.rawText.trim() : '';
     if (!rawText) return NextResponse.json({ error: 'rawText is required' }, { status: 400 });

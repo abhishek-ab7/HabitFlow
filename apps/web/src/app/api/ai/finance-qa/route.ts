@@ -6,8 +6,7 @@ import {
 } from '@/lib/ai/tools/finance-qa-loop';
 import { buildDeterministicFinanceAnswer } from '@/lib/finance/qa-analyzer';
 import { loadUserExternalMcpSnippets } from '@/lib/mcp/outbound-client';
-import { rateLimit, rateLimitResponse } from '@/lib/security/rate-limit';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { authenticateApiRequest } from '@/lib/supabase/api-auth';
 
 function buildLocalFinanceFallback(question: string, context: unknown, fallbackReason: string) {
   return NextResponse.json({
@@ -28,19 +27,13 @@ async function parseFinanceQaInput(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createServerSupabaseClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-    const limitResult = await rateLimit(req, { limit: 25, windowMs: 60 * 1000 });
-    if (!limitResult.success) return rateLimitResponse(limitResult.retryAfter);
+    const auth = await authenticateApiRequest(req, { limit: 25, windowMs: 60_000 });
+    if (auth.error) return auth.error;
 
     const { question, context, history } = await parseFinanceQaInput(req);
     if (!question) return NextResponse.json({ error: 'Question is required' }, { status: 400 });
 
-    const externalSnippets = await loadUserExternalMcpSnippets(supabase, user.id);
+    const externalSnippets = await loadUserExternalMcpSnippets(auth.supabase, auth.user.id);
     const enrichedContext =
       externalSnippets.length > 0 && context && typeof context === 'object'
         ? { ...(context as Record<string, unknown>), externalMcpContext: externalSnippets }

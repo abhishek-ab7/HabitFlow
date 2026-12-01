@@ -3,6 +3,7 @@ import { HabitFlowAI } from '@/lib/ai/service';
 import { taskPrioritySchema } from '@/lib/ai/schemas';
 import { buildPrioritizePrompt } from '@/lib/ai/prompts';
 import type { TaskPriorityInput, TaskPriorityOutput } from '@/lib/ai/types';
+import { authenticateApiRequest } from '@/lib/supabase/api-auth';
 
 function buildPriorityErrorResponse(error: any) {
   const msg = String(error?.message || '');
@@ -15,6 +16,9 @@ function buildPriorityErrorResponse(error: any) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await authenticateApiRequest(req, { limit: 25, windowMs: 60_000 });
+    if (auth.error) return auth.error;
+
     if (process.env.NEXT_PUBLIC_ENABLE_AI_FEATURES !== 'true') {
       return NextResponse.json({ error: 'AI features are currently disabled' }, { status: 503 });
     }

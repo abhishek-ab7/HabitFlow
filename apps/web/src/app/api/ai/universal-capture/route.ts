@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getIstIsoDate } from '@/lib/mcp/config';
-import { rateLimit, rateLimitResponse } from '@/lib/security/rate-limit';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { authenticateApiRequest } from '@/lib/supabase/api-auth';
 import type { UniversalParserContext } from '@/lib/quick-capture/universal-parser';
 import {
   RecentTransactionRefSchema,
@@ -31,23 +30,10 @@ function parseRecentTransactions(val: unknown): RecentTransactionRef[] {
   return out;
 }
 
-async function authorizeUniversalCapture(req: NextRequest) {
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-  const limitResult = await rateLimit(req, { limit: 25, windowMs: 60 * 1000 });
-  if (!limitResult.success) return rateLimitResponse(limitResult.retryAfter);
-
-  return null;
-}
-
 export async function POST(req: NextRequest) {
   try {
-    const authError = await authorizeUniversalCapture(req);
-    if (authError) return authError;
+    const auth = await authenticateApiRequest(req, { limit: 25, windowMs: 60_000 });
+    if (auth.error) return auth.error;
 
     const body = (await req.json()) as Record<string, unknown>;
     const rawText = typeof body?.text === 'string' ? body.text.trim() : '';

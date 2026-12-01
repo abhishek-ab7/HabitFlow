@@ -3,6 +3,7 @@ import { HabitFlowAI } from '@/lib/ai/service';
 import { quotePersonalizationSchema } from '@/lib/ai/schemas';
 import { buildQuotePersonalizationPrompt } from '@/lib/ai/prompts';
 import type { QuotePersonalizationInput, QuotePersonalizationOutput } from '@/lib/ai/types';
+import { authenticateApiRequest } from '@/lib/supabase/api-auth';
 
 function buildQuoteErrorResponse(error: any) {
   const msg = String(error?.message || '');
@@ -35,6 +36,9 @@ async function executeQuotePersonalization(input: QuotePersonalizationInput) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await authenticateApiRequest(req, { limit: 25, windowMs: 60_000 });
+    if (auth.error) return auth.error;
+
     if (process.env.NEXT_PUBLIC_ENABLE_AI_FEATURES !== 'true') {
       return NextResponse.json({ error: 'AI features are currently disabled' }, { status: 503 });
     }

@@ -3,6 +3,7 @@ import { HabitFlowAI } from '@/lib/ai/service';
 import { milestoneGenerationSchema } from '@/lib/ai/schemas';
 import { buildMilestoneGenerationPrompt } from '@/lib/ai/prompts';
 import type { MilestoneGenerationInput, MilestoneGenerationOutput } from '@/lib/ai/types';
+import { authenticateApiRequest } from '@/lib/supabase/api-auth';
 
 function buildMilestoneErrorResponse(error: any) {
   const msg = String(error?.message || '');
@@ -51,6 +52,9 @@ async function validateMilestoneRequest(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await authenticateApiRequest(req, { limit: 20, windowMs: 60_000 });
+    if (auth.error) return auth.error;
+
     const validated = await validateMilestoneRequest(req);
     if (validated.error) return validated.error;
     return NextResponse.json(await executeMilestoneGeneration(validated.input));
