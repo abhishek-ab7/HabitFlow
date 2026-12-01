@@ -1,0 +1,74 @@
+import { SYNC_TABLE_NAMES } from '@habitflow/storage';
+import { TABLE_SQL_SPECS, type SqlColumnKind, type TableSqlSpec } from './table-metadata';
+
+function toSqliteType(kind: SqlColumnKind): string {
+  switch (kind) {
+    case 'INTEGER':
+    case 'BOOLEAN':
+      return 'INTEGER';
+    case 'REAL':
+      return 'REAL';
+    case 'TEXT':
+    default:
+      return 'TEXT';
+  }
+}
+
+function buildTableDdl(spec: TableSqlSpec): string {
+  const columnDefs = [
+    'id TEXT PRIMARY KEY NOT NULL',
+    ...spec.columns.map((c) => `${c.col} ${toSqliteType(c.kind)}`),
+    'payload_json TEXT NOT NULL',
+  ];
+
+  const statements: string[] = [
+    `CREATE TABLE IF NOT EXISTS "${spec.sqlTable}" (\n  ${columnDefs.join(',\n  ')}\n);`,
+  ];
+
+  for (const cols of spec.indexes) {
+    const idxName = `idx_${spec.sqlTable}_${cols.join('_')}`;
+    const colList = cols.map((c) => `"${c}"`).join(', ');
+    statements.push(
+      `CREATE INDEX IF NOT EXISTS "${idxName}" ON "${spec.sqlTable}" (${colList});`
+    );
+  }
+
+  return statements.join('\n');
+}
+
+const META_TABLES_DDL = `
+CREATE TABLE IF NOT EXISTS "_sync_outbox" (
+  id TEXT PRIMARY KEY NOT NULL,
+  table_name TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  operation TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT
+);
+CREATE INDEX IF NOT EXISTS "idx_sync_outbox_table_record" ON "_sync_outbox" ("table_name", "record_id");
+CREATE INDEX IF NOT EXISTS "idx_sync_outbox_created_at" ON "_sync_outbox" ("created_at");
+
+CREATE TABLE IF NOT EXISTS "_kv_meta" (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`.trim();
+
+/**
+ * Runs idempotent SQLite PRAGMAs, table DDL, and index DDL for all 27 synced
+ * HabitFlow tables plus `_sync_outbox` and `_kv_meta`.
+ */
+export function runSqliteMigrations(exec: (sql: string) => void): void {
+  exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF;');
+
+  const ddlBlocks: string[] = [];
+  for (const tableName of SYNC_TABLE_NAMES) {
+    ddlBlocks.push(buildTableDdl(TABLE_SQL_SPECS[tableName]));
+  }
+  ddlBlocks.push(META_TABLES_DDL);
+
+  exec(ddlBlocks.join('\n\n'));
+}
