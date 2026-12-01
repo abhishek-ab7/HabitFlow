@@ -9,8 +9,16 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "dependencies": {
+    "@habitflow/ai-contracts": "*",
+    "@habitflow/core": "*",
+    "@habitflow/storage": "*",
+    "react": "^19.0.0",
+    "zustand": "^5.0.10"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit"
+    "build": "tsc --noEmit",
+    "test": "vitest run"
   }
 }

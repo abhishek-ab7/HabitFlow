@@ -9,8 +9,14 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "dependencies": {
+    "@habitflow/core": "*",
+    "@habitflow/storage": "*",
+    "@supabase/supabase-js": "^2.91.0"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit"
+    "build": "tsc --noEmit",
+    "test": "vitest run"
   }
 }
