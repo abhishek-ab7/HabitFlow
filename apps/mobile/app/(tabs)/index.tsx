@@ -1,172 +1,182 @@
-import React from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import {
-  CheckSquare,
-  Flame,
-  ListTodo,
-  Plus,
-  Settings,
-  Target,
-  Wallet,
-} from 'lucide-react-native';
-import { useDashboardViewModel } from '@habitflow/controllers';
+import { Flame, Mic, Plus, Target } from 'lucide-react-native';
+import { useDashboardViewModel, useHabitStore, usePlatform } from '@habitflow/controllers';
+import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { SyncStatusBadge } from '../../components/sync/SyncStatusBadge';
-
-function getGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
+import { Card } from '../../components/ui';
+import {
+  AiCoachCard,
+  FinanceOverviewCard,
+  MomentumHero,
+  MoodCheckInCard,
+  TodayHabitsCard,
+  TodayTasksCard,
+} from '../../components/dashboard';
 
 export default function HomeDashboardScreen(): React.JSX.Element {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { tokens } = useAppTheme();
-  const { userEmail, isOfflineDemo } = useMobileApp();
+  const { userEmail, isOfflineDemo, triggerSync } = useMobileApp();
+  const { sensory } = usePlatform();
   const vm = useDashboardViewModel();
 
-  const displayName = userEmail ? userEmail.split('@')[0] : isOfflineDemo ? 'Demo Explorer' : 'Friend';
+  const habits = useHabitStore((s) => s.habits);
+  const completions = useHabitStore((s) => s.completions);
+  const getHabitStats = useHabitStore((s) => s.getHabitStats);
+
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+
+  const displayName = userEmail
+    ? userEmail.split('@')[0]
+    : isOfflineDemo
+      ? 'Demo Explorer'
+      : 'Friend';
+
+  const activeStreak = useMemo(() => {
+    let best = 0;
+    for (const h of habits) {
+      if (h.archived) continue;
+      const stats = getHabitStats(h.id);
+      if (stats && stats.currentStreak > best) {
+        best = stats.currentStreak;
+      }
+    }
+    return best;
+  }, [habits, completions, getHabitStats]);
+
+  const activeHabitNames = useMemo(
+    () => habits.filter((h) => !h.archived).map((h) => h.name),
+    [habits]
+  );
+
+  const level = vm.settings?.level ?? 1;
+  const xp = vm.settings?.xp ?? 0;
+
+  const handleRefresh = useCallback(async () => {
+    sensory.trigger('tap');
+    setIsManualRefreshing(true);
+    try {
+      await triggerSync();
+    } finally {
+      setIsManualRefreshing(false);
+    }
+  }, [sensory, triggerSync]);
+
+  const openCapture = useCallback(() => {
+    sensory.trigger('tap');
+    router.push('/capture');
+  }, [sensory, router]);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, 16) + 84 },
+        ]}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={vm.sync.isSyncing}
-            onRefresh={() => void vm.refreshAll()}
-            tintColor={tokens.primary}
+            refreshing={isManualRefreshing || vm.sync.isSyncing}
+            onRefresh={() => void handleRefresh()}
+            colors={[tokens.primary]}
+            progressBackgroundColor={tokens.card}
           />
         }
       >
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <Text style={[styles.greeting, { color: tokens.mutedForeground }]}>{getGreeting()}</Text>
-            <Text style={[styles.name, { color: tokens.foreground }]} numberOfLines={1}>
-              {displayName}
-            </Text>
-          </View>
-          <View style={styles.headerRight}>
-            <SyncStatusBadge onPress={() => router.push('/sync-status')} />
-            <Pressable
-              onPress={() => router.push('/settings')}
-              accessibilityLabel="Open Settings"
-              style={[styles.iconBtn, { backgroundColor: tokens.card, borderColor: tokens.border }]}
-            >
-              <Settings size={18} color={tokens.foreground} />
-            </Pressable>
-          </View>
-        </View>
+        <MomentumHero
+          displayName={displayName}
+          completedHabits={vm.todayHabits.completedCount}
+          totalHabits={vm.todayHabits.totalActive}
+          completionRate={vm.todayHabits.completionRate}
+          activeStreak={activeStreak}
+          level={level}
+          xp={xp}
+          onPressSyncStatus={() => router.push('/sync-status')}
+          onPressSettings={() => router.push('/settings')}
+        />
 
         <Pressable
-          onPress={() => router.push('/capture')}
-          style={[styles.captureCta, { backgroundColor: tokens.primary }]}
+          onPress={openCapture}
+          accessibilityRole="button"
+          accessibilityLabel="Open 10-Second Universal Capture"
+          android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
+          style={({ pressed }) => [
+            styles.captureBanner,
+            { backgroundColor: tokens.primary, opacity: pressed ? 0.92 : 1 },
+          ]}
         >
           <View style={styles.captureTextWrap}>
-            <Text style={[styles.captureTitle, { color: tokens.primaryForeground }]}>
-              10-Second Universal Capture
-            </Text>
+            <View style={styles.captureTitleRow}>
+              <Mic size={15} color={tokens.primaryForeground} />
+              <Text style={[styles.captureTitle, { color: tokens.primaryForeground }]}>
+                10-Second Voice &amp; Text Capture
+              </Text>
+            </View>
             <Text style={[styles.captureSub, { color: tokens.primaryForeground }]}>
-              Log an expense, meal, workout, or task in plain English
+              Speak or type expenses, meals, water, workouts &amp; tasks
             </Text>
           </View>
-          <View style={[styles.captureIcon, { backgroundColor: 'rgba(0,0,0,0.16)' }]}>
-            <Plus size={20} color={tokens.primaryForeground} strokeWidth={2.5} />
+          <View style={styles.captureIcon}>
+            <Plus size={20} color={tokens.primaryForeground} strokeWidth={2.6} />
           </View>
         </Pressable>
 
-        <View style={styles.grid}>
-          <Pressable
-            onPress={() => router.push('/(tabs)/habits')}
-            style={[styles.card, { backgroundColor: tokens.card, borderColor: tokens.border }]}
-          >
-            <View style={styles.cardHeader}>
-              <CheckSquare size={18} color={tokens.success} />
-              <Text style={[styles.cardLabel, { color: tokens.mutedForeground }]}>Habits Today</Text>
-            </View>
-            <Text style={[styles.metric, { color: tokens.foreground }]}>
-              {vm.todayHabits.completedCount}/{vm.todayHabits.totalActive}
-            </Text>
-            <Text style={[styles.cardSub, { color: tokens.mutedForeground }]}>
-              {Math.round(vm.todayHabits.completionRate)}% complete
-            </Text>
-          </Pressable>
+        <MoodCheckInCard todayIso={vm.todayIso} />
 
-          <Pressable
-            onPress={() => router.push('/tasks')}
-            style={[styles.card, { backgroundColor: tokens.card, borderColor: tokens.border }]}
-          >
-            <View style={styles.cardHeader}>
-              <ListTodo size={18} color={tokens.info} />
-              <Text style={[styles.cardLabel, { color: tokens.mutedForeground }]}>Open Tasks</Text>
-            </View>
-            <Text style={[styles.metric, { color: tokens.foreground }]}>
-              {vm.taskSummary.openCount}
-            </Text>
-            <Text style={[styles.cardSub, { color: tokens.mutedForeground }]}>
-              {vm.taskSummary.dueTodayCount} due today · {vm.taskSummary.overdueCount} overdue
-            </Text>
-          </Pressable>
-        </View>
+        <TodayHabitsCard todayIso={vm.todayIso} />
 
-        {vm.modules.showFinance && vm.safeToSpend ? (
-          <Pressable
-            onPress={() => router.push('/(tabs)/finance')}
-            style={[styles.wideCard, { backgroundColor: tokens.card, borderColor: tokens.border }]}
-          >
-            <View style={styles.cardHeader}>
-              <Wallet size={18} color={tokens.primary} />
-              <Text style={[styles.cardLabel, { color: tokens.mutedForeground }]}>Safe-to-Spend Today</Text>
-            </View>
-            <Text style={[styles.metric, { color: tokens.foreground }]}>
-              ₹{Math.round(vm.safeToSpend.safeToSpendDaily).toLocaleString()}
-            </Text>
-            <Text style={[styles.cardSub, { color: tokens.mutedForeground }]}>
-              Monthly spent: ₹{Math.round(vm.safeToSpend.totalSpent).toLocaleString()} ·{' '}
-              {vm.safeToSpend.remainingDaysInMonth}d left
-            </Text>
-          </Pressable>
-        ) : null}
+        {vm.modules.showTasks ? <TodayTasksCard todayIso={vm.todayIso} /> : null}
+
+        {vm.modules.showFinance ? <FinanceOverviewCard todayIso={vm.todayIso} /> : null}
+
+        <AiCoachCard
+          todayIso={vm.todayIso}
+          displayName={displayName}
+          level={level}
+          xp={xp}
+          unfinishedTasksCount={vm.taskSummary.openCount}
+          habitNames={activeHabitNames}
+        />
 
         {vm.modules.showFitness && vm.dailyFuel ? (
-          <Pressable
-            onPress={() => router.push('/(tabs)/fitness')}
-            style={[styles.wideCard, { backgroundColor: tokens.card, borderColor: tokens.border }]}
-          >
-            <View style={styles.cardHeader}>
-              <Flame size={18} color={tokens.warning} />
-              <Text style={[styles.cardLabel, { color: tokens.mutedForeground }]}>Fitness & Fuel</Text>
+          <Card onPress={() => router.push('/(tabs)/fitness')} style={styles.compactCard}>
+            <View style={styles.compactHeader}>
+              <Flame size={16} color={tokens.warning} />
+              <Text style={[styles.compactLabel, { color: tokens.mutedForeground }]}>
+                Fitness &amp; Fuel Today
+              </Text>
             </View>
-            <Text style={[styles.metric, { color: tokens.foreground }]}>
+            <Text style={[styles.compactMetric, { color: tokens.foreground }]}>
               {vm.dailyFuel.caloriesConsumed} / {vm.dailyFuel.calorieTarget} kcal
             </Text>
-            <Text style={[styles.cardSub, { color: tokens.mutedForeground }]}>
-              Protein {Math.round(vm.dailyFuel.proteinConsumedG)}g · Water {vm.dailyFuel.waterMl}ml · Steps{' '}
-              {vm.dailyFuel.steps.toLocaleString()}
+            <Text style={[styles.compactSub, { color: tokens.mutedForeground }]}>
+              Protein {Math.round(vm.dailyFuel.proteinConsumedG)}g · Water {vm.dailyFuel.waterMl}ml
+              · Steps {vm.dailyFuel.steps.toLocaleString('en-IN')}
             </Text>
-          </Pressable>
+          </Card>
         ) : null}
 
         {vm.modules.showGoals ? (
-          <Pressable
-            onPress={() => router.push('/goals')}
-            style={[styles.wideCard, { backgroundColor: tokens.card, borderColor: tokens.border }]}
-          >
-            <View style={styles.cardHeader}>
-              <Target size={18} color={tokens.warning} />
-              <Text style={[styles.cardLabel, { color: tokens.mutedForeground }]}>Focus Goals</Text>
+          <Card onPress={() => router.push('/goals')} style={styles.compactCard}>
+            <View style={styles.compactHeader}>
+              <Target size={16} color={tokens.info} />
+              <Text style={[styles.compactLabel, { color: tokens.mutedForeground }]}>
+                Focus Goals
+              </Text>
             </View>
-            <Text style={[styles.metric, { color: tokens.foreground }]}>
+            <Text style={[styles.compactMetric, { color: tokens.foreground }]}>
               {vm.focusGoals.length} active focus
             </Text>
-            <Text style={[styles.cardSub, { color: tokens.mutedForeground }]}>
-              {vm.milestonesCount} total milestones tracked
+            <Text style={[styles.compactSub, { color: tokens.mutedForeground }]}>
+              {vm.milestonesCount} milestones tracked
             </Text>
-          </Pressable>
+          </Card>
         ) : null}
       </ScrollView>
     </SafeAreaView>
@@ -174,55 +184,30 @@ export default function HomeDashboardScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  content: {
-    padding: 16,
-    gap: 14,
-    paddingBottom: 32,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  headerLeft: {
+  safe: {
     flex: 1,
-    gap: 2,
   },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  content: {
+    padding: SPACING.pagePadding,
+    gap: SPACING.md + 2,
   },
-  greeting: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  name: {
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-  },
-  iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  captureCta: {
-    borderRadius: 18,
-    padding: 16,
+  captureBanner: {
+    borderRadius: RADII.xl,
+    padding: SPACING.cardPadding,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: SPACING.md,
+    overflow: 'hidden',
   },
   captureTextWrap: {
     flex: 1,
-    gap: 3,
+    gap: 4,
+  },
+  captureTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   captureTitle: {
     fontSize: 15,
@@ -230,47 +215,36 @@ const styles = StyleSheet.create({
   },
   captureSub: {
     fontSize: 12,
-    opacity: 0.9,
+    opacity: 0.92,
   },
   captureIcon: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: RADII.lg,
+    backgroundColor: 'rgba(0,0,0,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  grid: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  card: {
-    flex: 1,
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 14,
+  compactCard: {
     gap: 6,
   },
-  wideCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 14,
-    gap: 6,
-  },
-  cardHeader: {
+  compactHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 6,
   },
-  cardLabel: {
+  compactLabel: {
     fontSize: 12,
     fontWeight: '600',
   },
-  metric: {
-    fontSize: 22,
+  compactMetric: {
+    fontSize: 20,
     fontWeight: '800',
-    letterSpacing: -0.4,
+    letterSpacing: -0.3,
+    fontVariant: ['tabular-nums'],
   },
-  cardSub: {
+  compactSub: {
     fontSize: 12,
+    fontVariant: ['tabular-nums'],
   },
 });

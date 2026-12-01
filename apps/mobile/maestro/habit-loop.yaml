@@ -1,0 +1,52 @@
+appId: tech.habitflow.app
+name: Core Habit Loop E2E (Android)
+tags:
+  - habits
+  - e2e
+---
+# Translates apps/web/e2e/habit-loop.spec.ts:
+# Create hard daily habit -> Complete today -> Assert streak = 1 -> Uncheck -> Assert streak = 0 -> Archive
+
+- launchApp
+- tapOn:
+    text: "Habits"
+- assertVisible:
+    id: "new-habit-btn"
+
+# 1. Create a new daily habit with "hard" difficulty
+- tapOn:
+    id: "new-habit-btn"
+- tapOn:
+    id: "habit-name-input"
+- inputText: "E2E Hard Habit"
+- tapOn:
+    text: "Health"
+- tapOn:
+    text: "Hard"
+- tapOn:
+    id: "habit-save-btn"
+
+- assertVisible:
+    text: "E2E Hard Habit"
+
+# 2. Mark the habit as complete for today and verify streak increments to 1
+- tapOn:
+    text: "Toggle E2E Hard Habit"
+- assertVisible:
+    id: "habit-streak-badge"
+- assertVisible:
+    text: "1"
+
+# 3. Un-check the completed habit and verify streak resets to 0 (badge hidden)
+- tapOn:
+    text: "Toggle E2E Hard Habit"
+- assertNotVisible:
+    id: "habit-streak-badge"
+
+# 4. Cleanup: Archive the test habit via the action sheet
+- tapOn:
+    text: "Actions for E2E Hard Habit"
+- tapOn:
+    text: "Archive Habit"
+- assertNotVisible:
+    text: "E2E Hard Habit"

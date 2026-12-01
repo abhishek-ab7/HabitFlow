@@ -14,6 +14,7 @@ import {
 import { useUserSettingsStore } from '@habitflow/controllers';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { MoreSheet } from '../../components/MoreSheet';
+import { PomodoroFloatingHost } from '../../components/pomodoro';
 
 interface NavSlotProps {
   label: string;
@@ -152,6 +153,7 @@ export default function TabsLayout(): React.JSX.Element {
         <Tabs.Screen name="analytics" />
       </Tabs>
 
+      <PomodoroFloatingHost />
       <MoreSheet visible={moreOpen} onClose={() => setMoreOpen(false)} />
     </>
   );

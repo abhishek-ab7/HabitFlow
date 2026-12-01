@@ -1,0 +1,204 @@
+import React from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { X } from 'lucide-react-native';
+import { RADII, SPACING } from '@habitflow/ui-tokens';
+import { useAppTheme } from '../../theme/ThemeProvider';
+
+export interface ModalSheetProps {
+  visible: boolean;
+  onClose: () => void;
+  title?: string;
+  subtitle?: string;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+  scrollable?: boolean;
+  showCloseButton?: boolean;
+  dismissOnBackdrop?: boolean;
+  maxHeightPercent?: `${number}%`;
+  contentStyle?: StyleProp<ViewStyle>;
+}
+
+export function ModalSheet({
+  visible,
+  onClose,
+  title,
+  subtitle,
+  children,
+  footer,
+  scrollable = true,
+  showCloseButton = true,
+  dismissOnBackdrop = true,
+  maxHeightPercent = '88%',
+  contentStyle,
+}: ModalSheetProps): React.JSX.Element {
+  const insets = useSafeAreaInsets();
+  const { tokens } = useAppTheme();
+
+  const body = scrollable ? (
+    <ScrollView
+      contentContainerStyle={[styles.scrollBody, contentStyle]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      {children}
+    </ScrollView>
+  ) : (
+    <View style={[styles.staticBody, contentStyle]}>{children}</View>
+  );
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView style={styles.flex} behavior="height">
+        <Pressable
+          style={styles.backdrop}
+          onPress={dismissOnBackdrop ? onClose : undefined}
+        >
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[
+              styles.sheet,
+              {
+                maxHeight: maxHeightPercent,
+                backgroundColor: tokens.card,
+                borderColor: tokens.border,
+                paddingBottom: Math.max(insets.bottom, SPACING.lg),
+              },
+            ]}
+          >
+            <View style={styles.handleWrap}>
+              <View style={[styles.handle, { backgroundColor: tokens.border }]} />
+            </View>
+
+            {title || subtitle || showCloseButton ? (
+              <View style={[styles.header, { borderBottomColor: tokens.border }]}>
+                <View style={styles.headerText}>
+                  {title ? (
+                    <Text
+                      style={[styles.title, { color: tokens.foreground }]}
+                      numberOfLines={1}
+                    >
+                      {title}
+                    </Text>
+                  ) : null}
+                  {subtitle ? (
+                    <Text
+                      style={[styles.subtitle, { color: tokens.mutedForeground }]}
+                      numberOfLines={2}
+                    >
+                      {subtitle}
+                    </Text>
+                  ) : null}
+                </View>
+                {showCloseButton ? (
+                  <Pressable
+                    onPress={onClose}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close sheet"
+                    android_ripple={{ color: tokens.accent, borderless: true }}
+                    style={[styles.closeBtn, { backgroundColor: tokens.muted }]}
+                  >
+                    <X size={18} color={tokens.mutedForeground} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+
+            {body}
+
+            {footer ? (
+              <View style={[styles.footer, { borderTopColor: tokens.border }]}>
+                {footer}
+              </View>
+            ) : null}
+          </Pressable>
+        </Pressable>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    borderTopLeftRadius: RADII['3xl'],
+    borderTopRightRadius: RADII['3xl'],
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    overflow: 'hidden',
+  },
+  handleWrap: {
+    alignItems: 'center',
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  handle: {
+    width: 40,
+    height: 4,
+    borderRadius: RADII.full,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.md,
+    paddingHorizontal: SPACING.lg + 2,
+    paddingBottom: SPACING.md + 2,
+    borderBottomWidth: 1,
+  },
+  headerText: {
+    flex: 1,
+    gap: 2,
+  },
+  title: {
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  subtitle: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: RADII.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scrollBody: {
+    padding: SPACING.lg,
+    gap: SPACING.md,
+  },
+  staticBody: {
+    padding: SPACING.lg,
+  },
+  footer: {
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.md,
+    borderTopWidth: 1,
+  },
+});
