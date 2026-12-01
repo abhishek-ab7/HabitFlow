@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["tech.habitflow.smscapture.HabitFlowSmsCaptureModule"]
+  }
+}

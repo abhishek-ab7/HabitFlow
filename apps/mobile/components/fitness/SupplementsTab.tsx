@@ -1,0 +1,193 @@
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { AlertTriangle, Check, Pill, Plus, Trash2 } from 'lucide-react-native';
+import {
+  calculateSupplementStockAndRoi,
+  getIstIsoDate,
+  type SupplementRoiItem,
+} from '@habitflow/core';
+import { useFitnessStore, usePlatform } from '@habitflow/controllers';
+import { RADII, SPACING } from '@habitflow/ui-tokens';
+import { useAppTheme } from '../../theme/ThemeProvider';
+import { Button, Card, EmptyState, ProgressBar, SectionHeader } from '../ui';
+import { AddSupplementModal } from './AddSupplementModal';
+
+export function SupplementsTab(): React.JSX.Element {
+  const { tokens } = useAppTheme();
+  const { notifier } = usePlatform();
+
+  const supplementInventory = useFitnessStore((s) => s.supplementInventory);
+  const supplementLogs = useFitnessStore((s) => s.supplementLogs);
+  const addSupplement = useFitnessStore((s) => s.addSupplement);
+  const deleteSupplement = useFitnessStore((s) => s.deleteSupplement);
+  const logSupplementTaken = useFitnessStore((s) => s.logSupplementTaken);
+
+  const [addOpen, setAddOpen] = useState(false);
+  const todayIso = getIstIsoDate();
+
+  const summary = useMemo(
+    () => calculateSupplementStockAndRoi(supplementInventory, supplementLogs, todayIso),
+    [supplementInventory, supplementLogs, todayIso]
+  );
+
+  const takenTodayMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const log of supplementLogs) {
+      if (log.deletedAt || log.date.slice(0, 10) !== todayIso) continue;
+      map.set(log.supplementId, (map.get(log.supplementId) ?? 0) + (log.servingsTaken || 1));
+    }
+    return map;
+  }, [supplementLogs, todayIso]);
+
+  const handleLogDose = async (item: SupplementRoiItem) => {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    const dose = item.supplement.dailyDosage > 0 ? item.supplement.dailyDosage : 1;
+    await logSupplementTaken(item.supplement.id, dose, todayIso);
+    notifier.success(`Logged ${dose} ${item.supplement.unitLabel} · ${item.supplement.name}`);
+  };
+
+  const getRoiTone = (status: SupplementRoiItem['roiStatus']) => {
+    switch (status) {
+      case 'high':
+        return { bg: `${tokens.success}22`, fg: tokens.success, label: 'High ROI' };
+      case 'moderate':
+        return { bg: `${tokens.warning}22`, fg: tokens.warning, label: 'Moderate' };
+      case 'wasted':
+        return { bg: `${tokens.destructive}22`, fg: tokens.destructive, label: 'Low Use' };
+      default:
+        return { bg: tokens.muted, fg: tokens.mutedForeground, label: 'Untracked' };
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      <Card style={styles.cardGap}>
+        <SectionHeader
+          title="Supplement Stack & ROI"
+          subtitle={`Est. ₹${summary.totalMonthlySpendInr.toLocaleString('en-IN')}/mo · ${summary.lowStockItems.length} low stock`}
+          action={
+            <Button
+              label="Add"
+              size="sm"
+              variant="primary"
+              leftIcon={<Plus size={14} color={tokens.primaryForeground} />}
+              onPress={() => setAddOpen(true)}
+            />
+          }
+        />
+      </Card>
+
+      {summary.items.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<Pill size={26} color={tokens.primary} />}
+            title="No active supplements"
+            subtitle="Add whey, creatine, or vitamins to track remaining servings and ₹/serving ROI."
+            ctaLabel="Add Supplement"
+            onCtaPress={() => setAddOpen(true)}
+          />
+        </Card>
+      ) : (
+        summary.items.map((item) => {
+          const { supplement } = item;
+          const total = Math.max(1, supplement.totalServings);
+          const stockPct = Math.round((item.derivedRemainingServings / total) * 100);
+          const takenToday = takenTodayMap.get(supplement.id) ?? 0;
+          const roi = getRoiTone(item.roiStatus);
+
+          return (
+            <Card key={supplement.id} style={styles.cardGap}>
+              <View style={styles.topRow}>
+                <View style={styles.titleCol}>
+                  <Text style={[styles.suppName, { color: tokens.foreground }]} numberOfLines={1}>
+                    {supplement.name}
+                  </Text>
+                  <Text style={[styles.meta, { color: tokens.mutedForeground }]} numberOfLines={1}>
+                    {supplement.brand ? `${supplement.brand} · ` : ''}
+                    {supplement.category.replace('_', ' ')} · ₹{item.costPerServingInr.toFixed(0)}/{supplement.unitLabel}
+                    {item.costPer25gProteinInr ? ` · ₹${item.costPer25gProteinInr.toFixed(0)}/25g P` : ''}
+                  </Text>
+                </View>
+
+                <View style={styles.rightActions}>
+                  <View style={[styles.badge, { backgroundColor: roi.bg }]}>
+                    <Text style={[styles.badgeText, { color: roi.fg }]}>{roi.label}</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => void deleteSupplement(supplement.id)}
+                    hitSlop={8}
+                    accessibilityLabel={`Delete ${supplement.name}`}
+                  >
+                    <Trash2 size={15} color={tokens.mutedForeground} />
+                  </Pressable>
+                </View>
+              </View>
+
+              <ProgressBar
+                progress={stockPct}
+                tone={item.isLowStock ? 'destructive' : stockPct < 30 ? 'warning' : 'success'}
+                label={`${item.derivedRemainingServings} / ${supplement.totalServings} ${supplement.unitLabel}s left${
+                  item.daysRemaining !== null ? ` (~${item.daysRemaining}d)` : ''
+                }`}
+                showPercentage
+              />
+
+              <View style={styles.bottomRow}>
+                <View style={styles.metaGroup}>
+                  <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
+                    30d adherence {item.adherence30dPct}%
+                  </Text>
+                  {item.isLowStock ? (
+                    <View style={styles.lowStockRow}>
+                      <AlertTriangle size={12} color={tokens.destructive} />
+                      <Text style={[styles.lowStockText, { color: tokens.destructive }]}>Low Stock</Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                <Button
+                  label={takenToday > 0 ? `Taken (${takenToday}) · +Dose` : 'Log Dose'}
+                  size="sm"
+                  variant={takenToday > 0 ? 'secondary' : 'primary'}
+                  leftIcon={
+                    <Check
+                      size={14}
+                      color={takenToday > 0 ? tokens.success : tokens.primaryForeground}
+                    />
+                  }
+                  onPress={() => void handleLogDose(item)}
+                />
+              </View>
+            </Card>
+          );
+        })
+      )}
+
+      <AddSupplementModal
+        visible={addOpen}
+        onClose={() => setAddOpen(false)}
+        onSubmit={async (data) => {
+          await addSupplement(data);
+          notifier.success(`Added ${data.name}`);
+        }}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { gap: SPACING.md },
+  cardGap: { gap: SPACING.sm + 2 },
+  topRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: SPACING.sm },
+  titleCol: { flex: 1, gap: 2 },
+  suppName: { fontSize: 15, fontWeight: '700' },
+  meta: { fontSize: 12 },
+  rightActions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: RADII.full },
+  badgeText: { fontSize: 11, fontWeight: '700' },
+  bottomRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.sm },
+  metaGroup: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, flexWrap: 'wrap', flex: 1 },
+  lowStockRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  lowStockText: { fontSize: 11, fontWeight: '700' },
+});

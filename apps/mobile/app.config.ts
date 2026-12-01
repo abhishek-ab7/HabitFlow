@@ -13,7 +13,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: "tech.habitflow.app",
     // Edge-to-edge is always enabled by default in Expo SDK 55 (Android 15+)
-    permissions: ["RECORD_AUDIO", "POST_NOTIFICATIONS", "VIBRATE"],
+    permissions: [
+      "RECORD_AUDIO",
+      "POST_NOTIFICATIONS",
+      "VIBRATE",
+      "READ_SMS",
+      "RECEIVE_SMS",
+      "USE_BIOMETRIC",
+      "USE_FINGERPRINT",
+      "CAMERA",
+    ],
     adaptiveIcon: {
       backgroundColor: "#0f172a",
     },
@@ -39,6 +48,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "@react-native-google-signin/google-signin",
     "expo-audio",
     "expo-notifications",
+    "expo-local-authentication",
+    "expo-image-picker",
+    "./plugins/withAndroidCapturePermissions",
   ],
   updates: {
     fallbackToCacheTimeout: 0,

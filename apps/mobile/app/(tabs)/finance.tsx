@@ -1,112 +1,290 @@
-import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowDownRight, ArrowUpRight, Landmark, Wallet } from 'lucide-react-native';
-import { useFinanceOverviewController } from '@habitflow/controllers';
+import React, { useCallback, useState } from 'react';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react-native';
+import type { FinanceTransaction } from '@habitflow/core';
+import { useFinanceOverviewController, useFinanceStore } from '@habitflow/controllers';
+import { RADII, SPACING } from '@habitflow/ui-tokens';
+import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
+import { Chip, ScreenHeader } from '../../components/ui';
+import { BiometricFinanceGate } from '../../components/security/BiometricFinanceGate';
+import { SmsImportSheet } from '../../components/sms-capture/SmsImportSheet';
+import {
+  AddTransactionSheet,
+  AskFinancesSheet,
+  FinanceAccountsTab,
+  FinanceActivityTab,
+  FinanceOverviewTab,
+  FinanceTrackersTab,
+  MonthlyBudgetSheet,
+  ReceiptCameraScanner,
+  formatMonthLabel,
+  shiftMonthKey,
+} from '../../components/finance';
+
+type FinanceHubTab = 'overview' | 'activity' | 'accounts' | 'trackers';
+
+const HUB_TABS: Array<{ key: FinanceHubTab; label: string }> = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'activity', label: 'Activity' },
+  { key: 'accounts', label: 'Accounts' },
+  { key: 'trackers', label: 'Trackers' },
+];
 
 export default function FinanceTabScreen(): React.JSX.Element {
+  const insets = useSafeAreaInsets();
   const { tokens } = useAppTheme();
-  const finance = useFinanceOverviewController();
+  const { triggerSync } = useMobileApp();
+  const overview = useFinanceOverviewController();
+
+  const transactions = useFinanceStore((s) => s.transactions);
+  const creditCardStatements = useFinanceStore((s) => s.creditCardStatements);
+  const recurringBills = useFinanceStore((s) => s.financeRecurringBills);
+  const emiTrackers = useFinanceStore((s) => s.emiTrackers);
+  const sipPlans = useFinanceStore((s) => s.financeSipPlans);
+  const commitments = useFinanceStore((s) => s.monthlyCommitments);
+  const debtRecords = useFinanceStore((s) => s.debtRecords);
+
+  const [activeTab, setActiveTab] = useState<FinanceHubTab>('overview');
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const [txSheetVisible, setTxSheetVisible] = useState(false);
+  const [editingTx, setEditingTx] = useState<FinanceTransaction | null>(null);
+  const [budgetSheetVisible, setBudgetSheetVisible] = useState(false);
+  const [askAiVisible, setAskAiVisible] = useState(false);
+  const [scannerVisible, setScannerVisible] = useState(false);
+  const [smsSheetVisible, setSmsSheetVisible] = useState(false);
+
+  const handleRefresh = useCallback(async () => {
+    void Haptics.selectionAsync().catch(() => undefined);
+    setIsRefreshing(true);
+    try {
+      await triggerSync();
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [triggerSync]);
+
+  const openNewTransaction = useCallback(() => {
+    setEditingTx(null);
+    setTxSheetVisible(true);
+  }, []);
+
+  const openEditTransaction = useCallback((tx: FinanceTransaction) => {
+    setEditingTx(tx);
+    setTxSheetVisible(true);
+  }, []);
+
+  const bottomPadding = Math.max(insets.bottom, 16) + 84;
+
+  const refreshControl = (
+    <RefreshControl
+      refreshing={isRefreshing}
+      onRefresh={() => void handleRefresh()}
+      colors={[tokens.primary]}
+      progressBackgroundColor={tokens.card}
+    />
+  );
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.title, { color: tokens.foreground }]}>Finance</Text>
-        <Text style={[styles.subtitle, { color: tokens.mutedForeground }]}>
-          Month {finance.selectedMonthKey} · {finance.accounts.length} accounts tracked
-        </Text>
-
-        <View style={[styles.card, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-          <View style={styles.rowHeader}>
-            <Wallet size={18} color={tokens.primary} />
-            <Text style={[styles.cardTitle, { color: tokens.foreground }]}>Safe-to-Spend Daily</Text>
-          </View>
-          <Text style={[styles.bigVal, { color: tokens.foreground }]}>
-            ₹{Math.round(finance.safeToSpend.safeToSpendDaily).toLocaleString()}
-          </Text>
-          <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
-            Monthly budget: ₹{Math.round(finance.safeToSpend.monthlyBudget).toLocaleString()} · Spent: ₹
-            {Math.round(finance.monthlySummary.totalSpent).toLocaleString()}
-          </Text>
-        </View>
-
-        <View style={styles.splitRow}>
-          <View style={[styles.halfCard, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-            <ArrowDownRight size={18} color={tokens.success} />
-            <Text style={[styles.meta, { color: tokens.mutedForeground }]}>Income</Text>
-            <Text style={[styles.metric, { color: tokens.foreground }]}>
-              ₹{Math.round(finance.monthlySummary.totalIncome).toLocaleString()}
-            </Text>
-          </View>
-          <View style={[styles.halfCard, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-            <ArrowUpRight size={18} color={tokens.destructive} />
-            <Text style={[styles.meta, { color: tokens.mutedForeground }]}>Spent</Text>
-            <Text style={[styles.metric, { color: tokens.foreground }]}>
-              ₹{Math.round(finance.monthlySummary.totalSpent).toLocaleString()}
-            </Text>
-          </View>
-        </View>
-
-        <View style={[styles.card, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-          <View style={styles.rowHeader}>
-            <Landmark size={18} color={tokens.info} />
-            <Text style={[styles.cardTitle, { color: tokens.foreground }]}>
-              Recent Transactions ({finance.recentTransactions.length})
-            </Text>
-          </View>
-          {finance.recentTransactions.length === 0 ? (
-            <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
-              No transactions recorded for {finance.selectedMonthKey} yet.
-            </Text>
-          ) : (
-            finance.recentTransactions.slice(0, 8).map((tx) => (
-              <View key={tx.id} style={[styles.txRow, { borderTopColor: tokens.border }]}>
-                <View style={styles.txInfo}>
-                  <Text style={[styles.txTitle, { color: tokens.foreground }]} numberOfLines={1}>
-                    {tx.title}
-                  </Text>
-                  <Text style={[styles.meta, { color: tokens.mutedForeground }]}>{tx.date}</Text>
-                </View>
-                <Text
-                  style={[
-                    styles.txAmount,
-                    { color: tx.type === 'income' ? tokens.success : tokens.foreground },
-                  ]}
+    <BiometricFinanceGate>
+      <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
+        <ScreenHeader
+          title="Finance"
+          subtitle={`${overview.accounts.length} accounts · INR Ledger`}
+          bordered={false}
+          rightAction={
+            <View style={styles.headerActions}>
+              <View style={[styles.monthPill, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
+                <Pressable
+                  onPress={() => overview.changeMonth(shiftMonthKey(overview.selectedMonthKey, -1))}
+                  hitSlop={6}
+                  accessibilityLabel="Previous month"
                 >
-                  {tx.type === 'income' ? '+' : '-'}₹{Math.round(tx.amount).toLocaleString()}
+                  <ChevronLeft size={16} color={tokens.foreground} />
+                </Pressable>
+                <Text style={[styles.monthText, { color: tokens.foreground }]}>
+                  {formatMonthLabel(overview.selectedMonthKey)}
                 </Text>
+                <Pressable
+                  onPress={() => overview.changeMonth(shiftMonthKey(overview.selectedMonthKey, 1))}
+                  hitSlop={6}
+                  accessibilityLabel="Next month"
+                >
+                  <ChevronRight size={16} color={tokens.foreground} />
+                </Pressable>
               </View>
-            ))
-          )}
+
+              <Pressable
+                onPress={openNewTransaction}
+                accessibilityRole="button"
+                accessibilityLabel="Add transaction"
+                android_ripple={{ color: 'rgba(255,255,255,0.2)', borderless: true }}
+                style={[styles.addBtn, { backgroundColor: tokens.primary }]}
+              >
+                <Plus size={18} color={tokens.primaryForeground} />
+              </Pressable>
+            </View>
+          }
+        />
+
+        <View style={[styles.tabBar, { borderBottomColor: tokens.border }]}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.tabRow}
+          >
+            {HUB_TABS.map((tab) => (
+              <Chip
+                key={tab.key}
+                label={tab.label}
+                selected={activeTab === tab.key}
+                onPress={() => setActiveTab(tab.key)}
+              />
+            ))}
+          </ScrollView>
         </View>
-      </ScrollView>
-    </SafeAreaView>
+
+        {activeTab === 'activity' ? (
+          <View style={styles.activityWrap}>
+            <FinanceActivityTab
+              selectedMonthKey={overview.selectedMonthKey}
+              transactions={transactions}
+              categories={overview.categories}
+              accounts={overview.accounts}
+              onSelectTransaction={openEditTransaction}
+              onAddTransaction={openNewTransaction}
+              refreshControl={refreshControl}
+              bottomPadding={bottomPadding}
+            />
+          </View>
+        ) : (
+          <ScrollView
+            contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
+            showsVerticalScrollIndicator={false}
+            refreshControl={refreshControl}
+          >
+            {activeTab === 'overview' ? (
+              <FinanceOverviewTab
+                selectedMonthKey={overview.selectedMonthKey}
+                safeToSpend={overview.safeToSpend}
+                monthlySummary={overview.monthlySummary}
+                accounts={overview.accounts}
+                categories={overview.categories}
+                transactions={transactions}
+                creditCardStatements={creditCardStatements}
+                recentTransactions={overview.recentTransactions}
+                onAddTransaction={openNewTransaction}
+                onOpenReceiptScanner={() => setScannerVisible(true)}
+                onOpenSmsImport={() => setSmsSheetVisible(true)}
+                onOpenAskAi={() => setAskAiVisible(true)}
+                onOpenBudgetSheet={() => setBudgetSheetVisible(true)}
+                onSelectTransaction={openEditTransaction}
+                onViewAllActivity={() => setActiveTab('activity')}
+              />
+            ) : null}
+
+            {activeTab === 'accounts' ? (
+              <FinanceAccountsTab
+                accounts={overview.accounts}
+                transactions={transactions}
+                creditCardStatements={creditCardStatements}
+                netWorth={overview.netWorth}
+              />
+            ) : null}
+
+            {activeTab === 'trackers' ? (
+              <FinanceTrackersTab
+                selectedMonthKey={overview.selectedMonthKey}
+                recurringBills={recurringBills}
+                emiTrackers={emiTrackers}
+                sipPlans={sipPlans}
+                commitments={commitments}
+                debtRecords={debtRecords}
+                transactions={transactions}
+              />
+            ) : null}
+          </ScrollView>
+        )}
+
+        <AddTransactionSheet
+          visible={txSheetVisible}
+          onClose={() => setTxSheetVisible(false)}
+          editingTransaction={editingTx}
+        />
+
+        <MonthlyBudgetSheet
+          visible={budgetSheetVisible}
+          onClose={() => setBudgetSheetVisible(false)}
+          monthKey={overview.selectedMonthKey}
+        />
+
+        <AskFinancesSheet
+          visible={askAiVisible}
+          onClose={() => setAskAiVisible(false)}
+          selectedMonthKey={overview.selectedMonthKey}
+          monthlySummary={overview.monthlySummary}
+          netWorth={overview.netWorth}
+        />
+
+        <ReceiptCameraScanner
+          visible={scannerVisible}
+          onClose={() => setScannerVisible(false)}
+        />
+
+        <SmsImportSheet
+          visible={smsSheetVisible}
+          onClose={() => setSmsSheetVisible(false)}
+        />
+      </SafeAreaView>
+    </BiometricFinanceGate>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  content: { padding: 16, gap: 14, paddingBottom: 32 },
-  title: { fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
-  subtitle: { fontSize: 13 },
-  card: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 8 },
-  rowHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cardTitle: { fontSize: 14, fontWeight: '700' },
-  bigVal: { fontSize: 24, fontWeight: '800' },
-  metric: { fontSize: 19, fontWeight: '800' },
-  meta: { fontSize: 12 },
-  splitRow: { flexDirection: 'row', gap: 12 },
-  halfCard: { flex: 1, borderRadius: 16, borderWidth: 1, padding: 14, gap: 4 },
-  txRow: {
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  monthPill: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 9,
-    borderTopWidth: 1,
-    gap: 8,
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: RADII.full,
+    paddingHorizontal: 10,
+    height: 36,
   },
-  txInfo: { flex: 1, gap: 2 },
-  txTitle: { fontSize: 13, fontWeight: '600' },
-  txAmount: { fontSize: 13, fontWeight: '700' },
+  monthText: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  addBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: RADII.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabBar: {
+    borderBottomWidth: 1,
+    paddingBottom: SPACING.sm,
+  },
+  tabRow: {
+    paddingHorizontal: SPACING.pagePadding,
+    gap: SPACING.xs + 2,
+  },
+  activityWrap: {
+    flex: 1,
+    paddingHorizontal: SPACING.pagePadding,
+    paddingTop: SPACING.md,
+  },
+  scrollContent: {
+    paddingHorizontal: SPACING.pagePadding,
+    paddingTop: SPACING.md,
+  },
 });

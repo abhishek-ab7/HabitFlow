@@ -1,95 +1,126 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Droplets, Dumbbell, Flame, Footprints, Plus } from 'lucide-react-native';
-import { useFitnessFuelController, useFitnessStore } from '@habitflow/controllers';
+import React, { useCallback, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+import { Dumbbell, Flame, Pill, Repeat } from 'lucide-react-native';
+import { RADII, SPACING } from '@habitflow/ui-tokens';
+import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
+import { ScreenHeader } from '../../components/ui';
+import { FuelTab, GymTab, RoutineQuitTab, SupplementsTab } from '../../components/fitness';
+
+type FitnessSubTab = 'fuel' | 'gym' | 'supps' | 'routine';
+
+const TABS: { id: FitnessSubTab; label: string }[] = [
+  { id: 'fuel', label: 'Fuel' },
+  { id: 'gym', label: 'Gym' },
+  { id: 'supps', label: 'Supps' },
+  { id: 'routine', label: 'Routine' },
+];
 
 export default function FitnessTabScreen(): React.JSX.Element {
+  const insets = useSafeAreaInsets();
   const { tokens } = useAppTheme();
-  const ctrl = useFitnessFuelController();
-  const workouts = useFitnessStore((s) => s.workoutSessions);
+  const { triggerSync } = useMobileApp();
+
+  const [activeTab, setActiveTab] = useState<FitnessSubTab>('fuel');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = useCallback(async () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    setRefreshing(true);
+    try {
+      await triggerSync();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [triggerSync]);
+
+  const handleTabChange = (tab: FitnessSubTab) => {
+    if (tab === activeTab) return;
+    void Haptics.selectionAsync().catch(() => undefined);
+    setActiveTab(tab);
+  };
+
+  const renderTabIcon = (id: FitnessSubTab, active: boolean) => {
+    const color = active ? tokens.primaryForeground : tokens.mutedForeground;
+    switch (id) {
+      case 'fuel':
+        return <Flame size={14} color={color} />;
+      case 'gym':
+        return <Dumbbell size={14} color={color} />;
+      case 'supps':
+        return <Pill size={14} color={color} />;
+      case 'routine':
+        return <Repeat size={14} color={color} />;
+    }
+  };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.title, { color: tokens.foreground }]}>Fitness & Fuel</Text>
-        <Text style={[styles.subtitle, { color: tokens.mutedForeground }]}>
-          Live store-connected daily macros, hydration & workouts
-        </Text>
+      <ScreenHeader
+        title="Fitness Hub"
+        subtitle="Fuel, workouts, supplement ROI & anchor routines"
+        bordered={false}
+      />
 
-        <View style={[styles.card, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-          <View style={styles.rowHeader}>
-            <Flame size={18} color={tokens.warning} />
-            <Text style={[styles.cardTitle, { color: tokens.foreground }]}>Daily Nutrition</Text>
-          </View>
-          <Text style={[styles.bigVal, { color: tokens.foreground }]}>
-            {ctrl.fuelSummary.caloriesConsumed} / {ctrl.fuelSummary.calorieTarget} kcal
-          </Text>
-          <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
-            Protein {Math.round(ctrl.fuelSummary.proteinConsumedG)}g / {ctrl.fuelSummary.proteinTargetG}g ·
-            Carbs {Math.round(ctrl.fuelSummary.carbsConsumedG)}g · Fat {Math.round(ctrl.fuelSummary.fatConsumedG)}g
-          </Text>
-        </View>
-
-        <View style={styles.splitRow}>
-          <View style={[styles.halfCard, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-            <Droplets size={18} color={tokens.info} />
-            <Text style={[styles.metric, { color: tokens.foreground }]}>{ctrl.fuelSummary.waterMl} ml</Text>
-            <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
-              Goal {ctrl.fuelSummary.waterTargetMl} ml
-            </Text>
-            <Pressable
-              onPress={() => void ctrl.handleQuickWater(250)}
-              style={[styles.chipBtn, { backgroundColor: tokens.primary }]}
-            >
-              <Plus size={14} color={tokens.primaryForeground} />
-              <Text style={[styles.chipText, { color: tokens.primaryForeground }]}>250 ml</Text>
-            </Pressable>
-          </View>
-
-          <View style={[styles.halfCard, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-            <Footprints size={18} color={tokens.success} />
-            <Text style={[styles.metric, { color: tokens.foreground }]}>
-              {ctrl.fuelSummary.steps.toLocaleString()}
-            </Text>
-            <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
-              Goal {ctrl.fuelSummary.stepsTarget.toLocaleString()}
-            </Text>
-            <Pressable
-              onPress={() => void ctrl.handleQuickSteps(1000)}
-              style={[styles.chipBtn, { backgroundColor: tokens.primary }]}
-            >
-              <Plus size={14} color={tokens.primaryForeground} />
-              <Text style={[styles.chipText, { color: tokens.primaryForeground }]}>1k steps</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={[styles.card, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-          <View style={styles.rowHeader}>
-            <Dumbbell size={18} color={tokens.primary} />
-            <Text style={[styles.cardTitle, { color: tokens.foreground }]}>
-              Logged Today ({ctrl.dayMeals.length} meals · {workouts.length} total workouts)
-            </Text>
-          </View>
-          {ctrl.dayMeals.length === 0 ? (
-            <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
-              No meals logged yet today. Use Quick Capture (+) to log food or workouts.
-            </Text>
-          ) : (
-            ctrl.dayMeals.slice(0, 6).map((meal) => (
-              <View key={meal.id} style={[styles.listRow, { borderTopColor: tokens.border }]}>
-                <Text style={[styles.listTitle, { color: tokens.foreground }]} numberOfLines={1}>
-                  {meal.name}
+      <View style={styles.segmentWrap}>
+        <View
+          style={[
+            styles.segmentBar,
+            { backgroundColor: tokens.card, borderColor: tokens.border },
+          ]}
+        >
+          {TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <Pressable
+                key={tab.id}
+                onPress={() => handleTabChange(tab.id)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                android_ripple={{ color: tokens.accent }}
+                style={[
+                  styles.segmentBtn,
+                  active ? { backgroundColor: tokens.primary } : undefined,
+                ]}
+              >
+                {renderTabIcon(tab.id, active)}
+                <Text
+                  style={[
+                    styles.segmentLabel,
+                    { color: active ? tokens.primaryForeground : tokens.mutedForeground },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tab.label}
                 </Text>
-                <Text style={[styles.listVal, { color: tokens.mutedForeground }]}>
-                  {meal.calories} kcal · {Math.round(meal.proteinG)}g P
-                </Text>
-              </View>
-            ))
-          )}
+              </Pressable>
+            );
+          })}
         </View>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, 16) + 84 },
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor={tokens.primary}
+            colors={[tokens.primary]}
+          />
+        }
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {activeTab === 'fuel' ? <FuelTab /> : null}
+        {activeTab === 'gym' ? <GymTab /> : null}
+        {activeTab === 'supps' ? <SupplementsTab /> : null}
+        {activeTab === 'routine' ? <RoutineQuitTab /> : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -97,35 +128,33 @@ export default function FitnessTabScreen(): React.JSX.Element {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  content: { padding: 16, gap: 14, paddingBottom: 32 },
-  title: { fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
-  subtitle: { fontSize: 13 },
-  card: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 8 },
-  rowHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cardTitle: { fontSize: 14, fontWeight: '700' },
-  bigVal: { fontSize: 22, fontWeight: '800' },
-  metric: { fontSize: 20, fontWeight: '800' },
-  meta: { fontSize: 12 },
-  splitRow: { flexDirection: 'row', gap: 12 },
-  halfCard: { flex: 1, borderRadius: 16, borderWidth: 1, padding: 14, gap: 6 },
-  chipBtn: {
+  segmentWrap: {
+    paddingHorizontal: SPACING.pagePadding,
+    paddingBottom: SPACING.md,
+  },
+  segmentBar: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: RADII.xl,
+    borderWidth: 1,
+    gap: 4,
+  },
+  segmentBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 7,
-    borderRadius: 10,
-    marginTop: 4,
+    gap: 5,
+    paddingVertical: 9,
+    borderRadius: RADII.lg,
+    overflow: 'hidden',
   },
-  chipText: { fontSize: 12, fontWeight: '700' },
-  listRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 8,
-    borderTopWidth: 1,
-    gap: 8,
+  segmentLabel: {
+    fontSize: 12,
+    fontWeight: '700',
   },
-  listTitle: { fontSize: 13, fontWeight: '600', flex: 1 },
-  listVal: { fontSize: 12 },
+  content: {
+    paddingHorizontal: SPACING.pagePadding,
+    paddingTop: 2,
+  },
 });

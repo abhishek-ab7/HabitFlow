@@ -1,0 +1,225 @@
+import {
+  isLikelyOtpOrNonTransaction,
+  parseSingleSmsOrNotification,
+  type FinanceAccount,
+  type FinanceCategorizationRule,
+  type FinanceCategory,
+  type FinanceTransaction,
+  type KeyValueStorageAdapter,
+  type ParsedSmsExpense,
+} from '@habitflow/core';
+import type { CaptureEventSource } from '../native-modules/android-sms-capture';
+
+export const SMS_CAPTURE_SEEN_KEYS_STORAGE_KEY = 'habitflow_sms_seen_keys_v1';
+export const MAX_SEEN_CAPTURE_KEYS = 1000;
+
+export interface RawCaptureMessage {
+  id?: string;
+  source: CaptureEventSource;
+  sender?: string;
+  packageName?: string;
+  title?: string;
+  body: string;
+  receivedAtMs?: number;
+}
+
+export interface StagedCaptureDraft extends ParsedSmsExpense {
+  dedupKey: string;
+  source: CaptureEventSource;
+  sender?: string;
+  packageName?: string;
+  receivedAtMs?: number;
+  needsReview: true;
+}
+
+export interface IngestCaptureParams {
+  messages: RawCaptureMessage[];
+  kv: KeyValueStorageAdapter;
+  existingTransactions?: FinanceTransaction[];
+  categories?: FinanceCategory[];
+  accounts?: FinanceAccount[];
+  rules?: FinanceCategorizationRule[];
+}
+
+export interface IngestCaptureResult {
+  drafts: StagedCaptureDraft[];
+  skippedOtpOrNoiseCount: number;
+  duplicateCount: number;
+  totalScanned: number;
+}
+
+export interface DedupKeyInput {
+  amount: number;
+  date: string;
+  merchant?: string;
+  referenceId?: string;
+  type?: string;
+}
+
+const EXPLICIT_DATE_REGEX =
+  /\b(\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}[\s-]*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[\s,-]*\d{2,4}|20\d{2}-\d{2}-\d{2})\b/i;
+
+function fnv1aHex(input: string, seed: number): string {
+  let hash = seed >>> 0;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
+}
+
+export function normalizeMerchantForDedup(value: string | undefined): string {
+  if (!value) return 'unknown';
+  const cleaned = value.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  return cleaned || 'unknown';
+}
+
+export function computeCaptureDedupKey(input: DedupKeyInput): string {
+  const amt = Number.isFinite(input.amount) ? Math.round(input.amount * 100) / 100 : 0;
+  const datePart = (input.date || '').trim();
+  const refPart = input.referenceId?.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  const idPart = refPart ? `ref:${refPart}` : `m:${normalizeMerchantForDedup(input.merchant)}`;
+  const canonical = `${amt.toFixed(2)}|${datePart}|${idPart}|${(input.type || 'expense').toLowerCase()}`;
+  return `cap_${fnv1aHex(canonical, 0x811c9dc5)}${fnv1aHex(canonical, 0x9e3779b9)}`;
+}
+
+export async function readSeenCaptureKeys(kv: KeyValueStorageAdapter): Promise<string[]> {
+  try {
+    const raw = await kv.getItem(SMS_CAPTURE_SEEN_KEYS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string' && item.length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function markCaptureKeysCommitted(
+  keys: string[],
+  kv: KeyValueStorageAdapter
+): Promise<string[]> {
+  const validNew = keys.map((k) => k.trim()).filter((k) => k.length > 0);
+  const existing = await readSeenCaptureKeys(kv);
+  if (validNew.length === 0) return existing;
+
+  const ordered = new Set<string>(existing);
+  for (const key of validNew) {
+    ordered.delete(key);
+    ordered.add(key);
+  }
+  const bounded = Array.from(ordered).slice(-MAX_SEEN_CAPTURE_KEYS);
+  await kv.setItem(SMS_CAPTURE_SEEN_KEYS_STORAGE_KEY, JSON.stringify(bounded));
+  return bounded;
+}
+
+function formatEpochToIsoDate(epochMs: number): string {
+  const d = new Date(epochMs);
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function buildCombinedCaptureText(message: RawCaptureMessage): string {
+  const title = message.title?.trim() ?? '';
+  const body = (message.body ?? '').trim();
+  if (!title) return body;
+  if (!body) return title;
+  return body.toLowerCase().includes(title.toLowerCase()) ? body : `${title} - ${body}`;
+}
+
+function normalizeCurrencyForCoreParser(text: string): string {
+  return text.replace(/₹\s*/g, 'Rs. ');
+}
+
+export async function ingestRawCaptureMessages(
+  params: IngestCaptureParams
+): Promise<IngestCaptureResult> {
+  const { messages, kv, existingTransactions = [], categories = [], accounts = [], rules = [] } = params;
+  const activeExisting = existingTransactions.filter((tx) => !tx.deletedAt);
+  const persistedSeen = new Set<string>(await readSeenCaptureKeys(kv));
+  const existingKeys = new Set<string>(
+    activeExisting.map((tx) =>
+      computeCaptureDedupKey({ amount: tx.amount, date: tx.date, merchant: tx.title, type: tx.type })
+    )
+  );
+  const batchSeen = new Set<string>();
+  const drafts: StagedCaptureDraft[] = [];
+  let skippedOtpOrNoiseCount = 0;
+  let duplicateCount = 0;
+
+  for (const msg of messages) {
+    const combinedRaw = buildCombinedCaptureText(msg);
+    const normalizedText = normalizeCurrencyForCoreParser(combinedRaw);
+    if (!normalizedText || isLikelyOtpOrNonTransaction(normalizedText)) {
+      skippedOtpOrNoiseCount += 1;
+      continue;
+    }
+
+    const parsed = parseSingleSmsOrNotification(
+      normalizedText,
+      categories,
+      accounts,
+      activeExisting,
+      rules
+    );
+    if (!parsed) {
+      skippedOtpOrNoiseCount += 1;
+      continue;
+    }
+
+    const resolvedDate =
+      !EXPLICIT_DATE_REGEX.test(normalizedText) &&
+      typeof msg.receivedAtMs === 'number' &&
+      Number.isFinite(msg.receivedAtMs) &&
+      msg.receivedAtMs > 0
+        ? formatEpochToIsoDate(msg.receivedAtMs)
+        : parsed.date;
+
+    const dedupKey = computeCaptureDedupKey({
+      amount: parsed.amount,
+      date: resolvedDate,
+      merchant: parsed.title,
+      referenceId: parsed.referenceId,
+      type: parsed.type,
+    });
+
+    if (
+      parsed.isDuplicate ||
+      persistedSeen.has(dedupKey) ||
+      existingKeys.has(dedupKey) ||
+      batchSeen.has(dedupKey)
+    ) {
+      duplicateCount += 1;
+      continue;
+    }
+
+    batchSeen.add(dedupKey);
+    drafts.push({
+      ...parsed,
+      rawText: combinedRaw,
+      date: resolvedDate,
+      dedupKey,
+      source: msg.source,
+      sender: msg.sender,
+      packageName: msg.packageName,
+      receivedAtMs: msg.receivedAtMs,
+      needsReview: true,
+      selected: true,
+    });
+  }
+
+  return { drafts, skippedOtpOrNoiseCount, duplicateCount, totalScanned: messages.length };
+}
+
+export function splitManualCaptureText(rawText: string): RawCaptureMessage[] {
+  const trimmed = rawText.trim();
+  if (!trimmed) return [];
+  const blocks = trimmed.split(/\n\s*\n+/).map((b) => b.trim()).filter(Boolean);
+  const chunks =
+    blocks.length === 1 && blocks[0].includes('\n')
+      ? blocks[0].split('\n').map((l) => l.trim()).filter(Boolean)
+      : blocks;
+  return chunks.map((body, idx) => ({ id: `manual_${idx}`, source: 'manual', body }));
+}
