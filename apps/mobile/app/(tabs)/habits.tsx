@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
 import {
+  Archive,
   CalendarDays,
   CheckSquare,
   ChevronLeft,
@@ -20,6 +21,7 @@ import { useHabitStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Chip, EmptyState, ScreenHeader } from '../../components/ui';
+import { ArchivedHabitsSheet } from '../../components/habits/ArchivedHabitsSheet';
 import { HabitDailyCard } from '../../components/habits/HabitDailyCard';
 import { HabitFormSheet } from '../../components/habits/HabitFormSheet';
 import { HabitMonthGrid } from '../../components/habits/HabitMonthGrid';
@@ -56,6 +58,7 @@ export default function HabitsTabScreen(): React.JSX.Element {
   const habits = useHabitStore((s) => s.habits);
   const completions = useHabitStore((s) => s.completions);
   const getTodayProgress = useHabitStore((s) => s.getTodayProgress);
+  const reorderHabits = useHabitStore((s) => s.reorderHabits);
 
   const [viewMode, setViewMode] = useState<ViewMode>('daily');
   const [categoryFilter, setCategoryFilter] = useState<Category | 'all'>('all');
@@ -64,6 +67,20 @@ export default function HabitsTabScreen(): React.JSX.Element {
   const [selectedMonth, setSelectedMonth] = useState((todayMonthOneBased || 1) - 1);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+
+  const archivedHabits = useMemo(() => habits.filter((h) => h.archived), [habits]);
+
+  const moveHabit = (habitId: string, delta: -1 | 1) => {
+    const activeIds = habits.filter((h) => !h.archived).map((h) => h.id);
+    const idx = activeIds.indexOf(habitId);
+    const nextIdx = idx + delta;
+    if (idx === -1 || nextIdx < 0 || nextIdx >= activeIds.length) return;
+    const copy = [...activeIds];
+    const [moved] = copy.splice(idx, 1);
+    copy.splice(nextIdx, 0, moved);
+    void reorderHabits(copy);
+  };
 
   const progress = useMemo(
     () => getTodayProgress(todayIso),
@@ -106,17 +123,28 @@ export default function HabitsTabScreen(): React.JSX.Element {
         title="Habits"
         subtitle={`${progress.completedCount}/${progress.totalActive} today (${Math.round(progress.completionRate)}%)`}
         rightAction={
-          <Pressable
-            onPress={openCreateSheet}
-            testID="new-habit-btn"
-            accessibilityRole="button"
-            accessibilityLabel="New Habit"
-            android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
-            style={[styles.newBtn, { backgroundColor: tokens.primary }]}
-          >
-            <Plus size={16} color={tokens.primaryForeground} strokeWidth={2.5} />
-            <Text style={[styles.newBtnText, { color: tokens.primaryForeground }]}>New Habit</Text>
-          </Pressable>
+          <View style={styles.headerRow}>
+            {archivedHabits.length > 0 ? (
+              <Pressable
+                onPress={() => setArchiveOpen(true)}
+                style={[styles.archBtn, { backgroundColor: tokens.card, borderColor: tokens.border }]}
+                accessibilityLabel="Archived Habits"
+              >
+                <Archive size={16} color={tokens.foreground} />
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={openCreateSheet}
+              testID="new-habit-btn"
+              accessibilityRole="button"
+              accessibilityLabel="New Habit"
+              android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
+              style={[styles.newBtn, { backgroundColor: tokens.primary }]}
+            >
+              <Plus size={16} color={tokens.primaryForeground} strokeWidth={2.5} />
+              <Text style={[styles.newBtnText, { color: tokens.primaryForeground }]}>New Habit</Text>
+            </Pressable>
+          </View>
         }
       />
 
@@ -209,12 +237,16 @@ export default function HabitsTabScreen(): React.JSX.Element {
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.listContent}
             ItemSeparatorComponent={ListSeparator}
-            renderItem={({ item }) => (
+            renderItem={({ item, index }) => (
               <HabitDailyCard
                 habit={item}
                 todayIso={todayIso}
                 allCompletions={completions}
                 onEdit={openEditSheet}
+                onMoveUp={index > 0 ? () => moveHabit(item.id, -1) : undefined}
+                onMoveDown={
+                  index < filteredHabits.length - 1 ? () => moveHabit(item.id, 1) : undefined
+                }
               />
             )}
           />
@@ -231,6 +263,11 @@ export default function HabitsTabScreen(): React.JSX.Element {
       </View>
 
       <HabitFormSheet visible={sheetOpen} habit={editingHabit} onClose={() => setSheetOpen(false)} />
+      <ArchivedHabitsSheet
+        visible={archiveOpen}
+        archivedHabits={archivedHabits}
+        onClose={() => setArchiveOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -241,6 +278,8 @@ function ListSeparator(): React.JSX.Element {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  archBtn: { width: 34, height: 34, borderRadius: RADII.lg, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   newBtn: {
     flexDirection: 'row',
     alignItems: 'center',

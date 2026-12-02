@@ -31,6 +31,8 @@ export interface HabitDailyCardProps {
   todayIso: string;
   allCompletions: HabitCompletion[];
   onEdit: (habit: Habit) => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
 }
 
 const ANCHOR_LABELS: Record<string, string> = {
@@ -45,14 +47,18 @@ export function HabitDailyCard({
   todayIso,
   allCompletions,
   onEdit,
+  onMoveUp,
+  onMoveDown,
 }: HabitDailyCardProps): React.JSX.Element {
   const { tokens } = useAppTheme();
   const { sensory, notifier } = usePlatform();
   const toggleCompletion = useHabitStore((s) => s.toggleCompletion);
   const setCompletionValue = useHabitStore((s) => s.setCompletionValue);
+  const setCompletionNote = useHabitStore((s) => s.setCompletionNote);
   const setRestDay = useHabitStore((s) => s.setRestDay);
   const freezeHabitDay = useHabitStore((s) => s.freezeHabitDay);
   const archiveHabit = useHabitStore((s) => s.archiveHabit);
+  const deleteHabit = useHabitStore((s) => s.deleteHabit);
   const startUrgeTimer = usePomodoroStore((s) => s.startUrgeTimer);
 
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -265,15 +271,21 @@ export function HabitDailyCard({
       <HabitActionSheet
         visible={actionsOpen}
         habit={habit}
+        initialNote={todayComp?.note ?? ''}
         onClose={() => setActionsOpen(false)}
         onRestDay={handleRestDay}
         onFreeze={handleFreeze}
         onUrgeSurf={handleUrgeSurf}
-        onEdit={() => {
-          setActionsOpen(false);
-          onEdit(habit);
-        }}
+        onEdit={() => { setActionsOpen(false); onEdit(habit); }}
         onArchive={handleArchive}
+        onDelete={() => { setActionsOpen(false); void deleteHabit(habit.id); }}
+        onSaveNote={(noteText) => {
+          setActionsOpen(false);
+          void setCompletionNote(habit.id, noteText, todayIso);
+          notifier.success('Habit note saved');
+        }}
+        onMoveUp={onMoveUp}
+        onMoveDown={onMoveDown}
       />
     </>
   );

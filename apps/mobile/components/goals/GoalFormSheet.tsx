@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Star, Trash2 } from 'lucide-react-native';
+import { Archive, Star, Trash2 } from 'lucide-react-native';
 import {
   AREA_LABELS,
   getIstIsoDate,
@@ -12,6 +12,7 @@ import {
   type GoalStatus,
   type Priority,
 } from '@habitflow/core';
+import { useGoalStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button, Chip, ModalSheet } from '../ui';
@@ -56,6 +57,7 @@ export function GoalFormSheet({
   onDelete,
 }: GoalFormSheetProps): React.JSX.Element {
   const { tokens } = useAppTheme();
+  const editGoal = useGoalStore((s) => s.editGoal);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -64,6 +66,7 @@ export function GoalFormSheet({
   const [status, setStatus] = useState<GoalStatus>('in_progress');
   const [deadline, setDeadline] = useState('');
   const [isFocus, setIsFocus] = useState(false);
+  const [financialTarget, setFinancialTarget] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -76,6 +79,9 @@ export function GoalFormSheet({
       setStatus(editingGoal.status);
       setDeadline(editingGoal.deadline ? editingGoal.deadline.slice(0, 10) : '');
       setIsFocus(Boolean(editingGoal.isFocus));
+      setFinancialTarget(
+        editingGoal.financialLink?.targetAmount ? String(editingGoal.financialLink.targetAmount) : ''
+      );
     } else {
       setTitle('');
       setDescription('');
@@ -84,6 +90,7 @@ export function GoalFormSheet({
       setStatus('in_progress');
       setDeadline(addDaysIso(90));
       setIsFocus(false);
+      setFinancialTarget('');
     }
     setSaving(false);
   }, [visible, editingGoal]);
@@ -96,6 +103,7 @@ export function GoalFormSheet({
       const cleanDeadline = /^\d{4}-\d{2}-\d{2}$/.test(deadline.trim())
         ? deadline.trim()
         : addDaysIso(90);
+      const parsedFinTarget = Number.parseFloat(financialTarget);
       await onSave(
         {
           title: cleanTitle,
@@ -107,6 +115,13 @@ export function GoalFormSheet({
           deadline: cleanDeadline,
           milestones: [],
           isFocus,
+          financialLink:
+            Number.isFinite(parsedFinTarget) && parsedFinTarget > 0
+              ? {
+                  type: editingGoal?.financialLink?.type ?? 'savings_target',
+                  targetAmount: parsedFinTarget,
+                }
+              : editingGoal?.financialLink,
         },
         editingGoal?.id
       );
@@ -242,6 +257,20 @@ export function GoalFormSheet({
         </View>
       </View>
 
+      <View style={styles.field}>
+        <Text style={[styles.label, { color: tokens.mutedForeground }]}>
+          Financial Savings Target ₹ (Optional)
+        </Text>
+        <TextInput
+          value={financialTarget}
+          onChangeText={setFinancialTarget}
+          keyboardType="decimal-pad"
+          placeholder="e.g. 100000"
+          placeholderTextColor={tokens.mutedForeground}
+          style={inputStyle}
+        />
+      </View>
+
       <View style={styles.focusRow}>
         <Chip
           label={isFocus ? 'Focus Goal (Pinned to Hero)' : 'Mark as Focus Goal'}
@@ -256,6 +285,15 @@ export function GoalFormSheet({
           }
           onPress={() => setIsFocus((prev) => !prev)}
         />
+        {editingGoal ? (
+          <Button
+            label="Archive Goal"
+            variant="secondary"
+            size="sm"
+            leftIcon={<Archive size={14} color={tokens.mutedForeground} />}
+            onPress={() => void editGoal(editingGoal.id, { archived: true }).then(onClose)}
+          />
+        ) : null}
       </View>
     </ModalSheet>
   );

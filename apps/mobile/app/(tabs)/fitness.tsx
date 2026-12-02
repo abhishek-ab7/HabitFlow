@@ -2,12 +2,13 @@ import React, { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { Dumbbell, Flame, Pill, Repeat } from 'lucide-react-native';
+import { Dumbbell, Flame, Pill, Repeat, SlidersHorizontal } from 'lucide-react-native';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { ScreenHeader } from '../../components/ui';
 import { FuelTab, GymTab, RoutineQuitTab, SupplementsTab } from '../../components/fitness';
+import { FitnessProfileSheet } from '../../components/fitness/FitnessProfileSheet';
 
 type FitnessSubTab = 'fuel' | 'gym' | 'supps' | 'routine';
 
@@ -25,6 +26,7 @@ export default function FitnessTabScreen(): React.JSX.Element {
 
   const [activeTab, setActiveTab] = useState<FitnessSubTab>('fuel');
   const [refreshing, setRefreshing] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   const handleRefresh = useCallback(async () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
@@ -62,6 +64,15 @@ export default function FitnessTabScreen(): React.JSX.Element {
         title="Fitness Hub"
         subtitle="Fuel, workouts, supplement ROI & anchor routines"
         bordered={false}
+        rightAction={
+          <Pressable
+            onPress={() => setProfileOpen(true)}
+            accessibilityLabel="Fitness Targets"
+            style={{ padding: 8, borderRadius: 10, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.card }}
+          >
+            <SlidersHorizontal size={17} color={tokens.foreground} />
+          </Pressable>
+        }
       />
 
       <View style={styles.segmentWrap}>
@@ -122,6 +133,8 @@ export default function FitnessTabScreen(): React.JSX.Element {
         {activeTab === 'supps' ? <SupplementsTab /> : null}
         {activeTab === 'routine' ? <RoutineQuitTab /> : null}
       </ScrollView>
+
+      <FitnessProfileSheet visible={profileOpen} onClose={() => setProfileOpen(false)} />
     </SafeAreaView>
   );
 }

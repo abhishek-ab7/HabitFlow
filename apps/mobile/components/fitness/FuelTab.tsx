@@ -4,25 +4,40 @@ import * as Haptics from 'expo-haptics';
 import {
   AlertTriangle,
   BatteryLow,
+  ChevronLeft,
+  ChevronRight,
   Droplets,
   Flame,
+  Pencil,
   Plus,
   Trash2,
   Utensils,
 } from 'lucide-react-native';
-import { STARTER_INDIAN_STAPLES } from '@habitflow/core';
-import { useFitnessFuelController } from '@habitflow/controllers';
+import { getIstIsoDate, STARTER_INDIAN_STAPLES, type MealLog } from '@habitflow/core';
+import { useFitnessFuelController, useFitnessStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button, Card, Chip, EmptyState, ProgressBar, SectionHeader } from '../ui';
 import { BioCheckInCard } from './BioCheckInCard';
 import { CustomMealModal } from './CustomMealModal';
 
+function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y || 2026, (m || 1) - 1, (d || 1) + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
 export function FuelTab(): React.JSX.Element {
   const { tokens } = useAppTheme();
-  const ctrl = useFitnessFuelController();
+  const todayIso = getIstIsoDate();
+  const [selectedDate, setSelectedDate] = useState(todayIso);
+  const ctrl = useFitnessFuelController(selectedDate);
+  const updateMealLog = useFitnessStore((s) => s.updateMealLog);
+  const createMealTemplate = useFitnessStore((s) => s.createMealTemplate);
+  const deleteMealTemplate = useFitnessStore((s) => s.deleteMealTemplate);
 
   const [mealModalOpen, setMealModalOpen] = useState(false);
+  const [editingMeal, setEditingMeal] = useState<MealLog | null>(null);
 
   const handleWater = async (ml: number) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
@@ -34,6 +49,22 @@ export function FuelTab(): React.JSX.Element {
 
   return (
     <View style={styles.container}>
+      <View style={[styles.dateBar, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
+        <Pressable onPress={() => setSelectedDate((d) => shiftIsoDate(d, -1))} hitSlop={8} style={styles.dateArrow}>
+          <ChevronLeft size={18} color={tokens.foreground} />
+        </Pressable>
+        <Text style={[styles.cardTitle, { color: tokens.foreground }]}>
+          {selectedDate === todayIso ? `Today · ${selectedDate}` : selectedDate}
+        </Text>
+        <Pressable
+          onPress={() => setSelectedDate((d) => (d < todayIso ? shiftIsoDate(d, 1) : d))}
+          hitSlop={8}
+          style={[styles.dateArrow, { opacity: selectedDate < todayIso ? 1 : 0.35 }]}
+        >
+          <ChevronRight size={18} color={tokens.foreground} />
+        </Pressable>
+      </View>
+
       {/* Macros + Low Energy Mode */}
       <Card style={styles.cardGap}>
         <View style={styles.rowBetween}>
@@ -136,19 +167,26 @@ export function FuelTab(): React.JSX.Element {
               size="sm"
               variant="primary"
               leftIcon={<Plus size={14} color={tokens.primaryForeground} />}
-              onPress={() => setMealModalOpen(true)}
+              onPress={() => {
+                setEditingMeal(null);
+                setMealModalOpen(true);
+              }}
             />
           }
         />
         <View style={styles.chipWrap}>
           {ctrl.pinnedTemplates.length > 0
             ? ctrl.pinnedTemplates.map((tpl) => (
-                <Chip
-                  key={tpl.id}
-                  label={tpl.name}
-                  badge={`${tpl.calories}`}
-                  onPress={() => void ctrl.handleLogTemplate(tpl, 1)}
-                />
+                <View key={tpl.id} style={styles.rowCenter}>
+                  <Chip
+                    label={tpl.name}
+                    badge={`${tpl.calories}`}
+                    onPress={() => void ctrl.handleLogTemplate(tpl, 1)}
+                  />
+                  <Pressable onPress={() => void deleteMealTemplate(tpl.id)} hitSlop={6}>
+                    <Trash2 size={12} color={tokens.mutedForeground} />
+                  </Pressable>
+                </View>
               ))
             : STARTER_INDIAN_STAPLES.map((st) => (
                 <Chip
@@ -213,6 +251,16 @@ export function FuelTab(): React.JSX.Element {
                 </Text>
               </View>
               <Pressable
+                onPress={() => {
+                  setEditingMeal(meal);
+                  setMealModalOpen(true);
+                }}
+                hitSlop={8}
+                accessibilityLabel={`Edit ${meal.name}`}
+              >
+                <Pencil size={15} color={tokens.primary} />
+              </Pressable>
+              <Pressable
                 onPress={() => void ctrl.handleDeleteMeal(meal.id)}
                 hitSlop={8}
                 accessibilityLabel={`Delete ${meal.name}`}
@@ -226,9 +274,27 @@ export function FuelTab(): React.JSX.Element {
 
       <CustomMealModal
         visible={mealModalOpen}
-        onClose={() => setMealModalOpen(false)}
-        onSubmit={async (data) => {
-          await ctrl.handleLogCustomMeal(data);
+        editingMeal={editingMeal}
+        onClose={() => {
+          setEditingMeal(null);
+          setMealModalOpen(false);
+        }}
+        onSubmit={async (data, savePreset) => {
+          const normalized = { ...data, carbsG: data.carbsG ?? 0, fatG: data.fatG ?? 0, isJunk: Boolean(data.isJunk) };
+          if (editingMeal) {
+            await updateMealLog(editingMeal.id, normalized);
+          } else {
+            await ctrl.handleLogCustomMeal(data);
+            if (savePreset) {
+              await createMealTemplate({
+                ...normalized,
+                hindiAliases: [],
+                servingLabel: '1 serving',
+                isPinned: true,
+                order: ctrl.pinnedTemplates.length,
+              });
+            }
+          }
         }}
       />
     </View>
@@ -237,6 +303,8 @@ export function FuelTab(): React.JSX.Element {
 
 const styles = StyleSheet.create({
   container: { gap: SPACING.md },
+  dateBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderRadius: RADII.lg, paddingHorizontal: 10, paddingVertical: 8 },
+  dateArrow: { padding: 4 },
   cardGap: { gap: SPACING.sm + 2 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.sm },
   rowCenter: { flexDirection: 'row', alignItems: 'center', gap: 6 },

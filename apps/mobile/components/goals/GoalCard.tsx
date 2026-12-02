@@ -22,6 +22,7 @@ import {
   type Milestone,
 } from '@habitflow/core';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
+import { useGoalStore } from '@habitflow/controllers';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Card, ProgressBar } from '../ui';
 
@@ -57,9 +58,12 @@ export function GoalCard({
   onDeleteMilestone,
 }: GoalCardProps): React.JSX.Element {
   const { tokens } = useAppTheme();
+  const editMilestone = useGoalStore((s) => s.editMilestone);
   const [expanded, setExpanded] = useState(false);
   const [newMilestoneTitle, setNewMilestoneTitle] = useState('');
   const [adding, setAdding] = useState(false);
+  const [editingMsId, setEditingMsId] = useState<string | null>(null);
+  const [editingMsTitle, setEditingMsTitle] = useState('');
 
   const doneCount = milestones.filter((m) => m.completed).length;
   const progress =
@@ -201,40 +205,77 @@ export function GoalCard({
 
       {expanded ? (
         <View style={[styles.milestonesWrap, { borderTopColor: tokens.border }]}>
-          {milestones.map((ms) => (
-            <View key={ms.id} style={styles.msRow}>
-              <Pressable
-                onPress={() => handleMilestoneTap(ms)}
-                style={styles.msMain}
-                android_ripple={{ color: tokens.accent }}
-              >
-                {ms.completed ? (
-                  <CheckCircle2 size={18} color={tokens.success} />
-                ) : (
-                  <Circle size={18} color={tokens.mutedForeground} />
-                )}
-                <Text
-                  style={[
-                    styles.msTitle,
-                    {
-                      color: ms.completed ? tokens.mutedForeground : tokens.foreground,
-                      textDecorationLine: ms.completed ? 'line-through' : 'none',
-                    },
-                  ]}
-                  numberOfLines={2}
+          {milestones.map((ms) =>
+            editingMsId === ms.id ? (
+              <View key={ms.id} style={styles.msRow}>
+                <TextInput
+                  value={editingMsTitle}
+                  onChangeText={setEditingMsTitle}
+                  onSubmitEditing={() => {
+                    const clean = editingMsTitle.trim();
+                    if (clean) void editMilestone(ms.id, clean);
+                    setEditingMsId(null);
+                  }}
+                  autoFocus
+                  style={[styles.msInput, { borderColor: tokens.primary, color: tokens.foreground, backgroundColor: tokens.background }]}
+                />
+                <Pressable
+                  onPress={() => {
+                    const clean = editingMsTitle.trim();
+                    if (clean) void editMilestone(ms.id, clean);
+                    setEditingMsId(null);
+                  }}
+                  style={[styles.msAddBtn, { backgroundColor: tokens.primary }]}
                 >
-                  {ms.title}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => void onDeleteMilestone(ms.id)}
-                hitSlop={8}
-                accessibilityLabel={`Delete milestone ${ms.title}`}
-              >
-                <Trash2 size={14} color={tokens.mutedForeground} />
-              </Pressable>
-            </View>
-          ))}
+                  <Text style={{ color: tokens.primaryForeground, fontSize: 12, fontWeight: '700' }}>
+                    Save
+                  </Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View key={ms.id} style={styles.msRow}>
+                <Pressable
+                  onPress={() => handleMilestoneTap(ms)}
+                  style={styles.msMain}
+                  android_ripple={{ color: tokens.accent }}
+                >
+                  {ms.completed ? (
+                    <CheckCircle2 size={18} color={tokens.success} />
+                  ) : (
+                    <Circle size={18} color={tokens.mutedForeground} />
+                  )}
+                  <Text
+                    style={[
+                      styles.msTitle,
+                      {
+                        color: ms.completed ? tokens.mutedForeground : tokens.foreground,
+                        textDecorationLine: ms.completed ? 'line-through' : 'none',
+                      },
+                    ]}
+                    numberOfLines={2}
+                  >
+                    {ms.title}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setEditingMsId(ms.id);
+                    setEditingMsTitle(ms.title);
+                  }}
+                  hitSlop={8}
+                >
+                  <Edit3 size={14} color={tokens.mutedForeground} />
+                </Pressable>
+                <Pressable
+                  onPress={() => void onDeleteMilestone(ms.id)}
+                  hitSlop={8}
+                  accessibilityLabel={`Delete milestone ${ms.title}`}
+                >
+                  <Trash2 size={14} color={tokens.mutedForeground} />
+                </Pressable>
+              </View>
+            )
+          )}
 
           <View style={styles.addMsRow}>
             <TextInput

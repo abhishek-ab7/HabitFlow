@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Sparkles } from 'lucide-react-native';
 import {
   estimateHinglishFoodMacros,
+  type MealLog,
   type MealLogFormData,
   type MealType,
 } from '@habitflow/core';
@@ -13,7 +14,8 @@ import { Button, Chip, ModalSheet } from '../ui';
 export interface CustomMealModalProps {
   visible: boolean;
   onClose: () => void;
-  onSubmit: (data: MealLogFormData) => Promise<void> | void;
+  editingMeal?: MealLog | null;
+  onSubmit: (data: MealLogFormData, saveAsPreset?: boolean) => Promise<void> | void;
 }
 
 const MEAL_TYPES: { id: MealType; label: string }[] = [
@@ -28,6 +30,7 @@ const MEAL_TYPES: { id: MealType; label: string }[] = [
 export function CustomMealModal({
   visible,
   onClose,
+  editingMeal,
   onSubmit,
 }: CustomMealModalProps): React.JSX.Element {
   const { tokens } = useAppTheme();
@@ -39,19 +42,32 @@ export function CustomMealModal({
   const [fatG, setFatG] = useState('');
   const [mealType, setMealType] = useState<MealType>('lunch');
   const [isJunk, setIsJunk] = useState(false);
+  const [savePreset, setSavePreset] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
-    setName('');
-    setCalories('');
-    setProteinG('');
-    setCarbsG('');
-    setFatG('');
-    setMealType('lunch');
-    setIsJunk(false);
+    if (editingMeal) {
+      setName(editingMeal.name);
+      setCalories(String(editingMeal.calories));
+      setProteinG(String(editingMeal.proteinG));
+      setCarbsG(String(editingMeal.carbsG));
+      setFatG(String(editingMeal.fatG));
+      setMealType(editingMeal.mealType);
+      setIsJunk(Boolean(editingMeal.isJunk));
+      setSavePreset(false);
+    } else {
+      setName('');
+      setCalories('');
+      setProteinG('');
+      setCarbsG('');
+      setFatG('');
+      setMealType('lunch');
+      setIsJunk(false);
+      setSavePreset(false);
+    }
     setSaving(false);
-  }, [visible]);
+  }, [visible, editingMeal]);
 
   const handleEstimate = () => {
     if (!name.trim()) return;
@@ -69,16 +85,19 @@ export function CustomMealModal({
     if (!cleanName || saving) return;
     setSaving(true);
     try {
-      await onSubmit({
-        name: cleanName,
-        calories: Math.max(0, Number(calories) || 0),
-        proteinG: Math.max(0, Number(proteinG) || 0),
-        carbsG: Math.max(0, Number(carbsG) || 0),
-        fatG: Math.max(0, Number(fatG) || 0),
-        mealType,
-        isJunk,
-        source: 'manual',
-      });
+      await onSubmit(
+        {
+          name: cleanName,
+          calories: Math.max(0, Number(calories) || 0),
+          proteinG: Math.max(0, Number(proteinG) || 0),
+          carbsG: Math.max(0, Number(carbsG) || 0),
+          fatG: Math.max(0, Number(fatG) || 0),
+          mealType,
+          isJunk,
+          source: 'manual',
+        },
+        !editingMeal && savePreset
+      );
       onClose();
     } finally {
       setSaving(false);
@@ -206,6 +225,13 @@ export function CustomMealModal({
           color={tokens.destructive}
           onPress={() => setIsJunk((prev) => !prev)}
         />
+        {!editingMeal ? (
+          <Chip
+            label={savePreset ? 'Save as Preset ✓' : 'Save as Preset'}
+            selected={savePreset}
+            onPress={() => setSavePreset((prev) => !prev)}
+          />
+        ) : null}
       </View>
     </ModalSheet>
   );

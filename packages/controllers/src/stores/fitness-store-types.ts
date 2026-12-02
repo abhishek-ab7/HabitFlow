@@ -39,6 +39,7 @@ export interface FitnessStoreState {
   deleteMealTemplate: (id: string) => Promise<void>;
 
   logMeal: (data: MealLogFormData) => Promise<MealLog>;
+  updateMealLog: (id: string, patch: Partial<MealLog>) => Promise<MealLog | undefined>;
   deleteMealLog: (id: string) => Promise<void>;
 
   logWorkout: (data: WorkoutSessionFormData) => Promise<WorkoutSession>;

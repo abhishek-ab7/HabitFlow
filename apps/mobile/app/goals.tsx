@@ -91,6 +91,7 @@ export default function GoalsScreen(): React.JSX.Element {
           status: data.status,
           deadline: data.deadline,
           isFocus: Boolean(data.isFocus),
+          financialLink: data.financialLink,
         });
         notifier.success('Goal updated');
       } else {

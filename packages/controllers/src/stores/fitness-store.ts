@@ -210,6 +210,17 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     return meal;
   },
 
+  updateMealLog: async (id, patch) => {
+    const existing = get().mealLogs.find((m) => m.id === id);
+    if (!existing) return undefined;
+    const now = getNowIso();
+    const updated: MealLog = { ...existing, ...patch, updatedAt: now };
+    await getControllersRuntime().db.getTable<MealLog>('mealLogs').update(id, updated);
+    set((s) => ({ mealLogs: s.mealLogs.map((m) => (m.id === id ? updated : m)) }));
+    notifyRuntimeSync('fitness');
+    return updated;
+  },
+
   deleteMealLog: async (id) => {
     const now = getNowIso();
     await getControllersRuntime().db.getTable<MealLog>('mealLogs').update(id, { deletedAt: now, updatedAt: now });

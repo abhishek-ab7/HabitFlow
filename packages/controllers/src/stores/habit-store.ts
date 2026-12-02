@@ -31,6 +31,7 @@ export interface HabitStoreState {
   createHabit: (data: HabitFormData) => Promise<Habit>;
   editHabit: (id: string, patch: Partial<Habit>) => Promise<Habit | undefined>;
   archiveHabit: (id: string, archived?: boolean) => Promise<void>;
+  deleteHabit: (id: string) => Promise<void>;
   reorderHabits: (orderedIds: string[]) => Promise<void>;
   toggleCompletion: (habitId: string, date?: string) => Promise<HabitCompletion>;
   setRestDay: (habitId: string, date?: string, reason?: string) => Promise<HabitCompletion>;
@@ -165,6 +166,15 @@ export const useHabitStore = create<HabitStoreState>((set, get) => ({
       archived,
       archivedAt: archived ? now : undefined,
     });
+  },
+
+  deleteHabit: async (id) => {
+    const { db } = getControllersRuntime();
+    await db.getTable<Habit>('habits').delete(id);
+    set((s) => ({
+      habits: s.habits.filter((h) => h.id !== id),
+    }));
+    notifyRuntimeSync('all');
   },
 
   reorderHabits: async (orderedIds) => {

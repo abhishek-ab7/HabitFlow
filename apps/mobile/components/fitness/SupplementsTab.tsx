@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { AlertTriangle, Check, Pill, Plus, Trash2 } from 'lucide-react-native';
+import { AlertTriangle, Check, Pencil, Pill, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react-native';
 import {
   calculateSupplementStockAndRoi,
   getIstIsoDate,
+  type SupplementInventory,
   type SupplementRoiItem,
 } from '@habitflow/core';
 import { useFitnessStore, usePlatform } from '@habitflow/controllers';
@@ -20,10 +21,13 @@ export function SupplementsTab(): React.JSX.Element {
   const supplementInventory = useFitnessStore((s) => s.supplementInventory);
   const supplementLogs = useFitnessStore((s) => s.supplementLogs);
   const addSupplement = useFitnessStore((s) => s.addSupplement);
+  const updateSupplement = useFitnessStore((s) => s.updateSupplement);
   const deleteSupplement = useFitnessStore((s) => s.deleteSupplement);
   const logSupplementTaken = useFitnessStore((s) => s.logSupplementTaken);
+  const deleteSupplementLog = useFitnessStore((s) => s.deleteSupplementLog);
 
   const [addOpen, setAddOpen] = useState(false);
+  const [editingSupp, setEditingSupp] = useState<SupplementInventory | null>(null);
   const todayIso = getIstIsoDate();
 
   const summary = useMemo(
@@ -47,6 +51,32 @@ export function SupplementsTab(): React.JSX.Element {
     notifier.success(`Logged ${dose} ${item.supplement.unitLabel} · ${item.supplement.name}`);
   };
 
+  const handleTakeFullStack = async () => {
+    const pending = summary.items.filter((i) => (takenTodayMap.get(i.supplement.id) ?? 0) === 0);
+    for (const item of pending) {
+      const dose = item.supplement.dailyDosage > 0 ? item.supplement.dailyDosage : 1;
+      await logSupplementTaken(item.supplement.id, dose, todayIso);
+    }
+    if (pending.length > 0) {
+      notifier.success(`Logged ${pending.length} supplement(s) from your stack`);
+    }
+  };
+
+  const handleRefill = async (supp: SupplementInventory) => {
+    await updateSupplement(supp.id, { remainingServings: supp.totalServings });
+    notifier.success(`Refilled ${supp.name} to ${supp.totalServings}`);
+  };
+
+  const handleUndoTodayDose = async (supplementId: string) => {
+    const todayLog = supplementLogs.find(
+      (l) => !l.deletedAt && l.supplementId === supplementId && l.date.slice(0, 10) === todayIso
+    );
+    if (todayLog) {
+      await deleteSupplementLog(todayLog.id);
+      notifier.info('Undid dose log');
+    }
+  };
+
   const getRoiTone = (status: SupplementRoiItem['roiStatus']) => {
     switch (status) {
       case 'high':
@@ -67,13 +97,21 @@ export function SupplementsTab(): React.JSX.Element {
           title="Supplement Stack & ROI"
           subtitle={`Est. ₹${summary.totalMonthlySpendInr.toLocaleString('en-IN')}/mo · ${summary.lowStockItems.length} low stock`}
           action={
-            <Button
-              label="Add"
-              size="sm"
-              variant="primary"
-              leftIcon={<Plus size={14} color={tokens.primaryForeground} />}
-              onPress={() => setAddOpen(true)}
-            />
+            <View style={styles.rightActions}>
+              {summary.items.length > 0 ? (
+                <Button label="Full Stack" size="sm" variant="secondary" onPress={() => void handleTakeFullStack()} />
+              ) : null}
+              <Button
+                label="Add"
+                size="sm"
+                variant="primary"
+                leftIcon={<Plus size={14} color={tokens.primaryForeground} />}
+                onPress={() => {
+                  setEditingSupp(null);
+                  setAddOpen(true);
+                }}
+              />
+            </View>
           }
         />
       </Card>
@@ -115,6 +153,16 @@ export function SupplementsTab(): React.JSX.Element {
                     <Text style={[styles.badgeText, { color: roi.fg }]}>{roi.label}</Text>
                   </View>
                   <Pressable
+                    onPress={() => {
+                      setEditingSupp(supplement);
+                      setAddOpen(true);
+                    }}
+                    hitSlop={8}
+                    accessibilityLabel={`Edit ${supplement.name}`}
+                  >
+                    <Pencil size={15} color={tokens.primary} />
+                  </Pressable>
+                  <Pressable
                     onPress={() => void deleteSupplement(supplement.id)}
                     hitSlop={8}
                     accessibilityLabel={`Delete ${supplement.name}`}
@@ -146,18 +194,34 @@ export function SupplementsTab(): React.JSX.Element {
                   ) : null}
                 </View>
 
-                <Button
-                  label={takenToday > 0 ? `Taken (${takenToday}) · +Dose` : 'Log Dose'}
-                  size="sm"
-                  variant={takenToday > 0 ? 'secondary' : 'primary'}
-                  leftIcon={
-                    <Check
-                      size={14}
-                      color={takenToday > 0 ? tokens.success : tokens.primaryForeground}
+                <View style={styles.rightActions}>
+                  {item.isLowStock ? (
+                    <Button
+                      label="Refill"
+                      size="sm"
+                      variant="secondary"
+                      leftIcon={<RefreshCw size={12} color={tokens.primary} />}
+                      onPress={() => void handleRefill(supplement)}
                     />
-                  }
-                  onPress={() => void handleLogDose(item)}
-                />
+                  ) : null}
+                  {takenToday > 0 ? (
+                    <Pressable onPress={() => void handleUndoTodayDose(supplement.id)} hitSlop={8}>
+                      <RotateCcw size={15} color={tokens.mutedForeground} />
+                    </Pressable>
+                  ) : null}
+                  <Button
+                    label={takenToday > 0 ? `Taken (${takenToday})` : 'Log Dose'}
+                    size="sm"
+                    variant={takenToday > 0 ? 'secondary' : 'primary'}
+                    leftIcon={
+                      <Check
+                        size={14}
+                        color={takenToday > 0 ? tokens.success : tokens.primaryForeground}
+                      />
+                    }
+                    onPress={() => void handleLogDose(item)}
+                  />
+                </View>
               </View>
             </Card>
           );
@@ -166,10 +230,19 @@ export function SupplementsTab(): React.JSX.Element {
 
       <AddSupplementModal
         visible={addOpen}
-        onClose={() => setAddOpen(false)}
+        editingSupplement={editingSupp}
+        onClose={() => {
+          setEditingSupp(null);
+          setAddOpen(false);
+        }}
         onSubmit={async (data) => {
-          await addSupplement(data);
-          notifier.success(`Added ${data.name}`);
+          if (editingSupp) {
+            await updateSupplement(editingSupp.id, data);
+            notifier.success(`Updated ${data.name}`);
+          } else {
+            await addSupplement(data);
+            notifier.success(`Added ${data.name}`);
+          }
         }}
       />
     </View>

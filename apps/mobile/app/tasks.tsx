@@ -14,9 +14,9 @@ import {
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../theme/ThemeProvider';
 import { Chip, EmptyState, ScreenHeader } from '../components/ui';
-import { TaskCard, TaskFormSheet } from '../components/tasks';
+import { EisenhowerMatrix, TaskCard, TaskFormSheet } from '../components/tasks';
 
-type StatusTab = 'today' | 'upcoming' | 'all' | 'done';
+type StatusTab = 'today' | 'upcoming' | 'all' | 'done' | 'matrix';
 type PriorityFilter = 'all' | Priority;
 
 export default function TasksScreen(): React.JSX.Element {
@@ -187,6 +187,11 @@ export default function TasksScreen(): React.JSX.Element {
             selected={statusTab === 'done'}
             onPress={() => setStatusTab('done')}
           />
+          <Chip
+            label="Matrix"
+            selected={statusTab === 'matrix'}
+            onPress={() => setStatusTab('matrix')}
+          />
         </ScrollView>
 
         <ScrollView
@@ -221,22 +226,28 @@ export default function TasksScreen(): React.JSX.Element {
       </View>
 
       <View style={styles.listWrap}>
-        <FlashList
-          data={filteredRootTasks}
-          keyExtractor={(item) => item.id}
-          renderItem={renderItem}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
-          contentContainerStyle={styles.listContent}
-          ListEmptyComponent={
-            <EmptyState
-              icon={<ListTodo size={26} color={tokens.primary} />}
-              title={statusTab === 'done' ? 'No completed tasks yet' : 'No tasks in this view'}
-              subtitle="Tap + New Task to add one with subtasks, priorities, and natural due dates."
-              ctaLabel="New Task"
-              onCtaPress={handleOpenCreate}
-            />
-          }
-        />
+        {statusTab === 'matrix' ? (
+          <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
+            <EisenhowerMatrix onSelectTask={handleEditTask} />
+          </ScrollView>
+        ) : (
+          <FlashList
+            data={filteredRootTasks}
+            keyExtractor={(item) => item.id}
+            renderItem={renderItem}
+            ItemSeparatorComponent={() => <View style={styles.separator} />}
+            contentContainerStyle={styles.listContent}
+            ListEmptyComponent={
+              <EmptyState
+                icon={<ListTodo size={26} color={tokens.primary} />}
+                title={statusTab === 'done' ? 'No completed tasks yet' : 'No tasks in this view'}
+                subtitle="Tap + New Task to add one with subtasks, priorities, and natural due dates."
+                ctaLabel="New Task"
+                onCtaPress={handleOpenCreate}
+              />
+            }
+          />
+        )}
       </View>
 
       <Pressable

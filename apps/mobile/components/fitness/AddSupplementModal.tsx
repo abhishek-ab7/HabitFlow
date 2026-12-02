@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { SupplementCategory, SupplementInventoryFormData } from '@habitflow/core';
+import type {
+  SupplementCategory,
+  SupplementInventory,
+  SupplementInventoryFormData,
+} from '@habitflow/core';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button, Chip, ModalSheet } from '../ui';
@@ -8,6 +12,7 @@ import { Button, Chip, ModalSheet } from '../ui';
 export interface AddSupplementModalProps {
   visible: boolean;
   onClose: () => void;
+  editingSupplement?: SupplementInventory | null;
   onSubmit: (data: SupplementInventoryFormData) => Promise<void> | void;
 }
 
@@ -24,6 +29,7 @@ const CATEGORIES: { id: SupplementCategory; label: string }[] = [
 export function AddSupplementModal({
   visible,
   onClose,
+  editingSupplement,
   onSubmit,
 }: AddSupplementModalProps): React.JSX.Element {
   const { tokens } = useAppTheme();
@@ -40,16 +46,29 @@ export function AddSupplementModal({
 
   useEffect(() => {
     if (!visible) return;
-    setName('');
-    setBrand('');
-    setCategory('protein');
-    setUnitLabel('scoop');
-    setTotalServings('30');
-    setDailyDosage('1');
-    setCostInr('');
-    setProteinG('');
+    if (editingSupplement) {
+      setName(editingSupplement.name);
+      setBrand(editingSupplement.brand ?? '');
+      setCategory(editingSupplement.category);
+      setUnitLabel(editingSupplement.unitLabel);
+      setTotalServings(String(editingSupplement.totalServings));
+      setDailyDosage(String(editingSupplement.dailyDosage));
+      setCostInr(String(editingSupplement.costInr));
+      setProteinG(
+        editingSupplement.proteinPerServingG ? String(editingSupplement.proteinPerServingG) : ''
+      );
+    } else {
+      setName('');
+      setBrand('');
+      setCategory('protein');
+      setUnitLabel('scoop');
+      setTotalServings('30');
+      setDailyDosage('1');
+      setCostInr('');
+      setProteinG('');
+    }
     setSaving(false);
-  }, [visible]);
+  }, [visible, editingSupplement]);
 
   const handleSave = async () => {
     const cleanName = name.trim();
@@ -67,7 +86,7 @@ export function AddSupplementModal({
         category,
         unitLabel: unitLabel.trim() || 'scoop',
         totalServings: servings,
-        remainingServings: servings,
+        remainingServings: editingSupplement?.remainingServings ?? servings,
         dailyDosage: dosage,
         costInr: cost,
         proteinPerServingG: Number.isFinite(parsedPro) && parsedPro > 0 ? parsedPro : null,

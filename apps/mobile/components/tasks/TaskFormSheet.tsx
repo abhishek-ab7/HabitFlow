@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { Calendar, Flame, Star, Trash2 } from 'lucide-react-native';
+import { Archive, Calendar, Flame, Star, Trash2 } from 'lucide-react-native';
 import {
   formatHumanDate,
   getIstIsoDate,
@@ -9,6 +9,7 @@ import {
   type Task,
   type TaskFormData,
 } from '@habitflow/core';
+import { useTaskStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button, Chip, ModalSheet } from '../ui';
@@ -48,6 +49,7 @@ export function TaskFormSheet({
   onDelete,
 }: TaskFormSheetProps): React.JSX.Element {
   const { tokens } = useAppTheme();
+  const archiveTask = useTaskStore((s) => s.archiveTask);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -56,6 +58,7 @@ export function TaskFormSheet({
   const [dueInput, setDueInput] = useState('');
   const [isUrgent, setIsUrgent] = useState(false);
   const [isImportant, setIsImportant] = useState(false);
+  const [recurrence, setRecurrence] = useState<'none' | 'daily' | 'weekly' | 'monthly'>('none');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -68,6 +71,8 @@ export function TaskFormSheet({
       setDueInput(editingTask.due_date ? editingTask.due_date.slice(0, 10) : '');
       setIsUrgent(Boolean(editingTask.isUrgent));
       setIsImportant(Boolean(editingTask.isImportant));
+      const r = editingTask.recurrenceRule;
+      setRecurrence(r === 'daily' || r === 'weekly' || r === 'monthly' ? r : 'none');
     } else {
       setTitle('');
       setDescription('');
@@ -76,6 +81,7 @@ export function TaskFormSheet({
       setDueInput('');
       setIsUrgent(false);
       setIsImportant(false);
+      setRecurrence('none');
     }
   }, [visible, editingTask]);
 
@@ -95,6 +101,7 @@ export function TaskFormSheet({
           due_date: parsedDueDate ?? undefined,
           isUrgent,
           isImportant,
+          recurrenceRule: recurrence === 'none' ? undefined : recurrence,
         },
         editingTask?.id
       );
@@ -237,29 +244,26 @@ export function TaskFormSheet({
       </View>
 
       <View style={styles.field}>
+        <Text style={[styles.label, { color: tokens.mutedForeground }]}>Repeat</Text>
+        <View style={styles.chipRow}>
+          {(['none', 'daily', 'weekly', 'monthly'] as const).map((freq) => (
+            <Chip key={freq} label={freq === 'none' ? 'Once' : freq} selected={recurrence === freq} onPress={() => setRecurrence(freq)} />
+          ))}
+        </View>
+      </View>
+
+      {editingTask ? (
+        <Button label="Archive Task" variant="secondary" leftIcon={<Archive size={14} color={tokens.mutedForeground} />} onPress={() => void archiveTask(editingTask.id).then(onClose)} />
+      ) : null}
+
+      <View style={styles.field}>
         <Text style={[styles.label, { color: tokens.mutedForeground }]}>Description</Text>
-        <TextInput
-          value={description}
-          onChangeText={setDescription}
-          placeholder="Optional details..."
-          placeholderTextColor={tokens.mutedForeground}
-          multiline
-          numberOfLines={2}
-          style={[inputStyle, styles.multiline]}
-        />
+        <TextInput value={description} onChangeText={setDescription} placeholder="Optional details..." placeholderTextColor={tokens.mutedForeground} multiline numberOfLines={2} style={[inputStyle, styles.multiline]} />
       </View>
 
       <View style={styles.field}>
         <Text style={[styles.label, { color: tokens.mutedForeground }]}>Quick Notes</Text>
-        <TextInput
-          value={notes}
-          onChangeText={setNotes}
-          placeholder="Links, checklists, or reminders..."
-          placeholderTextColor={tokens.mutedForeground}
-          multiline
-          numberOfLines={2}
-          style={[inputStyle, styles.multiline]}
-        />
+        <TextInput value={notes} onChangeText={setNotes} placeholder="Links, checklists, or reminders..." placeholderTextColor={tokens.mutedForeground} multiline numberOfLines={2} style={[inputStyle, styles.multiline]} />
       </View>
     </ModalSheet>
   );

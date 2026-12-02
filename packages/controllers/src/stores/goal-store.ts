@@ -23,6 +23,7 @@ export interface GoalStoreState {
   deleteGoal: (id: string) => Promise<void>;
   toggleFocus: (id: string) => Promise<Goal | undefined>;
   addMilestone: (goalId: string, data: MilestoneFormData) => Promise<Milestone>;
+  editMilestone: (milestoneId: string, title: string) => Promise<Milestone | undefined>;
   toggleMilestone: (milestoneId: string) => Promise<Milestone | undefined>;
   deleteMilestone: (milestoneId: string) => Promise<void>;
   getGoalMilestones: (goalId: string) => Milestone[];
@@ -168,6 +169,21 @@ export const useGoalStore = create<GoalStoreState>((set, get) => ({
     set((s) => ({ milestones: [...s.milestones, milestone] }));
     notifyRuntimeSync('all');
     return milestone;
+  },
+
+  editMilestone: async (milestoneId, title) => {
+    const cleanTitle = title.trim();
+    const existing = get().milestones.find((m) => m.id === milestoneId);
+    if (!existing || !cleanTitle) return undefined;
+    const now = getNowIso();
+    const changes = { title: cleanTitle, updatedAt: now };
+    await getControllersRuntime().db.getTable<Milestone>('milestones').update(milestoneId, changes);
+    const updated: Milestone = { ...existing, ...changes };
+    set((s) => ({
+      milestones: s.milestones.map((m) => (m.id === milestoneId ? updated : m)),
+    }));
+    notifyRuntimeSync('all');
+    return updated;
   },
 
   toggleMilestone: async (milestoneId) => {

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Check, Plus } from 'lucide-react-native';
+import { Check, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import type { Task } from '@habitflow/core';
+import { useTaskStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 
@@ -19,8 +20,22 @@ export function SubtaskList({
   onAddSubtask,
 }: SubtaskListProps): React.JSX.Element {
   const { tokens } = useAppTheme();
+  const editTask = useTaskStore((s) => s.editTask);
+  const deleteTask = useTaskStore((s) => s.deleteTask);
   const [draft, setDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [editingSubId, setEditingSubId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+
+  const handleSaveEdit = async () => {
+    if (!editingSubId) return;
+    const trimmed = editingTitle.trim();
+    if (trimmed) {
+      await editTask(editingSubId, { title: trimmed });
+    }
+    setEditingSubId(null);
+    setEditingTitle('');
+  };
 
   const handleSubmit = async () => {
     const trimmed = draft.trim();
@@ -38,40 +53,69 @@ export function SubtaskList({
     <View style={[styles.list, { backgroundColor: tokens.muted }]}>
       {subtasks.map((sub) => {
         const subDone = sub.status === 'done';
-        return (
-          <Pressable
-            key={sub.id}
-            onPress={() => onToggleSubtask(sub.id, subDone)}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: subDone }}
-            style={styles.row}
-          >
-            <View
-              style={[
-                styles.checkbox,
-                {
-                  backgroundColor: subDone ? tokens.primary : 'transparent',
-                  borderColor: subDone ? tokens.primary : tokens.mutedForeground,
-                },
-              ]}
-            >
-              {subDone ? (
-                <Check size={11} color={tokens.primaryForeground} strokeWidth={3} />
-              ) : null}
+        if (editingSubId === sub.id) {
+          return (
+            <View key={sub.id} style={[styles.inputRow, { borderColor: tokens.primary, backgroundColor: tokens.card }]}>
+              <TextInput
+                value={editingTitle}
+                onChangeText={setEditingTitle}
+                onSubmitEditing={() => void handleSaveEdit()}
+                autoFocus
+                style={[styles.input, { color: tokens.foreground }]}
+              />
+              <Pressable onPress={() => void handleSaveEdit()} style={[styles.addBtn, { backgroundColor: tokens.primary }]}>
+                <Text style={[styles.addBtnText, { color: tokens.primaryForeground }]}>Save</Text>
+              </Pressable>
             </View>
-            <Text
-              style={[
-                styles.title,
-                {
-                  color: subDone ? tokens.mutedForeground : tokens.foreground,
-                  textDecorationLine: subDone ? 'line-through' : 'none',
-                },
-              ]}
-              numberOfLines={2}
+          );
+        }
+        return (
+          <View key={sub.id} style={styles.row}>
+            <Pressable
+              onPress={() => onToggleSubtask(sub.id, subDone)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: subDone }}
+              style={styles.rowMain}
             >
-              {sub.title}
-            </Text>
-          </Pressable>
+              <View
+                style={[
+                  styles.checkbox,
+                  {
+                    backgroundColor: subDone ? tokens.primary : 'transparent',
+                    borderColor: subDone ? tokens.primary : tokens.mutedForeground,
+                  },
+                ]}
+              >
+                {subDone ? (
+                  <Check size={11} color={tokens.primaryForeground} strokeWidth={3} />
+                ) : null}
+              </View>
+              <Text
+                style={[
+                  styles.title,
+                  {
+                    color: subDone ? tokens.mutedForeground : tokens.foreground,
+                    textDecorationLine: subDone ? 'line-through' : 'none',
+                  },
+                ]}
+                numberOfLines={2}
+              >
+                {sub.title}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setEditingSubId(sub.id);
+                setEditingTitle(sub.title);
+              }}
+              hitSlop={8}
+            >
+              <Pencil size={13} color={tokens.mutedForeground} />
+            </Pressable>
+            <Pressable onPress={() => void deleteTask(sub.id)} hitSlop={8}>
+              <Trash2 size={13} color={tokens.mutedForeground} />
+            </Pressable>
+          </View>
         );
       })}
 
@@ -117,8 +161,14 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     paddingVertical: 2,
+  },
+  rowMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   checkbox: {
     width: 18,

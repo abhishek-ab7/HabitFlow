@@ -21,40 +21,18 @@ import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button, Chip, ModalSheet } from '../ui';
 import { HabitFormScheduleSection } from './HabitFormScheduleSection';
+import {
+  ANCHOR_OPTIONS,
+  CATEGORY_OPTIONS,
+  DIFFICULTY_OPTIONS,
+  EMOJI_CHOICES,
+} from './habit-form-constants';
 
 export interface HabitFormSheetProps {
   visible: boolean;
   habit: Habit | null;
   onClose: () => void;
 }
-
-const EMOJI_CHOICES = [
-  '💪', '🏃', '🧘', '📚', '💻', '💧', '🥗', '😴',
-  '🎯', '💰', '❤️', '✍️', '🧠', '🚴', '⚡', '🌱',
-];
-
-const CATEGORY_OPTIONS: { value: Category; label: string }[] = [
-  { value: 'health', label: 'Health' },
-  { value: 'work', label: 'Work' },
-  { value: 'learning', label: 'Learning' },
-  { value: 'personal', label: 'Personal' },
-  { value: 'finance', label: 'Finance' },
-  { value: 'relationships', label: 'Relationships' },
-];
-
-const DIFFICULTY_OPTIONS: { value: 'easy' | 'medium' | 'hard'; label: string }[] = [
-  { value: 'easy', label: 'Easy' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'hard', label: 'Hard' },
-];
-
-const ANCHOR_OPTIONS: { value: HabitAnchorBlock | ''; label: string }[] = [
-  { value: '', label: 'Anytime' },
-  { value: 'morning', label: 'Morning' },
-  { value: 'work', label: 'Work' },
-  { value: 'gym', label: 'Gym' },
-  { value: 'night', label: 'Night' },
-];
 
 export function HabitFormSheet({
   visible,
@@ -65,6 +43,7 @@ export function HabitFormSheet({
   const { sensory } = usePlatform();
   const createHabit = useHabitStore((s) => s.createHabit);
   const editHabit = useHabitStore((s) => s.editHabit);
+  const allHabits = useHabitStore((s) => s.habits);
 
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('');
@@ -72,6 +51,8 @@ export function HabitFormSheet({
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
   const [polarity, setPolarity] = useState<HabitPolarity>('build');
   const [anchorBlock, setAnchorBlock] = useState<HabitAnchorBlock | ''>('');
+  const [stackAfterHabitId, setStackAfterHabitId] = useState('');
+  const [quitCostStr, setQuitCostStr] = useState('');
   const [frequencyType, setFrequencyType] = useState<HabitFrequencyType>('daily');
   const [targetDays, setTargetDays] = useState(5);
   const [scheduledDays, setScheduledDays] = useState<number[]>([1, 2, 3, 4, 5]);
@@ -90,6 +71,12 @@ export function HabitFormSheet({
     setDifficulty(init.difficulty);
     setPolarity(init.polarity);
     setAnchorBlock(init.anchorBlock);
+    setStackAfterHabitId(habit?.metadata?.stackTriggerHabitId ?? '');
+    setQuitCostStr(
+      habit?.metadata?.quitConfig?.dailySavingsAmount
+        ? String(habit.metadata.quitConfig.dailySavingsAmount)
+        : ''
+    );
     setFrequencyType(init.frequencyType);
     setTargetDays(init.targetDays);
     setScheduledDays(init.scheduledDays);
@@ -128,8 +115,18 @@ export function HabitFormSheet({
         targetValue: Math.max(1, Number(targetValueStr) || 1),
         unit,
         difficulty,
-        stackAfterHabitId: habit?.metadata?.stackTriggerHabitId ?? '',
-        existingMetadata: habit?.metadata,
+        stackAfterHabitId,
+        existingMetadata: {
+          ...habit?.metadata,
+          ...(polarity === 'quit'
+            ? {
+                quitConfig: {
+                  ...habit?.metadata?.quitConfig,
+                  dailySavingsAmount: Math.max(0, Number.parseFloat(quitCostStr) || 0),
+                },
+              }
+            : {}),
+        },
       });
 
       if (habit) {
@@ -241,6 +238,36 @@ export function HabitFormSheet({
         <Chip label="Build Habit" selected={polarity === 'build'} onPress={() => setPolarity('build')} />
         <Chip label="Quit Habit" selected={polarity === 'quit'} onPress={() => setPolarity('quit')} />
       </View>
+
+      {polarity === 'quit' ? (
+        <View>
+          <Text style={[styles.label, { color: tokens.mutedForeground }]}>Daily Cost Saved (₹)</Text>
+          <TextInput
+            value={quitCostStr}
+            onChangeText={setQuitCostStr}
+            keyboardType="decimal-pad"
+            placeholder="e.g. 200"
+            placeholderTextColor={tokens.mutedForeground}
+            style={[styles.input, { borderColor: tokens.border, backgroundColor: tokens.background, color: tokens.foreground }]}
+          />
+        </View>
+      ) : null}
+
+      <Text style={[styles.label, { color: tokens.mutedForeground }]}>Stack After Habit</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rowGap}>
+        <Chip label="None" selected={!stackAfterHabitId} onPress={() => setStackAfterHabitId('')} />
+        {allHabits
+          .filter((h) => !h.archived && h.id !== habit?.id)
+          .slice(0, 8)
+          .map((h) => (
+            <Chip
+              key={h.id}
+              label={h.name}
+              selected={stackAfterHabitId === h.id}
+              onPress={() => setStackAfterHabitId(h.id)}
+            />
+          ))}
+      </ScrollView>
 
       <Text style={[styles.label, { color: tokens.mutedForeground }]}>Anchor Block</Text>
       <View style={styles.wrapRow}>
