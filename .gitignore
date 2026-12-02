@@ -72,3 +72,9 @@ pnpm-lock.yaml
 
 .aistudio/
 .antigravity/
+
+# Android native prebuild & signing artifacts
+apps/mobile/android/
+*.keystore
+*.jks
+*.apk

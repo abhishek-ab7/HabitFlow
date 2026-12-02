@@ -1,4 +1,8 @@
-const { AndroidConfig, withAndroidManifest } = require("@expo/config-plugins");
+const {
+  AndroidConfig,
+  withAndroidManifest,
+  withGradleProperties,
+} = require("@expo/config-plugins");
 
 const HEALTH_CONNECT_PERMISSIONS = [
   "android.permission.health.READ_STEPS",
@@ -75,7 +79,25 @@ function ensurePermissionUsageAlias(mainApplication, mainActivity) {
  * Android-only Expo Config Plugin for Android Health Connect permissions
  * and Android 13 / Android 14+ permission rationale & usage intent filters.
  */
+function withHealthConnectMinSdk(config) {
+  return withGradleProperties(config, (modConfig) => {
+    const key = "android.minSdkVersion";
+    const existing = modConfig.modResults.find(
+      (item) => item.type === "property" && item.key === key
+    );
+    if (existing) {
+      if (Number(existing.value) < 26) {
+        existing.value = "26";
+      }
+    } else {
+      modConfig.modResults.push({ type: "property", key, value: "26" });
+    }
+    return modConfig;
+  });
+}
+
 function withAndroidHealthConnect(config) {
+  config = withHealthConnectMinSdk(config);
   return withAndroidManifest(config, (modConfig) => {
     const androidManifest = modConfig.modResults.manifest;
     const mainApplication = AndroidConfig.Manifest.getMainApplicationOrThrow(
