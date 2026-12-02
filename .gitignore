@@ -75,6 +75,10 @@ pnpm-lock.yaml
 
 # Android native prebuild & signing artifacts
 apps/mobile/android/
+apps/mobile/native-modules/*/android/build/
+apps/mobile/native-modules/*/android/.gradle/
+.expo/
+**/.gradle/
 *.keystore
 *.jks
 *.apk

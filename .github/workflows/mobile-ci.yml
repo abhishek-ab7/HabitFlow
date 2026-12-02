@@ -117,7 +117,8 @@ jobs:
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL || secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://zqzegbvtoyqxidxuuzim.supabase.co' }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY || secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || '' }}
-          EXPO_PUBLIC_WEB_API_URL: ${{ secrets.EXPO_PUBLIC_WEB_API_URL || 'https://habitflow.tech' }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL || secrets.EXPO_PUBLIC_WEB_API_URL || 'https://habitflow.tech' }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '879614263758-4hk03jcv1r2o4vqnlrvhs6hr11pc69r9.apps.googleusercontent.com' }}
 
       - name: Assemble Android Release APK
         working-directory: apps/mobile/android

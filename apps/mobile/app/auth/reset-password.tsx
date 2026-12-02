@@ -36,8 +36,14 @@ export default function ResetPasswordScreen(): React.JSX.Element {
       try {
         const urlToParse = incomingUrl ?? (await Linking.getInitialURL());
         if (urlToParse) {
-          await handleResetPasswordDeepLink(urlToParse);
-          if (active) setSessionReady(true);
+          const result = await handleResetPasswordDeepLink(urlToParse);
+          if (active) {
+            if (result.ok) {
+              setSessionReady(true);
+            } else {
+              setErrorMsg(result.error ?? 'Invalid or expired reset link.');
+            }
+          }
         }
       } catch (err) {
         if (active) {

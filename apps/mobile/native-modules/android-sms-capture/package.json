@@ -1,0 +1,7 @@
+{
+  "name": "habitflow-sms-capture",
+  "version": "1.0.0",
+  "description": "Android-only native Expo module for HabitFlow bank SMS and UPI notification capture.",
+  "main": "index.ts",
+  "private": true
+}

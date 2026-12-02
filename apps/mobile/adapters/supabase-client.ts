@@ -1,106 +1,25 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
+import * as WebBrowser from 'expo-web-browser';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import {
+  createChunkedSecureStoreAdapter,
+  SECURE_STORE_CHUNK_SIZE,
+  type ChunkedStorageAdapter,
+  type SecureStoreBackend,
+} from './secure-store-adapter';
 
-export const SECURE_STORE_CHUNK_SIZE = 1800;
+export {
+  createChunkedSecureStoreAdapter,
+  SECURE_STORE_CHUNK_SIZE,
+  type ChunkedStorageAdapter,
+  type SecureStoreBackend,
+};
+
+WebBrowser.maybeCompleteAuthSession?.();
+
 const RESET_PASSWORD_REDIRECT_URI = 'habitflow://auth/reset-password';
-
-export interface SecureStoreBackend {
-  getItemAsync(key: string): Promise<string | null>;
-  setItemAsync(key: string, value: string): Promise<void>;
-  deleteItemAsync(key: string): Promise<void>;
-}
-
-export interface ChunkedStorageAdapter {
-  getItem(key: string): Promise<string | null>;
-  setItem(key: string, value: string): Promise<void>;
-  removeItem(key: string): Promise<void>;
-}
-
-function countKey(key: string): string {
-  return `${key}__count`;
-}
-
-function chunkKey(key: string, index: number): string {
-  return `${key}__chunk_${index}`;
-}
-
-function parseChunkCount(raw: string | null): number {
-  if (!raw) return 0;
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-}
-
-/**
- * Splits values larger than 1800 characters across `<key>__chunk_0..N` + `<key>__count`
- * so Android Keystore's 2KB per-entry limit never truncates Supabase JWT sessions.
- */
-export function createChunkedSecureStoreAdapter(
-  backend: SecureStoreBackend = SecureStore
-): ChunkedStorageAdapter {
-  async function deleteChunkRange(key: string, fromIndex: number, toExclusive: number): Promise<void> {
-    for (let i = fromIndex; i < toExclusive; i += 1) {
-      await backend.deleteItemAsync(chunkKey(key, i));
-    }
-  }
-
-  return {
-    async getItem(key: string): Promise<string | null> {
-      const count = parseChunkCount(await backend.getItemAsync(countKey(key)));
-      if (count > 0) {
-        const parts: string[] = [];
-        for (let i = 0; i < count; i += 1) {
-          const part = await backend.getItemAsync(chunkKey(key, i));
-          if (part === null) {
-            return null;
-          }
-          parts.push(part);
-        }
-        return parts.join('');
-      }
-      return backend.getItemAsync(key);
-    },
-
-    async setItem(key: string, value: string): Promise<void> {
-      const prevCount = parseChunkCount(await backend.getItemAsync(countKey(key)));
-
-      if (value.length <= SECURE_STORE_CHUNK_SIZE) {
-        if (prevCount > 0) {
-          await deleteChunkRange(key, 0, prevCount);
-          await backend.deleteItemAsync(countKey(key));
-        }
-        await backend.setItemAsync(key, value);
-        return;
-      }
-
-      const chunks: string[] = [];
-      for (let offset = 0; offset < value.length; offset += SECURE_STORE_CHUNK_SIZE) {
-        chunks.push(value.slice(offset, offset + SECURE_STORE_CHUNK_SIZE));
-      }
-
-      for (let i = 0; i < chunks.length; i += 1) {
-        await backend.setItemAsync(chunkKey(key, i), chunks[i]);
-      }
-      await backend.setItemAsync(countKey(key), String(chunks.length));
-
-      if (prevCount > chunks.length) {
-        await deleteChunkRange(key, chunks.length, prevCount);
-      }
-
-      // Clear any previous unchunked single-key entry
-      await backend.deleteItemAsync(key).catch(() => undefined);
-    },
-
-    async removeItem(key: string): Promise<void> {
-      const count = parseChunkCount(await backend.getItemAsync(countKey(key)));
-      if (count > 0) {
-        await deleteChunkRange(key, 0, count);
-        await backend.deleteItemAsync(countKey(key));
-      }
-      await backend.deleteItemAsync(key);
-    },
-  };
-}
+const OAUTH_REDIRECT_URI = 'habitflow://auth/callback';
 
 let cachedSupabaseClient: SupabaseClient | null = null;
 let googleSignInConfigured = false;
@@ -121,6 +40,7 @@ export function getMobileSupabaseClient(): SupabaseClient {
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false,
+      flowType: 'pkce',
     },
   });
 
@@ -128,43 +48,136 @@ export function getMobileSupabaseClient(): SupabaseClient {
 }
 
 export async function signInWithEmail(email: string, password: string) {
-  return getMobileSupabaseClient().auth.signInWithPassword({
+  const result = await getMobileSupabaseClient().auth.signInWithPassword({
     email: email.trim(),
     password,
   });
+  if (result.error) {
+    throw result.error;
+  }
+  return result;
 }
 
 export async function signUpWithEmail(email: string, password: string) {
-  return getMobileSupabaseClient().auth.signUp({
+  const result = await getMobileSupabaseClient().auth.signUp({
     email: email.trim(),
     password,
   });
+  if (result.error) {
+    throw result.error;
+  }
+  return result;
+}
+
+function getErrorCode(err: unknown): string {
+  if (typeof err === 'object' && err !== null && 'code' in err) {
+    return String((err as { code?: unknown }).code ?? '');
+  }
+  return '';
+}
+
+function getErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err ?? '');
+}
+
+function isUserCancelledError(err: unknown): boolean {
+  const code = getErrorCode(err).toUpperCase();
+  if (code === 'SIGN_IN_CANCELLED' || code === '12501' || code === '-5') {
+    return true;
+  }
+  return /sign[_ ]?in.*cancel|cancel.*sign[_ ]?in/i.test(getErrorMessage(err));
+}
+
+function isNativeGoogleFallbackError(err: unknown): boolean {
+  const code = getErrorCode(err).toUpperCase();
+  if (
+    code === 'DEVELOPER_ERROR' ||
+    code === '10' ||
+    code === 'PLAY_SERVICES_NOT_AVAILABLE' ||
+    code === 'IN_PROGRESS'
+  ) {
+    return true;
+  }
+  return /developer_error|play\s*services|webclientid|api\s*exception:\s*10/i.test(
+    getErrorMessage(err)
+  );
+}
+
+async function signInWithGoogleOAuthBrowser(): Promise<{ ok: boolean }> {
+  const supabase = getMobileSupabaseClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: OAUTH_REDIRECT_URI,
+      skipBrowserRedirect: true,
+    },
+  });
+
+  if (error) {
+    throw error;
+  }
+  if (!data?.url) {
+    throw new Error('Google OAuth URL was not returned by Supabase');
+  }
+
+  const result = await WebBrowser.openAuthSessionAsync(data.url, OAUTH_REDIRECT_URI);
+  if (result.type === 'success' && 'url' in result && result.url) {
+    const applied = await applyAuthSessionFromUrl(result.url);
+    if (!applied.ok) {
+      throw new Error(applied.error ?? 'Failed to complete Google sign-in');
+    }
+    return { ok: true };
+  }
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (sessionData.session) {
+    return { ok: true };
+  }
+
+  throw new Error('Google Sign-In was cancelled');
 }
 
 export async function signInWithGoogleAndroid() {
-  if (!googleSignInConfigured) {
-    GoogleSignin.configure({
-      webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+  const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim();
+  if (!webClientId) {
+    return signInWithGoogleOAuthBrowser();
+  }
+
+  try {
+    if (!googleSignInConfigured) {
+      GoogleSignin.configure({ webClientId });
+      googleSignInConfigured = true;
+    }
+
+    await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    const response = await GoogleSignin.signIn();
+
+    if (response.type !== 'success') {
+      throw new Error('Google Sign-In was cancelled');
+    }
+
+    const idToken = response.data.idToken;
+    if (!idToken) {
+      return signInWithGoogleOAuthBrowser();
+    }
+
+    const authResult = await getMobileSupabaseClient().auth.signInWithIdToken({
+      provider: 'google',
+      token: idToken,
     });
-    googleSignInConfigured = true;
+    if (authResult.error) {
+      throw authResult.error;
+    }
+    return authResult;
+  } catch (err) {
+    if (isUserCancelledError(err)) {
+      throw new Error('Google Sign-In was cancelled');
+    }
+    if (isNativeGoogleFallbackError(err)) {
+      return signInWithGoogleOAuthBrowser();
+    }
+    throw err;
   }
-
-  await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-  const response = await GoogleSignin.signIn();
-
-  if (response.type !== 'success') {
-    throw new Error('Google Sign-In was cancelled');
-  }
-
-  const idToken = response.data.idToken;
-  if (!idToken) {
-    throw new Error('Google Sign-In did not return an ID token');
-  }
-
-  return getMobileSupabaseClient().auth.signInWithIdToken({
-    provider: 'google',
-    token: idToken,
-  });
 }
 
 export async function signOutAndroid() {
@@ -177,9 +190,13 @@ export async function signOutAndroid() {
 }
 
 export async function requestPasswordResetAndroid(email: string) {
-  return getMobileSupabaseClient().auth.resetPasswordForEmail(email.trim(), {
+  const result = await getMobileSupabaseClient().auth.resetPasswordForEmail(email.trim(), {
     redirectTo: RESET_PASSWORD_REDIRECT_URI,
   });
+  if (result.error) {
+    throw result.error;
+  }
+  return result;
 }
 
 function parseUrlParams(url: string): Record<string, string> {
@@ -206,7 +223,7 @@ function parseUrlParams(url: string): Record<string, string> {
   return params;
 }
 
-export async function handleResetPasswordDeepLink(
+export async function applyAuthSessionFromUrl(
   url: string
 ): Promise<{ ok: boolean; error?: string }> {
   const params = parseUrlParams(url);
@@ -234,11 +251,21 @@ export async function handleResetPasswordDeepLink(
     return { ok: true };
   }
 
-  return { ok: false, error: 'Missing recovery token in reset link' };
+  return { ok: false, error: 'Missing authentication token in callback link' };
+}
+
+export async function handleResetPasswordDeepLink(
+  url: string
+): Promise<{ ok: boolean; error?: string }> {
+  return applyAuthSessionFromUrl(url);
 }
 
 export async function updatePasswordAndroid(newPassword: string) {
-  return getMobileSupabaseClient().auth.updateUser({
+  const result = await getMobileSupabaseClient().auth.updateUser({
     password: newPassword,
   });
+  if (result.error) {
+    throw result.error;
+  }
+  return result;
 }

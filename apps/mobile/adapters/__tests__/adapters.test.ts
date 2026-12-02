@@ -6,6 +6,11 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: vi.fn(async () => undefined),
 }));
 
+vi.mock('expo-web-browser', () => ({
+  maybeCompleteAuthSession: vi.fn(),
+  openAuthSessionAsync: vi.fn(async () => ({ type: 'cancel' })),
+}));
+
 vi.mock('@react-native-google-signin/google-signin', () => ({
   GoogleSignin: {
     configure: vi.fn(),
@@ -15,10 +20,14 @@ vi.mock('@react-native-google-signin/google-signin', () => ({
   },
 }));
 
+import * as WebBrowser from 'expo-web-browser';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import {
   SECURE_STORE_CHUNK_SIZE,
   createChunkedSecureStoreAdapter,
   getMobileSupabaseClient,
+  signInWithEmail,
+  signInWithGoogleAndroid,
   type SecureStoreBackend,
 } from '../supabase-client';
 import { createAndroidNotifier, useToastStore } from '../android-notifier';
@@ -167,5 +176,78 @@ describe('createAndroidApiClient', () => {
     );
 
     sessionSpy.mockRestore();
+  });
+});
+
+describe('mobile Supabase auth helpers', () => {
+  it('throws error returned by signInWithPassword instead of succeeding silently', async () => {
+    const supabase = getMobileSupabaseClient();
+    const spy = vi.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
+      data: { user: null, session: null } as never,
+      error: new Error('Invalid login credentials') as never,
+    });
+
+    await expect(signInWithEmail('user@example.com', 'wrong')).rejects.toThrow(
+      'Invalid login credentials'
+    );
+    spy.mockRestore();
+  });
+
+  it('falls back to browser OAuth PKCE when native Google Sign-In throws DEVELOPER_ERROR', async () => {
+    const prevClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+    process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = 'test-web-client.apps.googleusercontent.com';
+
+    const supabase = getMobileSupabaseClient();
+    const oauthSpy = vi.spyOn(supabase.auth, 'signInWithOAuth').mockResolvedValue({
+      data: { provider: 'google', url: 'https://accounts.google.com/o/oauth2/v2/auth' } as never,
+      error: null,
+    });
+    const exchangeSpy = vi.spyOn(supabase.auth, 'exchangeCodeForSession').mockResolvedValue({
+      data: { session: { access_token: 'pkce-jwt' }, user: { id: 'u1' } } as never,
+      error: null,
+    });
+    vi.mocked(GoogleSignin.signIn).mockRejectedValueOnce(
+      Object.assign(new Error('DEVELOPER_ERROR'), { code: '10' })
+    );
+    vi.mocked(WebBrowser.openAuthSessionAsync).mockResolvedValueOnce({
+      type: 'success',
+      url: 'habitflow://auth/callback?code=auth-code-123',
+    } as never);
+
+    try {
+      const result = await signInWithGoogleAndroid();
+      expect(result).toEqual({ ok: true });
+      expect(oauthSpy).toHaveBeenCalledWith({
+        provider: 'google',
+        options: {
+          redirectTo: 'habitflow://auth/callback',
+          skipBrowserRedirect: true,
+        },
+      });
+      expect(exchangeSpy).toHaveBeenCalledWith('auth-code-123');
+    } finally {
+      if (prevClientId === undefined) delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+      else process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = prevClientId;
+      oauthSpy.mockRestore();
+      exchangeSpy.mockRestore();
+    }
+  });
+
+  it('does not open browser OAuth when the user cancels native Google Sign-In', async () => {
+    const prevClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+    process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = 'test-web-client.apps.googleusercontent.com';
+    const openSpy = vi.mocked(WebBrowser.openAuthSessionAsync);
+    openSpy.mockClear();
+    vi.mocked(GoogleSignin.signIn).mockRejectedValueOnce(
+      Object.assign(new Error('The user canceled the sign in request'), { code: 'SIGN_IN_CANCELLED' })
+    );
+
+    try {
+      await expect(signInWithGoogleAndroid()).rejects.toThrow('Google Sign-In was cancelled');
+      expect(openSpy).not.toHaveBeenCalled();
+    } finally {
+      if (prevClientId === undefined) delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+      else process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = prevClientId;
+    }
   });
 });

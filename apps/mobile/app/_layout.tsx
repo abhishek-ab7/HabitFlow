@@ -50,6 +50,7 @@ function RootNavigator(): React.JSX.Element {
     >
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="auth/callback" />
       <Stack.Screen name="auth/reset-password" />
       <Stack.Screen name="capture" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       <Stack.Screen name="tasks" />
