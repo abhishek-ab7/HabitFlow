@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import {
   KeyboardAvoidingView,
   Pressable,
@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { RotateCcw, Sparkles, Wand2, X } from 'lucide-react-native';
 import { useQuickCaptureController } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
@@ -24,8 +24,27 @@ import {
 
 export default function CaptureScreen(): React.JSX.Element {
   const router = useRouter();
+  const params = useLocalSearchParams<{
+    quickCapture?: string;
+    amount?: string;
+    merchant?: string;
+    type?: string;
+    eventId?: string;
+  }>();
   const { tokens } = useAppTheme();
   const ctrl = useQuickCaptureController();
+  const prefilledRef = useRef(false);
+
+  useEffect(() => {
+    if (prefilledRef.current) return;
+    if (params.quickCapture !== '1' || !params.amount) return;
+    prefilledRef.current = true;
+    const verb = params.type === 'income' ? 'Received' : 'Spent';
+    const merchantPart = params.merchant ? ` at ${params.merchant}` : '';
+    const prompt = `${verb} ₹${params.amount}${merchantPart}`;
+    ctrl.setRawText(prompt);
+    void ctrl.parseInput(prompt);
+  }, [params.quickCapture, params.amount, params.merchant, params.type, ctrl]);
 
   const handleQuickChip = useCallback(
     (prompt: string) => {

@@ -4,6 +4,8 @@ import { createMemoryDatabaseAdapter } from '@habitflow/storage';
 import {
   ALERTS_ENABLED_KV_KEY,
   BIOMETRIC_LOCK_KV_KEY,
+  BILL_REMINDERS_CHANNEL_ID,
+  BILL_REMINDER_CATEGORY_ID,
   FINANCE_ALERTS_CHANNEL_ID,
   HABITS_SUNDAY_RESET_CHANNEL_ID,
   ensureAlertNotificationChannels,
@@ -51,7 +53,7 @@ describe('alert-notifications service (Android)', () => {
     const ok = await ensureAlertNotificationChannels(adapter);
 
     expect(ok).toBe(true);
-    expect(setChannel).toHaveBeenCalledTimes(2);
+    expect(setChannel).toHaveBeenCalledTimes(6);
     expect(setChannel).toHaveBeenCalledWith(
       FINANCE_ALERTS_CHANNEL_ID,
       expect.objectContaining({ importance: 4, sound: 'default' })
@@ -136,16 +138,18 @@ describe('alert-notifications service (Android)', () => {
       expect.objectContaining({
         content: expect.objectContaining({
           title: expect.stringContaining('HDFC Millennia'),
+          categoryIdentifier: BILL_REMINDER_CATEGORY_ID,
         }),
-        trigger: { channelId: FINANCE_ALERTS_CHANNEL_ID },
+        trigger: { channelId: BILL_REMINDERS_CHANNEL_ID },
       })
     );
     expect(schedule).toHaveBeenCalledWith(
       expect.objectContaining({
         content: expect.objectContaining({
           title: expect.stringContaining('Fiber Broadband'),
+          categoryIdentifier: BILL_REMINDER_CATEGORY_ID,
         }),
-        trigger: { channelId: FINANCE_ALERTS_CHANNEL_ID },
+        trigger: { channelId: BILL_REMINDERS_CHANNEL_ID },
       })
     );
 

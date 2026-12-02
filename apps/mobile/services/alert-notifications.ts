@@ -22,18 +22,49 @@ export const BIOMETRIC_LOCK_KV_KEY = 'habitflow_finance_biometric_lock';
 export const ALERTS_ENABLED_KV_KEY = 'habitflow_smart_alerts_enabled';
 export const FINANCE_ALERTS_CHANNEL_ID = 'finance_alerts';
 export const HABITS_SUNDAY_RESET_CHANNEL_ID = 'habits_sunday_reset';
+export const UPI_CONFIRM_CHANNEL_ID = 'habitflow_upi_confirm';
+export const HABIT_REMINDERS_CHANNEL_ID = 'habitflow_habit_reminders';
+export const BILL_REMINDERS_CHANNEL_ID = 'habitflow_bill_reminders';
+export const POMODORO_ONGOING_CHANNEL_ID = 'habitflow_pomodoro_ongoing';
+
+export const HABIT_REMINDER_CATEGORY_ID = 'HABIT_REMINDER';
+export const BILL_REMINDER_CATEGORY_ID = 'BILL_REMINDER';
+export const HABIT_ACTION_DONE = 'HABIT_DONE';
+export const HABIT_ACTION_SNOOZE_1H = 'HABIT_SNOOZE_1H';
+export const BILL_ACTION_MARK_PAID = 'BILL_MARK_PAID';
+export const BILL_ACTION_SNOOZE_1D = 'BILL_SNOOZE_1D';
+
+export interface NotificationActionButton {
+  identifier: string;
+  buttonTitle: string;
+  options?: { opensAppToForeground?: boolean; isDestructive?: boolean };
+}
 
 export interface AlertNotificationsAdapter {
   setNotificationChannelAsync: (
     channelId: string,
     channel: { name: string; description?: string; importance: number; vibrationPattern?: number[]; sound?: string | null }
   ) => Promise<unknown>;
+  setNotificationCategoryAsync?: (
+    identifier: string,
+    actions: NotificationActionButton[]
+  ) => Promise<unknown>;
   scheduleNotificationAsync: (request: {
-    content: { title: string; body: string; sound?: boolean | string; data?: Record<string, unknown> };
-    trigger: null | { channelId: string } | { type: unknown; weekday: number; hour: number; minute: number; channelId?: string };
+    content: {
+      title: string;
+      body: string;
+      sound?: boolean | string;
+      categoryIdentifier?: string;
+      data?: Record<string, unknown>;
+    };
+    trigger:
+      | null
+      | { channelId: string }
+      | { type: unknown; seconds: number; channelId?: string }
+      | { type: unknown; weekday: number; hour: number; minute: number; channelId?: string };
   }) => Promise<string>;
-  AndroidImportance?: { HIGH: number; DEFAULT: number };
-  SchedulableTriggerInputTypes?: { WEEKLY: unknown };
+  AndroidImportance?: { HIGH: number; DEFAULT: number; LOW?: number };
+  SchedulableTriggerInputTypes?: { WEEKLY: unknown; TIME_INTERVAL?: unknown };
 }
 
 export interface RunAndroidAlertScanParams {
@@ -82,7 +113,44 @@ function isHighSignalAlert(alert: UnifiedAdvanceAlert): boolean {
 }
 
 function getChannelForAlert(alert: UnifiedAdvanceAlert): string {
-  return alert.kind === 'streak_recovery' ? HABITS_SUNDAY_RESET_CHANNEL_ID : FINANCE_ALERTS_CHANNEL_ID;
+  if (alert.kind === 'streak_recovery') return HABIT_REMINDERS_CHANNEL_ID;
+  if (isBillLikeAlert(alert)) return BILL_REMINDERS_CHANNEL_ID;
+  return FINANCE_ALERTS_CHANNEL_ID;
+}
+
+function isBillLikeAlert(alert: UnifiedAdvanceAlert): boolean {
+  return (
+    alert.kind === 'bill' ||
+    alert.kind === 'emi' ||
+    alert.kind === 'credit_card' ||
+    alert.kind === 'commitment'
+  );
+}
+
+function getCategoryForAlert(alert: UnifiedAdvanceAlert): string | undefined {
+  if (alert.kind === 'streak_recovery') return HABIT_REMINDER_CATEGORY_ID;
+  if (isBillLikeAlert(alert)) return BILL_REMINDER_CATEGORY_ID;
+  return undefined;
+}
+
+export async function ensureNotificationActionCategories(
+  notificationsImpl?: AlertNotificationsAdapter | null
+): Promise<boolean> {
+  const api = notificationsImpl ?? (await getDefaultNotifications());
+  if (!api?.setNotificationCategoryAsync) return false;
+  try {
+    await api.setNotificationCategoryAsync(HABIT_REMINDER_CATEGORY_ID, [
+      { identifier: HABIT_ACTION_DONE, buttonTitle: 'Done', options: { opensAppToForeground: false } },
+      { identifier: HABIT_ACTION_SNOOZE_1H, buttonTitle: 'Snooze 1h', options: { opensAppToForeground: false } },
+    ]);
+    await api.setNotificationCategoryAsync(BILL_REMINDER_CATEGORY_ID, [
+      { identifier: BILL_ACTION_MARK_PAID, buttonTitle: 'Mark Paid', options: { opensAppToForeground: false } },
+      { identifier: BILL_ACTION_SNOOZE_1D, buttonTitle: 'Snooze 1d', options: { opensAppToForeground: false } },
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function ensureAlertNotificationChannels(
@@ -104,6 +172,31 @@ export async function ensureAlertNotificationChannels(
       importance: api.AndroidImportance?.DEFAULT ?? 3,
       sound: 'default',
     });
+    await api.setNotificationChannelAsync(UPI_CONFIRM_CHANNEL_ID, {
+      name: 'UPI & Bank SMS Confirm',
+      description: 'Instant confirmation prompts for captured UPI and bank alerts',
+      importance: api.AndroidImportance?.HIGH ?? 4,
+      sound: 'default',
+    });
+    await api.setNotificationChannelAsync(HABIT_REMINDERS_CHANNEL_ID, {
+      name: 'Habit Reminders',
+      description: 'Interactive habit reminders with Done and Snooze actions',
+      importance: api.AndroidImportance?.HIGH ?? 4,
+      sound: 'default',
+    });
+    await api.setNotificationChannelAsync(BILL_REMINDERS_CHANNEL_ID, {
+      name: 'Bill & EMI Reminders',
+      description: 'Upcoming bill and EMI alerts with Mark Paid and Snooze actions',
+      importance: api.AndroidImportance?.HIGH ?? 4,
+      sound: 'default',
+    });
+    await api.setNotificationChannelAsync(POMODORO_ONGOING_CHANNEL_ID, {
+      name: 'Focus Timer',
+      description: 'Persistent focus and urge-surf timer controls',
+      importance: api.AndroidImportance?.LOW ?? 2,
+      sound: null,
+    });
+    await ensureNotificationActionCategories(api);
     return true;
   } catch {
     return false;
@@ -168,7 +261,16 @@ export async function runAndroidAlertScan({
             title: alert.title,
             body: alert.subtitle,
             sound: true,
-            data: { alertId: alert.id, kind: alert.kind, href: alert.href },
+            categoryIdentifier: getCategoryForAlert(alert),
+            data: {
+              alertId: alert.id,
+              kind: alert.kind,
+              href: alert.href,
+              title: alert.title,
+              subtitle: alert.subtitle,
+              dueDate: alert.dueDate,
+              amount: alert.amount,
+            },
           },
           trigger: { channelId: getChannelForAlert(alert) },
         });

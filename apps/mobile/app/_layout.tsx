@@ -7,8 +7,14 @@ import { MobileAppProvider, useMobileApp } from '../services/bootstrap';
 import { ThemeProvider, useAppTheme } from '../theme/ThemeProvider';
 import { ToastBanner } from '../components/ToastBanner';
 import { registerHabitFlowWidgets } from '../widgets';
+import {
+  registerHabitFlowAutomationTasks,
+  replayQueuedNativeActions,
+} from '../services/headless-tasks';
+import { ensureAlertNotificationChannels } from '../services/alert-notifications';
 
 registerHabitFlowWidgets();
+registerHabitFlowAutomationTasks();
 
 function RootNavigator(): React.JSX.Element {
   const { isReady, userId, isOfflineDemo } = useMobileApp();
@@ -21,6 +27,8 @@ function RootNavigator(): React.JSX.Element {
 
   useEffect(() => {
     if (!isReady) return;
+    void ensureAlertNotificationChannels();
+    void replayQueuedNativeActions();
     const inAuthGroup = firstSegment === '(auth)';
     const inResetFlow = firstSegment === 'auth';
 

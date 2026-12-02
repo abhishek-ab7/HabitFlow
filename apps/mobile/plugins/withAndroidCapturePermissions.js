@@ -3,6 +3,12 @@ const { AndroidConfig, withAndroidManifest } = require("@expo/config-plugins");
 const NOTIFICATION_LISTENER_SERVICE =
   "tech.habitflow.smscapture.HabitFlowNotificationListener";
 const SMS_RECEIVER = "tech.habitflow.smscapture.HabitFlowSmsReceiver";
+const NOTIFICATION_ACTION_RECEIVER =
+  "tech.habitflow.smscapture.NotificationActionReceiver";
+const HEADLESS_ACTION_SERVICE =
+  "tech.habitflow.smscapture.HabitFlowHeadlessActionService";
+const POMODORO_FOREGROUND_SERVICE =
+  "tech.habitflow.smscapture.PomodoroForegroundService";
 const SHARE_MIME_TYPES = ["text/plain", "image/*"];
 
 function ensureNotificationListenerService(mainApplication) {
@@ -88,9 +94,61 @@ function ensureShareIntentFilters(mainActivity) {
   }
 }
 
+function ensureAutomationComponents(mainApplication) {
+  mainApplication.receiver = mainApplication.receiver ?? [];
+  if (
+    !mainApplication.receiver.some(
+      (entry) => entry.$?.["android:name"] === NOTIFICATION_ACTION_RECEIVER
+    )
+  ) {
+    mainApplication.receiver.push({
+      $: {
+        "android:name": NOTIFICATION_ACTION_RECEIVER,
+        "android:exported": "false",
+      },
+    });
+  }
+
+  mainApplication.service = mainApplication.service ?? [];
+  if (
+    !mainApplication.service.some(
+      (entry) => entry.$?.["android:name"] === HEADLESS_ACTION_SERVICE
+    )
+  ) {
+    mainApplication.service.push({
+      $: {
+        "android:name": HEADLESS_ACTION_SERVICE,
+        "android:exported": "false",
+      },
+    });
+  }
+
+  if (
+    !mainApplication.service.some(
+      (entry) => entry.$?.["android:name"] === POMODORO_FOREGROUND_SERVICE
+    )
+  ) {
+    mainApplication.service.push({
+      $: {
+        "android:name": POMODORO_FOREGROUND_SERVICE,
+        "android:exported": "false",
+        "android:foregroundServiceType": "specialUse",
+      },
+      property: [
+        {
+          $: {
+            "android:name": "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE",
+            "android:value": "pomodoro_timer",
+          },
+        },
+      ],
+    });
+  }
+}
+
 /**
  * Android-only Expo Config Plugin for personal sideload SMS, Notification Listener,
- * and Share Sheet capture.
+ * Share Sheet capture, and background notification automation.
  */
 function withAndroidCapturePermissions(config) {
   return withAndroidManifest(config, (modConfig) => {
@@ -103,6 +161,7 @@ function withAndroidCapturePermissions(config) {
 
     ensureNotificationListenerService(mainApplication);
     ensureSmsReceiver(mainApplication);
+    ensureAutomationComponents(mainApplication);
     ensureShareIntentFilters(mainActivity);
 
     return modConfig;

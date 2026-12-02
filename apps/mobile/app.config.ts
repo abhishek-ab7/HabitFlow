@@ -23,6 +23,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "USE_BIOMETRIC",
       "USE_FINGERPRINT",
       "CAMERA",
+      "FOREGROUND_SERVICE",
+      "FOREGROUND_SERVICE_SPECIAL_USE",
     ],
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
@@ -46,6 +48,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           {
             scheme: "habitflow",
             host: "daily-brief",
+          },
+          {
+            scheme: "habitflow",
+            host: "capture",
           },
         ],
         category: ["BROWSABLE", "DEFAULT"],

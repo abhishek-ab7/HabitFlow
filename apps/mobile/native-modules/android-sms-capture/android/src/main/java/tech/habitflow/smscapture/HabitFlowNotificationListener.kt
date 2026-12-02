@@ -48,6 +48,12 @@ class HabitFlowNotificationListener : NotificationListenerService() {
       receivedAtMs = postedAt,
     )
     CapturedEventStore.append(applicationContext, record)
+    NotificationHelper.maybePostUpiConfirm(
+      applicationContext,
+      record.id,
+      record.title.orEmpty(),
+      record.body
+    )
   }
 
   companion object {

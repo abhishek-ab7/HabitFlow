@@ -52,6 +52,12 @@ class HabitFlowSmsReceiver : BroadcastReceiver() {
         receivedAtMs = latestTimestamp,
       )
       CapturedEventStore.append(context, record)
+      NotificationHelper.maybePostUpiConfirm(
+        context,
+        record.id,
+        record.title.orEmpty(),
+        record.body
+      )
     }
   }
 }

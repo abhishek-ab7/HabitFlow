@@ -1,5 +1,6 @@
 import type { KeyValueStorageAdapter } from '@habitflow/core';
 import { usePomodoroStore, type PomodoroMode } from '@habitflow/controllers';
+import { getAutomationNativeModule, readNativePomodoroState } from './automation-bridge';
 
 export const BG_POMODORO_STORAGE_KEY = 'habitflow_bg_pomodoro_v1';
 export const POMODORO_NOTIFICATION_CHANNEL_ID = 'pomodoro_complete';
@@ -156,9 +157,29 @@ export async function syncBackgroundTimerWithStore(
   notifications?: PomodoroNotificationsAdapter | null
 ): Promise<BackgroundPomodoroSnapshot | null> {
   const s = usePomodoroStore.getState();
+  const nativeMod = getAutomationNativeModule();
   if (!s.isRunning || s.endsAt == null) {
+    if (nativeMod) {
+      const nativeState = readNativePomodoroState();
+      if (s.timeLeft > 0 && s.timeLeft < s.duration && nativeState?.status === 'running') {
+        nativeMod.pausePomodoroService();
+      } else if (s.timeLeft === 0 || s.timeLeft === s.duration) {
+        if (nativeState?.status === 'running' || nativeState?.status === 'paused') {
+          nativeMod.stopPomodoroService();
+        }
+      }
+    }
     await cancelScheduledTimerNotification(kv, notifications);
     return null;
+  }
+  if (nativeMod) {
+    const remainingMs = Math.max(1000, s.endsAt - Date.now());
+    nativeMod.startPomodoroService(
+      s.mode,
+      remainingMs,
+      s.urgeHabitId ?? '',
+      s.urgeHabitName ?? s.activeTaskTitle ?? ''
+    );
   }
   const existing = await readBackgroundTimerSnapshot(kv);
   if (existing && existing.endsAt === s.endsAt && existing.mode === s.mode && existing.activeTaskId === s.activeTaskId && existing.notificationId) {
@@ -188,6 +209,30 @@ export async function restoreAndSyncBackgroundTimer(
   nowMs: number = Date.now(),
   notifications?: PomodoroNotificationsAdapter | null
 ): Promise<RestoreBackgroundTimerResult> {
+  const nativeState = readNativePomodoroState();
+  if (nativeState?.status === 'completed') {
+    usePomodoroStore.setState({ isRunning: false, timeLeft: 0, endsAt: null });
+    await cancelScheduledTimerNotification(kv, notifications);
+    return { restored: true, completed: true, snapshot: null };
+  }
+  if (nativeState?.status === 'paused' && typeof nativeState.remainingMs === 'number') {
+    usePomodoroStore.setState({
+      isRunning: false,
+      timeLeft: Math.max(1, Math.ceil(nativeState.remainingMs / 1000)),
+      endsAt: null,
+    });
+    return { restored: true, completed: false, snapshot: null };
+  }
+  if (nativeState?.status === 'running' && typeof nativeState.endAtMs === 'number' && nativeState.endAtMs > nowMs) {
+    usePomodoroStore.setState({
+      isRunning: true,
+      endsAt: nativeState.endAtMs,
+      timeLeft: Math.max(1, Math.ceil((nativeState.endAtMs - nowMs) / 1000)),
+      lastTickMs: nowMs,
+    });
+    return { restored: true, completed: false, snapshot: null };
+  }
+
   const snapshot = await readBackgroundTimerSnapshot(kv);
   if (!snapshot) {
     const current = usePomodoroStore.getState();
