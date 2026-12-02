@@ -7,6 +7,7 @@ import {
   getHabitsWidgetSnapshot,
   getSafeSpendWidgetSnapshot,
   handleWidgetHabitToggle,
+  handleWidgetQuickExpense,
 } from '../widget-data-bridge';
 
 function createMemoryKv(initial?: Record<string, string>): KeyValueStorageAdapter {
@@ -276,5 +277,38 @@ describe('widget-data-bridge (Android Home Screen Widgets)', () => {
     expect(locked.displayAmount).toBe(MASKED_RUPEE_DISPLAY);
     expect(locked.dailySafeSpend).toBe(1200);
     expect(locked.budgetUsedPercent).toBe(60);
+  });
+
+  it('handleWidgetQuickExpense inserts an expense row and reduces remaining daily safe spend', async () => {
+    const db = createMemoryDatabaseAdapter();
+    const userId = 'user-1';
+    const todayIso = '2026-04-21';
+
+    await db.financeBudgets.put({
+      id: 'b-1',
+      userId,
+      monthKey: '2026-04',
+      totalBudget: 10000,
+      expectedIncome: 50000,
+      currency: 'INR',
+      createdAt: '2026-04-01T00:00:00.000Z',
+      updatedAt: '2026-04-01T00:00:00.000Z',
+    });
+
+    const snap = await handleWidgetQuickExpense({
+      db,
+      kv: createMemoryKv(),
+      userId,
+      todayIso,
+      amount: 200,
+      label: 'Quick ₹200',
+    });
+
+    const txs = await db.financeTransactions.getAll();
+    expect(txs).toHaveLength(1);
+    expect(txs[0]?.amount).toBe(200);
+    expect(txs[0]?.needsReview).toBe(true);
+    expect(snap.totalSpent).toBe(200);
+    expect(snap.dailySafeSpend).toBe(980);
   });
 });

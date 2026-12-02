@@ -204,3 +204,65 @@ export async function getSafeSpendWidgetSnapshot(
     displayAmount: isMasked ? MASKED_RUPEE_DISPLAY : formatINR(dailySafeSpend),
   };
 }
+
+export interface WidgetQuickExpenseParams extends SafeSpendWidgetQueryParams {
+  amount: number;
+  label?: string;
+}
+
+/**
+ * Logs a 1-tap expense directly from the QuickExpenseWidget into local SQLite
+ * (marked `needsReview: true`) and returns the refreshed Safe Spend snapshot.
+ */
+export async function handleWidgetQuickExpense(
+  params: WidgetQuickExpenseParams
+): Promise<SafeSpendWidgetSnapshot> {
+  const { db, kv, userId, todayIso, amount, label } = params;
+  const cleanDate = normalizeIsoDate(todayIso);
+  const cleanAmount = Number(amount);
+
+  if (Number.isFinite(cleanAmount) && cleanAmount > 0) {
+    const [rawAccounts, rawCategories] = await Promise.all([
+      db.financeAccounts.getAll(),
+      db.financeCategories.getAll(),
+    ]);
+
+    const activeAccounts = filterOwnedActiveRows<{ id: string; isDefault?: boolean }>(
+      rawAccounts as Array<{ id: string; userId?: string | null; deletedAt?: string | null; isDefault?: boolean }>,
+      userId
+    );
+    const activeCategories = filterOwnedActiveRows<{ id: string; type?: string }>(
+      rawCategories as Array<{ id: string; userId?: string | null; deletedAt?: string | null; type?: string }>,
+      userId
+    );
+
+    const accountId =
+      activeAccounts.find((a) => a.isDefault)?.id ?? activeAccounts[0]?.id ?? '';
+    const categoryId =
+      activeCategories.find((c) => c.type === 'expense')?.id ?? activeCategories[0]?.id ?? '';
+
+    const nowIso = getNowIso();
+    const record: FinanceTransaction = {
+      id: generateUuid(),
+      userId: userId ?? 'local',
+      title: label?.trim() || `Quick Expense ₹${Math.round(cleanAmount)}`,
+      amount: cleanAmount,
+      type: 'expense',
+      categoryId,
+      accountId,
+      date: cleanDate,
+      monthKey: cleanDate.slice(0, 7),
+      tags: [],
+      isRecurring: false,
+      needsReview: true,
+      notes: 'Logged from Android Quick Expense Widget',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    };
+
+    await db.financeTransactions.put(record as unknown as StorageRecord);
+  }
+
+  return getSafeSpendWidgetSnapshot({ db, kv, userId, todayIso: cleanDate });
+}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Flame, Settings, Sparkles, Trophy } from 'lucide-react-native';
+import { Flame, Settings } from 'lucide-react-native';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Card, ProgressBar } from '../ui';
@@ -12,8 +12,6 @@ export interface MomentumHeroProps {
   totalHabits: number;
   completionRate: number;
   activeStreak: number;
-  level: number;
-  xp: number;
   onPressSyncStatus: () => void;
   onPressSettings: () => void;
 }
@@ -31,8 +29,6 @@ export function MomentumHero({
   totalHabits,
   completionRate,
   activeStreak,
-  level,
-  xp,
   onPressSyncStatus,
   onPressSettings,
 }: MomentumHeroProps): React.JSX.Element {
@@ -40,7 +36,6 @@ export function MomentumHero({
   const safeRate = Number.isFinite(completionRate)
     ? Math.max(0, Math.min(100, Math.round(completionRate)))
     : 0;
-  const xpInLevel = Math.max(0, xp % 100);
 
   return (
     <Card elevated style={styles.card}>
@@ -81,30 +76,6 @@ export function MomentumHero({
           <Flame size={14} color={tokens.warning} />
           <Text style={[styles.statText, { color: tokens.foreground }]}>
             {activeStreak}d streak
-          </Text>
-        </View>
-
-        <View
-          style={[
-            styles.statPill,
-            { backgroundColor: tokens.accent, borderColor: tokens.border },
-          ]}
-        >
-          <Trophy size={14} color={tokens.primary} />
-          <Text style={[styles.statText, { color: tokens.foreground }]}>
-            Lvl {level} · {xp.toLocaleString('en-IN')} XP
-          </Text>
-        </View>
-
-        <View
-          style={[
-            styles.statPill,
-            { backgroundColor: tokens.secondary, borderColor: tokens.border },
-          ]}
-        >
-          <Sparkles size={13} color={tokens.info} />
-          <Text style={[styles.statSubText, { color: tokens.mutedForeground }]}>
-            {100 - xpInLevel} XP to Lvl {level + 1}
           </Text>
         </View>
       </View>

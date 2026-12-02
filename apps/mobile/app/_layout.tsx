@@ -6,6 +6,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { MobileAppProvider, useMobileApp } from '../services/bootstrap';
 import { ThemeProvider, useAppTheme } from '../theme/ThemeProvider';
 import { ToastBanner } from '../components/ToastBanner';
+import { registerHabitFlowWidgets } from '../widgets';
+
+registerHabitFlowWidgets();
 
 function RootNavigator(): React.JSX.Element {
   const { isReady, userId, isOfflineDemo } = useMobileApp();

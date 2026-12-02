@@ -1,12 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ChevronRight, Wallet } from 'lucide-react-native';
+import { ChevronRight, Plus, Wallet } from 'lucide-react-native';
 import { getIstIsoDate } from '@habitflow/core';
 import { useFinanceOverviewController } from '@habitflow/controllers';
 import { SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button, Card, ProgressBar, SectionHeader } from '../ui';
+import { AddTransactionSheet } from '../finance/AddTransactionSheet';
 
 export interface FinanceOverviewCardProps {
   todayIso?: string;
@@ -24,6 +25,8 @@ export function FinanceOverviewCard({
   const router = useRouter();
   const { tokens } = useAppTheme();
   const ctrl = useFinanceOverviewController(todayIso);
+  const [quickTxOpen, setQuickTxOpen] = useState(false);
+  const [quickTxType, setQuickTxType] = useState<'expense' | 'income'>('expense');
 
   const { safeToSpendDaily, totalSpent, monthlyBudget, remainingDaysInMonth } = ctrl.safeToSpend;
   const budgetRatio =
@@ -93,6 +96,35 @@ export function FinanceOverviewCard({
           Set a monthly budget in Finance to unlock spend pacing.
         </Text>
       )}
+
+      <View style={styles.quickRow}>
+        <Button
+          label="+ Expense"
+          variant="primary"
+          size="sm"
+          leftIcon={<Plus size={14} color={tokens.primaryForeground} />}
+          onPress={() => {
+            setQuickTxType('expense');
+            setQuickTxOpen(true);
+          }}
+        />
+        <Button
+          label="+ Income"
+          variant="secondary"
+          size="sm"
+          leftIcon={<Plus size={14} color={tokens.foreground} />}
+          onPress={() => {
+            setQuickTxType('income');
+            setQuickTxOpen(true);
+          }}
+        />
+      </View>
+
+      <AddTransactionSheet
+        visible={quickTxOpen}
+        defaultType={quickTxType}
+        onClose={() => setQuickTxOpen(false)}
+      />
     </Card>
   );
 }
@@ -138,5 +170,10 @@ const styles = StyleSheet.create({
   hint: {
     fontSize: 12,
     lineHeight: 17,
+  },
+  quickRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 2,
   },
 });

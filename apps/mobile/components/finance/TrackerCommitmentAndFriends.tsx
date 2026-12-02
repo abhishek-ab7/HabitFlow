@@ -1,7 +1,12 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { HandCoins, HeartHandshake, Share2 } from 'lucide-react-native';
-import { calculateCommitmentLedger, type FriendLedgerGroup } from '@habitflow/core';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { HandCoins, HeartHandshake, Pencil, Share2 } from 'lucide-react-native';
+import {
+  calculateCommitmentLedger,
+  type DebtRecord,
+  type FriendLedgerGroup,
+  type MonthlyCommitment,
+} from '@habitflow/core';
 import { SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button, Card, EmptyState, ProgressBar } from '../ui';
@@ -11,8 +16,10 @@ type CommitmentLedgerItem = ReturnType<typeof calculateCommitmentLedger>;
 
 export function CommitmentsTrackerList({
   ledgers,
+  onEditCommitment,
 }: {
   ledgers: CommitmentLedgerItem[];
+  onEditCommitment?: (commitment: MonthlyCommitment) => void;
 }): React.JSX.Element {
   const { tokens } = useAppTheme();
 
@@ -42,6 +49,11 @@ export function CommitmentsTrackerList({
             <Text style={[styles.amount, { color: tokens.foreground }]}>
               {formatInr(ledger.totalFulfilledAmount)} / {formatInr(ledger.effectiveTargetAmount)}
             </Text>
+            {onEditCommitment ? (
+              <Pressable onPress={() => onEditCommitment(ledger.commitment)} hitSlop={8}>
+                <Pencil size={15} color={tokens.primary} />
+              </Pressable>
+            ) : null}
           </View>
           <ProgressBar
             progress={ledger.progressPercentage}
@@ -59,9 +71,11 @@ export function CommitmentsTrackerList({
 export function FriendsDebtTrackerList({
   friendGroups,
   onShareUpiSettlement,
+  onEditDebtRecord,
 }: {
   friendGroups: FriendLedgerGroup[];
   onShareUpiSettlement: (group: FriendLedgerGroup) => void;
+  onEditDebtRecord?: (record: DebtRecord) => void;
 }): React.JSX.Element {
   const { tokens } = useAppTheme();
 
@@ -98,6 +112,16 @@ export function FriendsDebtTrackerList({
                 </Text>
               </View>
               <Text style={[styles.amount, { color: netColor }]}>{netLabel}</Text>
+              {onEditDebtRecord && (group.everydayRecords[0] || group.longTermLoans[0]) ? (
+                <Pressable
+                  onPress={() =>
+                    onEditDebtRecord((group.everydayRecords[0] ?? group.longTermLoans[0])!)
+                  }
+                  hitSlop={8}
+                >
+                  <Pencil size={15} color={tokens.primary} />
+                </Pressable>
+              ) : null}
             </View>
             <Button
               label="Share UPI Settlement"

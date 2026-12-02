@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   Pressable,
   type RefreshControlProps,
   ScrollView,
@@ -9,17 +10,18 @@ import {
   View,
 } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
-import { ReceiptText, Search, X } from 'lucide-react-native';
+import { ReceiptText, Search, Trash2, X } from 'lucide-react-native';
 import type {
   FinanceAccount,
   FinanceCategory,
   FinanceTransaction,
   FinanceTransactionType,
 } from '@habitflow/core';
+import { useFinanceStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { Chip, EmptyState } from '../ui';
-import { formatInr } from './finance-format';
+import { Button, Chip, EmptyState } from '../ui';
+import { ActivityTxRow } from './ActivityTxRow';
 
 type TypeFilter = 'all' | FinanceTransactionType;
 
@@ -53,9 +55,39 @@ export function FinanceActivityTab({
   bottomPadding = 96,
 }: FinanceActivityTabProps): React.JSX.Element {
   const { tokens } = useAppTheme();
+  const updateTransaction = useFinanceStore((s) => s.updateTransaction);
+  const deleteTransaction = useFinanceStore((s) => s.deleteTransaction);
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [accountFilter, setAccountFilter] = useState<string>('all');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  const bulkMode = selectedIds.length > 0;
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleBulkDelete = () => {
+    Alert.alert('Delete Selected', `Delete ${selectedIds.length} transaction(s)?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          void Promise.all(selectedIds.map((id) => deleteTransaction(id))).then(() =>
+            setSelectedIds([])
+          );
+        },
+      },
+    ]);
+  };
+
+  const handleBulkApprove = () => {
+    void Promise.all(selectedIds.map((id) => updateTransaction(id, { needsReview: false }))).then(
+      () => setSelectedIds([])
+    );
+  };
 
   const activeAccounts = useMemo(
     () => accounts.filter((a) => !a.archived && !a.deletedAt),
@@ -158,8 +190,28 @@ export function FinanceActivityTab({
       ) : null}
 
       <Text style={[styles.countLabel, { color: tokens.mutedForeground }]}>
-        {filteredTransactions.length} transaction{filteredTransactions.length === 1 ? '' : 's'} · Tap any row to edit or delete
+        {filteredTransactions.length} transaction{filteredTransactions.length === 1 ? '' : 's'} · Tap to edit · Hold to select
       </Text>
+      {bulkMode ? (
+        <View style={[styles.bulkBar, { backgroundColor: tokens.card, borderColor: tokens.primary }]}>
+          <Text style={[styles.bulkCount, { color: tokens.foreground }]}>
+            {selectedIds.length} selected
+          </Text>
+          <View style={styles.bulkActions}>
+            <Button label="Approve" size="sm" variant="secondary" onPress={handleBulkApprove} />
+            <Button
+              label="Delete"
+              size="sm"
+              variant="secondary"
+              leftIcon={<Trash2 size={13} color={tokens.destructive} />}
+              onPress={handleBulkDelete}
+            />
+            <Pressable onPress={() => setSelectedIds([])} hitSlop={8}>
+              <X size={16} color={tokens.mutedForeground} />
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 
@@ -187,49 +239,18 @@ export function FinanceActivityTab({
             onCtaPress={onAddTransaction}
           />
         }
-        renderItem={({ item }) => {
-          const amountColor =
-            item.type === 'income'
-              ? tokens.success
-              : item.type === 'investment'
-                ? tokens.info
-                : item.type === 'transfer'
-                  ? tokens.mutedForeground
-                  : tokens.foreground;
-          const prefix = item.type === 'income' ? '+' : item.type === 'transfer' ? '⇄ ' : '-';
-
-          return (
-            <Pressable
-              onPress={() => onSelectTransaction(item)}
-              android_ripple={{ color: tokens.accent }}
-              style={[
-                styles.txRow,
-                { backgroundColor: tokens.card, borderColor: tokens.border },
-              ]}
-            >
-              <View style={styles.txInfo}>
-                <View style={styles.titleRow}>
-                  <Text style={[styles.txTitle, { color: tokens.foreground }]} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-                  {item.needsReview ? (
-                    <View style={[styles.reviewPill, { backgroundColor: tokens.warning }]}>
-                      <Text style={styles.reviewText}>Review</Text>
-                    </View>
-                  ) : null}
-                </View>
-                <Text style={[styles.txMeta, { color: tokens.mutedForeground }]} numberOfLines={1}>
-                  {categoryMap.get(item.categoryId) ?? 'Other'} ·{' '}
-                  {accountMap.get(item.accountId) ?? 'Account'} · {item.date}
-                </Text>
-              </View>
-              <Text style={[styles.txAmount, { color: amountColor }]}>
-                {prefix}
-                {formatInr(item.amount)}
-              </Text>
-            </Pressable>
-          );
-        }}
+        renderItem={({ item }) => (
+          <ActivityTxRow
+            item={item}
+            categoryLabel={categoryMap.get(item.categoryId) ?? 'Other'}
+            accountLabel={accountMap.get(item.accountId) ?? 'Account'}
+            bulkMode={bulkMode}
+            isSelected={selectedIds.includes(item.id)}
+            onPress={() => (bulkMode ? toggleSelect(item.id) : onSelectTransaction(item))}
+            onLongPress={() => toggleSelect(item.id)}
+            onApprove={() => void updateTransaction(item.id, { needsReview: false })}
+          />
+        )}
       />
     </View>
   );
@@ -263,8 +284,26 @@ const styles = StyleSheet.create({
   txInfo: { flex: 1, gap: 3 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   txTitle: { fontSize: 14, fontWeight: '700', flexShrink: 1 },
-  reviewPill: { borderRadius: RADII.full, paddingHorizontal: 6, paddingVertical: 1 },
+  reviewPill: {
+    borderRadius: RADII.full,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
   reviewText: { fontSize: 10, fontWeight: '800', color: '#09090B' },
   txMeta: { fontSize: 12 },
   txAmount: { fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  bulkBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1.5,
+    borderRadius: RADII.lg,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  bulkCount: { fontSize: 13, fontWeight: '800' },
+  bulkActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

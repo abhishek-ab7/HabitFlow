@@ -21,6 +21,7 @@ vi.mock('@react-native-google-signin/google-signin', () => ({
 }));
 
 import * as WebBrowser from 'expo-web-browser';
+import * as SecureStore from 'expo-secure-store';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import {
   SECURE_STORE_CHUNK_SIZE,
@@ -32,6 +33,7 @@ import {
 } from '../supabase-client';
 import { createAndroidNotifier, useToastStore } from '../android-notifier';
 import { createAndroidApiClient } from '../android-api-client';
+import { setByokGeminiKey } from '../direct-gemini-client';
 
 function createMemorySecureStore(): {
   backend: SecureStoreBackend;
@@ -176,6 +178,56 @@ describe('createAndroidApiClient', () => {
     );
 
     sessionSpy.mockRestore();
+  });
+
+  it('falls back to BYOK Gemini API when cloud endpoint returns 401 and a key is saved', async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValueOnce('AIza-test-key');
+    await setByokGeminiKey('AIza-test-key');
+
+    const mockFetch = vi.fn(async (url: string) => {
+      if (url.includes('generativelanguage.googleapis.com')) {
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        greeting: 'Hi',
+                        focus: 'Focus',
+                        energyTip: 'Hydrate',
+                        insight: 'Steady',
+                        actionPlan: ['Step 1'],
+                        quote: 'Keep going',
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const client = createAndroidApiClient({
+      baseUrl: 'https://habitflow.tech',
+      getAccessToken: async () => 'jwt-token',
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    const result = await client.coachBriefing({
+      userData: { userName: 'Test' },
+      context: { todayIso: '2026-12-02', unfinishedTasks: 1, todaysHabits: [], mode: 'briefing' },
+    });
+    expect(result.focus).toBe('Focus');
+    await setByokGeminiKey('');
   });
 });
 

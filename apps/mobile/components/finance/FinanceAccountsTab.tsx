@@ -1,11 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {
   Banknote,
   CreditCard,
   Landmark,
+  Pencil,
+  Plus,
   Smartphone,
+  Tags,
   TrendingUp,
   Wallet,
 } from 'lucide-react-native';
@@ -22,7 +25,10 @@ import {
 import { useFinanceStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { Button, Card, EmptyState, ProgressBar, SectionHeader } from '../ui';
+import { Button, Card, EmptyState, SectionHeader } from '../ui';
+import { AccountFormSheet } from './AccountFormSheet';
+import { CategoryManagerSheet } from './CategoryManagerSheet';
+import { CreditCardItemCard } from './CreditCardItemCard';
 import { formatInr } from './finance-format';
 import { PayCreditCardSheet } from './PayCreditCardSheet';
 
@@ -68,6 +74,9 @@ export function FinanceAccountsTab({
   const [sourceAccountId, setSourceAccountId] = useState<string>('');
   const [payAmount, setPayAmount] = useState('');
   const [isPaying, setIsPaying] = useState(false);
+  const [accountSheetOpen, setAccountSheetOpen] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<FinanceAccount | null>(null);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
 
   const activeAccounts = useMemo(
     () => accounts.filter((a) => !a.archived && !a.deletedAt),
@@ -135,18 +144,59 @@ export function FinanceAccountsTab({
     }
   };
 
+  const openNewAccount = () => {
+    setEditingAccount(null);
+    setAccountSheetOpen(true);
+  };
+
+  const openEditAccount = (acc: FinanceAccount) => {
+    setEditingAccount(acc);
+    setAccountSheetOpen(true);
+  };
+
+  const actionToolbar = (
+    <View style={styles.toolbarRow}>
+      <Button
+        label="Add Account / Card"
+        variant="primary"
+        size="sm"
+        leftIcon={<Plus size={14} color={tokens.primaryForeground} />}
+        onPress={openNewAccount}
+      />
+      <Button
+        label="Categories"
+        variant="secondary"
+        size="sm"
+        leftIcon={<Tags size={14} color={tokens.foreground} />}
+        onPress={() => setCategoriesOpen(true)}
+      />
+    </View>
+  );
+
   if (activeAccounts.length === 0) {
     return (
-      <EmptyState
-        icon={<Landmark size={26} color={tokens.primary} />}
-        title="No accounts added yet"
-        subtitle="Your bank, UPI, wallet, and credit card balances will appear here once synced or added."
-      />
+      <View style={styles.container}>
+        {actionToolbar}
+        <EmptyState
+          icon={<Landmark size={26} color={tokens.primary} />}
+          title="No accounts added yet"
+          subtitle="Add your bank, credit card, UPI, cash, or investment account."
+          ctaLabel="+ Add Account / Card"
+          onCtaPress={openNewAccount}
+        />
+        <AccountFormSheet
+          visible={accountSheetOpen}
+          editingAccount={editingAccount}
+          onClose={() => setAccountSheetOpen(false)}
+        />
+        <CategoryManagerSheet visible={categoriesOpen} onClose={() => setCategoriesOpen(false)} />
+      </View>
     );
   }
 
   return (
     <View style={styles.container}>
+      {actionToolbar}
       <Card elevated style={styles.summaryCard}>
         <View style={styles.summaryRow}>
           <View style={styles.summaryCol}>
@@ -175,7 +225,7 @@ export function FinanceAccountsTab({
         subtitle={`${standardAccounts.length} active account${standardAccounts.length === 1 ? '' : 's'}`}
       />
       {standardAccounts.map((acc) => (
-        <Card key={acc.id} style={styles.accountCard}>
+        <Card key={acc.id} onPress={() => openEditAccount(acc)} style={styles.accountCard}>
           <View style={styles.accountRow}>
             <View style={[styles.iconBox, { backgroundColor: tokens.muted }]}>
               <AccountTypeIcon type={acc.type} color={tokens.primary} />
@@ -192,6 +242,9 @@ export function FinanceAccountsTab({
             <Text style={[styles.accountBalance, { color: tokens.foreground }]}>
               {formatInr(acc.balance)}
             </Text>
+            <Pressable onPress={() => openEditAccount(acc)} hitSlop={8}>
+              <Pencil size={15} color={tokens.primary} />
+            </Pressable>
           </View>
         </Card>
       ))}
@@ -200,63 +253,13 @@ export function FinanceAccountsTab({
         <>
           <SectionHeader title="Credit Cards" subtitle="Billing cycles & statement dues" />
           {creditCards.map(({ account, summary }) => (
-            <Card key={account.id} style={styles.cardBox}>
-              <View style={styles.accountRow}>
-                <View style={[styles.iconBox, { backgroundColor: tokens.muted }]}>
-                  <CreditCard size={18} color={tokens.warning} />
-                </View>
-                <View style={styles.accountMeta}>
-                  <Text style={[styles.accountName, { color: tokens.foreground }]}>
-                    {account.name}
-                  </Text>
-                  <Text style={[styles.accountType, { color: tokens.mutedForeground }]}>
-                    Bill Day {account.billingDay ?? account.statementDay ?? 1} · Due{' '}
-                    {summary.nextDueDate ?? `Day ${account.dueDay ?? 15}`}
-                  </Text>
-                </View>
-                <Button
-                  label="Pay Card"
-                  variant="primary"
-                  size="sm"
-                  onPress={() => openPayModal({ account, summary })}
-                />
-              </View>
-
-              <View style={styles.ccMetricsRow}>
-                <View style={styles.ccMetric}>
-                  <Text style={[styles.ccLabel, { color: tokens.mutedForeground }]}>Billed Due</Text>
-                  <Text style={[styles.ccVal, { color: tokens.destructive }]}>
-                    {formatInr(summary.billedDueTotal)}
-                  </Text>
-                </View>
-                <View style={styles.ccMetric}>
-                  <Text style={[styles.ccLabel, { color: tokens.mutedForeground }]}>Unbilled</Text>
-                  <Text style={[styles.ccVal, { color: tokens.foreground }]}>
-                    {formatInr(summary.unbilledCycle.amount)}
-                  </Text>
-                </View>
-                <View style={styles.ccMetric}>
-                  <Text style={[styles.ccLabel, { color: tokens.mutedForeground }]}>Available</Text>
-                  <Text style={[styles.ccVal, { color: tokens.success }]}>
-                    {formatInr(summary.availableCredit)}
-                  </Text>
-                </View>
-              </View>
-
-              <ProgressBar
-                progress={summary.utilizationPercent}
-                tone={
-                  summary.utilizationPercent >= 60
-                    ? 'destructive'
-                    : summary.utilizationPercent >= 30
-                      ? 'warning'
-                      : 'success'
-                }
-                height={7}
-                label={`Utilization (${formatInr(summary.totalOutstanding)} / ${formatInr(summary.creditLimit)})`}
-                showPercentage
-              />
-            </Card>
+            <CreditCardItemCard
+              key={account.id}
+              account={account}
+              summary={summary}
+              onPayCard={() => openPayModal({ account, summary })}
+              onEditCard={() => openEditAccount(account)}
+            />
           ))}
         </>
       ) : null}
@@ -272,12 +275,21 @@ export function FinanceAccountsTab({
         onClose={() => setPayingCard(null)}
         onConfirm={() => void handleConfirmCardPayment()}
       />
+
+      <AccountFormSheet
+        visible={accountSheetOpen}
+        editingAccount={editingAccount}
+        onClose={() => setAccountSheetOpen(false)}
+      />
+
+      <CategoryManagerSheet visible={categoriesOpen} onClose={() => setCategoriesOpen(false)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { gap: SPACING.md },
+  toolbarRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
   summaryCard: { paddingVertical: SPACING.md },
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between', gap: SPACING.sm },
   summaryCol: { flex: 1, gap: 4 },

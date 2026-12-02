@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { CalendarClock, CheckCircle2, Landmark, TrendingUp } from 'lucide-react-native';
+import { Pencil, Plus, TrendingUp } from 'lucide-react-native';
 import {
   calculateCommitmentLedger,
   calculateFriendLedgerGroups,
@@ -17,12 +17,16 @@ import {
 import { useFinanceStore } from '@habitflow/controllers';
 import { SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { Button, Card, Chip, EmptyState, ProgressBar } from '../ui';
+import { Button, Card, Chip, EmptyState } from '../ui';
+import { BillCalendar } from './BillCalendar';
+import { BillsTrackerList, EmisTrackerList } from './BillsAndEmisSection';
+import { DebtPayoffSimulator } from './DebtPayoffSimulator';
 import { buildFriendSettlementText, formatInr } from './finance-format';
 import {
   CommitmentsTrackerList,
   FriendsDebtTrackerList,
 } from './TrackerCommitmentAndFriends';
+import { TrackerSheetsHost, type TrackerModalTarget } from './TrackerSheetsHost';
 
 type TrackerSubTab = 'bills' | 'emis' | 'sips' | 'commitments' | 'friends';
 
@@ -55,6 +59,7 @@ export function FinanceTrackersTab({
 }: FinanceTrackersTabProps): React.JSX.Element {
   const { tokens } = useAppTheme();
   const [subTab, setSubTab] = useState<TrackerSubTab>('bills');
+  const [modalTarget, setModalTarget] = useState<TrackerModalTarget | null>(null);
   const todayIso = getIstIsoDate();
 
   const accounts = useFinanceStore((s) => s.accounts);
@@ -154,110 +159,55 @@ export function FinanceTrackersTab({
 
   return (
     <View style={styles.container}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.subTabRow}
-      >
-        {SUB_TABS.map((tab) => (
-          <Chip
-            key={tab.key}
-            label={tab.label}
-            selected={subTab === tab.key}
-            onPress={() => setSubTab(tab.key)}
-          />
-        ))}
-      </ScrollView>
+      <View style={styles.topControls}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.subTabRow}
+        >
+          {SUB_TABS.map((tab) => (
+            <Chip
+              key={tab.key}
+              label={tab.label}
+              selected={subTab === tab.key}
+              onPress={() => setSubTab(tab.key)}
+            />
+          ))}
+        </ScrollView>
+        <Button
+          label={`+ Add ${SUB_TABS.find((t) => t.key === subTab)?.label.replace(/s$/, '') ?? 'Item'}`}
+          size="sm"
+          variant="primary"
+          leftIcon={<Plus size={14} color={tokens.primaryForeground} />}
+          onPress={() => {
+            const kindMap: Record<TrackerSubTab, TrackerModalTarget['kind']> = {
+              bills: 'bill',
+              emis: 'emi',
+              sips: 'sip',
+              commitments: 'commitment',
+              friends: 'debt',
+            };
+            setModalTarget({ kind: kindMap[subTab] });
+          }}
+        />
+      </View>
 
       {subTab === 'bills' ? (
-        activeBills.length === 0 ? (
-          <EmptyState
-            icon={<CalendarClock size={26} color={tokens.primary} />}
-            title="No recurring bills"
-            subtitle="Track rent, WiFi, electricity, and OTT subscriptions here."
-          />
-        ) : (
-          activeBills.map((bill) => {
-            const isPaid = bill.lastPaidMonthKey === selectedMonthKey;
-            return (
-              <Card key={bill.id} style={styles.itemCard}>
-                <View style={styles.row}>
-                  <View style={styles.metaCol}>
-                    <Text style={[styles.title, { color: tokens.foreground }]}>{bill.name}</Text>
-                    <Text style={[styles.sub, { color: tokens.mutedForeground }]}>
-                      Due day {bill.dueDayOfMonth} · {bill.cadence}
-                    </Text>
-                  </View>
-                  <Text style={[styles.amount, { color: tokens.foreground }]}>
-                    {formatInr(bill.amount)}
-                  </Text>
-                </View>
-                <View style={styles.actionRow}>
-                  {isPaid ? (
-                    <View style={styles.paidBadge}>
-                      <CheckCircle2 size={14} color={tokens.success} />
-                      <Text style={[styles.paidText, { color: tokens.success }]}>
-                        Paid for {selectedMonthKey}
-                      </Text>
-                    </View>
-                  ) : (
-                    <Button
-                      label="Mark Paid"
-                      size="sm"
-                      variant="secondary"
-                      onPress={() => void handlePayBill(bill)}
-                    />
-                  )}
-                </View>
-              </Card>
-            );
-          })
-        )
+        <BillsTrackerList
+          bills={activeBills}
+          selectedMonthKey={selectedMonthKey}
+          onPayBill={(bill) => void handlePayBill(bill)}
+          onEditBill={(bill) => setModalTarget({ kind: 'bill', bill })}
+        />
       ) : null}
 
       {subTab === 'emis' ? (
-        activeEmis.length === 0 ? (
-          <EmptyState
-            icon={<Landmark size={26} color={tokens.primary} />}
-            title="No active EMIs"
-            subtitle="Active loan EMIs and repayment progress will appear here."
-          />
-        ) : (
-          activeEmis.map((emi) => {
-            const pct =
-              emi.tenureMonths > 0 ? Math.round((emi.paidMonths / emi.tenureMonths) * 100) : 0;
-            const isPaid = emi.lastPaidMonthKey === selectedMonthKey;
-            return (
-              <Card key={emi.id} style={styles.itemCard}>
-                <View style={styles.row}>
-                  <View style={styles.metaCol}>
-                    <Text style={[styles.title, { color: tokens.foreground }]}>{emi.loanName}</Text>
-                    <Text style={[styles.sub, { color: tokens.mutedForeground }]}>
-                      {emi.lenderName} · Day {emi.billingDayOfMonth} · {emi.paidMonths}/
-                      {emi.tenureMonths} paid
-                    </Text>
-                  </View>
-                  <Text style={[styles.amount, { color: tokens.destructive }]}>
-                    {formatInr(emi.emiAmount)}/mo
-                  </Text>
-                </View>
-                <ProgressBar progress={pct} tone="primary" height={7} showPercentage label="Tenure Paid" />
-                {!isPaid ? (
-                  <Button
-                    label="Log EMI Payment"
-                    size="sm"
-                    variant="secondary"
-                    onPress={() => void handleLogEmi(emi)}
-                  />
-                ) : (
-                  <Text style={[styles.paidText, { color: tokens.success }]}>
-                    Paid for {selectedMonthKey}
-                  </Text>
-                )}
-              </Card>
-            );
-          })
-        )
+        <EmisTrackerList
+          emis={activeEmis}
+          selectedMonthKey={selectedMonthKey}
+          onLogEmi={(emi) => void handleLogEmi(emi)}
+          onEditEmi={(emi) => setModalTarget({ kind: 'emi', emi })}
+        />
       ) : null}
 
       {subTab === 'sips' ? (
@@ -282,6 +232,9 @@ export function FinanceTrackersTab({
                   <Text style={[styles.amount, { color: tokens.info }]}>
                     {formatInr(sip.monthlyAmount)}/mo
                   </Text>
+                  <Pressable onPress={() => setModalTarget({ kind: 'sip', sip })} hitSlop={8}>
+                    <Pencil size={15} color={tokens.primary} />
+                  </Pressable>
                 </View>
                 <Text style={[styles.sub, { color: tokens.mutedForeground }]}>
                   Invested: {formatInr(sip.totalInvested)} · Value: {formatInr(sip.currentValue)}
@@ -304,20 +257,32 @@ export function FinanceTrackersTab({
         )
       ) : null}
 
-      {subTab === 'commitments' ? <CommitmentsTrackerList ledgers={commitmentLedgers} /> : null}
+      {subTab === 'bills' ? <BillCalendar /> : null}
+      {subTab === 'emis' ? <DebtPayoffSimulator /> : null}
+
+      {subTab === 'commitments' ? (
+        <CommitmentsTrackerList
+          ledgers={commitmentLedgers}
+          onEditCommitment={(commitment) => setModalTarget({ kind: 'commitment', commitment })}
+        />
+      ) : null}
 
       {subTab === 'friends' ? (
         <FriendsDebtTrackerList
           friendGroups={friendGroups}
           onShareUpiSettlement={(group) => void handleShareUpiSettlement(group)}
+          onEditDebtRecord={(debt) => setModalTarget({ kind: 'debt', debt })}
         />
       ) : null}
+
+      <TrackerSheetsHost target={modalTarget} onClose={() => setModalTarget(null)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { gap: SPACING.md },
+  topControls: { gap: SPACING.sm },
   subTabRow: { flexDirection: 'row', gap: SPACING.xs + 2, paddingVertical: 2 },
   itemCard: { gap: SPACING.sm + 2 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.sm },

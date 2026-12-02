@@ -54,9 +54,6 @@ export default function HomeDashboardScreen(): React.JSX.Element {
     [habits]
   );
 
-  const level = vm.settings?.level ?? 1;
-  const xp = vm.settings?.xp ?? 0;
-
   const handleRefresh = useCallback(async () => {
     sensory.trigger('tap');
     setIsManualRefreshing(true);
@@ -95,8 +92,6 @@ export default function HomeDashboardScreen(): React.JSX.Element {
           totalHabits={vm.todayHabits.totalActive}
           completionRate={vm.todayHabits.completionRate}
           activeStreak={activeStreak}
-          level={level}
-          xp={xp}
           onPressSyncStatus={() => router.push('/sync-status')}
           onPressSettings={() => router.push('/settings')}
         />
@@ -138,8 +133,6 @@ export default function HomeDashboardScreen(): React.JSX.Element {
         <AiCoachCard
           todayIso={vm.todayIso}
           displayName={displayName}
-          level={level}
-          xp={xp}
           unfinishedTasksCount={vm.taskSummary.openCount}
           habitNames={activeHabitNames}
         />

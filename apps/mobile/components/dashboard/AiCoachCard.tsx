@@ -23,8 +23,6 @@ interface CachedCoachBriefing {
 export interface AiCoachCardProps {
   todayIso?: string;
   displayName: string;
-  level: number;
-  xp: number;
   unfinishedTasksCount: number;
   habitNames: string[];
 }
@@ -64,8 +62,6 @@ function writeCachedBriefing(todayIso: string, briefing: CoachSwarmOutput): void
 export function AiCoachCard({
   todayIso = getIstIsoDate(),
   displayName,
-  level,
-  xp,
   unfinishedTasksCount,
   habitNames,
 }: AiCoachCardProps): React.JSX.Element {
@@ -108,7 +104,7 @@ export function AiCoachCard({
       setErrorMsg(null);
       try {
         const result = await api.coachBriefing({
-          userData: { userName: displayName, level, xp },
+          userData: { userName: displayName },
           context: {
             todayIso,
             unfinishedTasks: unfinishedTasksCount,
@@ -120,19 +116,23 @@ export function AiCoachCard({
         setBriefing(result);
         setFromCache(false);
         writeCachedBriefing(todayIso, result);
-      } catch {
+      } catch (err) {
         const cached = readCachedBriefing(todayIso);
         if (cached) {
           setBriefing(cached.briefing);
           setFromCache(true);
         } else {
-          setErrorMsg('AI Coach is taking a breather. Tap refresh to retry.');
+          setErrorMsg(
+            err instanceof Error && err.message
+              ? err.message
+              : 'AI Coach is taking a breather. Tap refresh to retry.'
+          );
         }
       } finally {
         setIsLoading(false);
       }
     },
-    [api, capabilities, displayName, level, xp, todayIso, unfinishedTasksCount, habitNames]
+    [api, capabilities, displayName, todayIso, unfinishedTasksCount, habitNames]
   );
 
   useEffect(() => {

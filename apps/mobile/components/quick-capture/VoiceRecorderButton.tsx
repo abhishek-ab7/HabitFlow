@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   AudioModule,
@@ -8,9 +8,14 @@ import {
   useAudioRecorderState,
 } from 'expo-audio';
 import { File } from 'expo-file-system';
-import { Mic, Square, WifiOff } from 'lucide-react-native';
+import { Mic, Square } from 'lucide-react-native';
 import { usePlatform } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
+import {
+  getNativeSpeechModule,
+  isAndroidSpeechAvailable,
+  type SpeechEventSubscription,
+} from '../../native-modules/android-sms-capture/speech';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { formatRecordingDuration } from './capture-helpers';
 
@@ -30,26 +35,73 @@ export function VoiceRecorderButton({
   const recorderState = useAudioRecorderState(recorder, 250);
 
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [isNativeListening, setIsNativeListening] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const subsRef = useRef<SpeechEventSubscription[]>([]);
 
-  const isRecording = recorderState.isRecording;
+  const isRecording = recorderState.isRecording || isNativeListening;
+  const nativeSpeechReady = isAndroidSpeechAvailable();
   const isOnline = capabilities.isOnline();
+
+  const clearSpeechSubs = useCallback(() => {
+    for (const sub of subsRef.current) {
+      sub.remove();
+    }
+    subsRef.current = [];
+  }, []);
+
+  useEffect(() => () => clearSpeechSubs(), [clearSpeechSubs]);
 
   const startRecording = useCallback(async () => {
     setStatusMessage(null);
-
-    if (!capabilities.isOnline()) {
-      const msg = 'Voice transcription requires internet. Type below for offline local parsing.';
-      setStatusMessage(msg);
-      notifier.info('Offline mode: type to parse locally');
-      return;
-    }
 
     try {
       const perm = await AudioModule.requestRecordingPermissionsAsync();
       if (!perm.granted) {
         setStatusMessage('Microphone permission denied. Enable it in Android Settings to use voice.');
         notifier.error('Microphone permission denied');
+        return;
+      }
+
+      const speechMod = getNativeSpeechModule();
+      if (speechMod && nativeSpeechReady) {
+        clearSpeechSubs();
+        if (speechMod.addListener) {
+          subsRef.current = [
+            speechMod.addListener('onSpeechPartial', (p) => {
+              if (p.transcript) setStatusMessage(`Listening: "${p.transcript}"`);
+            }),
+            speechMod.addListener('onSpeechResult', (p) => {
+              setIsNativeListening(false);
+              clearSpeechSubs();
+              const text = p.transcript?.trim();
+              if (text) {
+                setStatusMessage(null);
+                sensory.trigger('success');
+                onTranscribed(text);
+              } else {
+                setStatusMessage('No speech recognized. Try speaking clearly.');
+              }
+            }),
+            speechMod.addListener('onSpeechError', (p) => {
+              setIsNativeListening(false);
+              clearSpeechSubs();
+              setStatusMessage(p.message || 'Voice recognition failed. Try again or type below.');
+            }),
+          ];
+        }
+        const started = speechMod.startListening('en-IN');
+        if (started) {
+          setIsNativeListening(true);
+          sensory.trigger('tap');
+          return;
+        }
+      }
+
+      if (!capabilities.isOnline()) {
+        const msg = 'Voice transcription requires internet or Google Speech services. Type below for offline local parsing.';
+        setStatusMessage(msg);
+        notifier.info('Offline mode: type to parse locally');
         return;
       }
 
@@ -62,12 +114,19 @@ export function VoiceRecorderButton({
       recorder.record();
       sensory.trigger('tap');
     } catch {
+      setIsNativeListening(false);
       setStatusMessage('Could not start audio recording on this device.');
       notifier.error('Could not start recording');
     }
-  }, [capabilities, notifier, recorder, sensory]);
+  }, [capabilities, clearSpeechSubs, nativeSpeechReady, notifier, onTranscribed, recorder, sensory]);
 
   const stopAndTranscribe = useCallback(async () => {
+    if (isNativeListening) {
+      getNativeSpeechModule()?.stopListening();
+      setIsNativeListening(false);
+      return;
+    }
+
     setIsTranscribing(true);
     setStatusMessage(null);
     try {
@@ -104,7 +163,7 @@ export function VoiceRecorderButton({
     } finally {
       setIsTranscribing(false);
     }
-  }, [recorder, api, sensory, onTranscribed, notifier]);
+  }, [isNativeListening, recorder, api, sensory, onTranscribed, notifier]);
 
   const handlePress = useCallback(() => {
     if (disabled || isTranscribing) return;
@@ -115,19 +174,20 @@ export function VoiceRecorderButton({
     }
   }, [disabled, isTranscribing, isRecording, stopAndTranscribe, startRecording]);
 
+  const voiceAvailable = nativeSpeechReady || isOnline;
   const bgColor = isRecording
     ? tokens.destructive
-    : !isOnline
+    : !voiceAvailable
       ? tokens.secondary
       : tokens.accent;
   const borderColor = isRecording
     ? tokens.destructive
-    : !isOnline
+    : !voiceAvailable
       ? tokens.border
       : tokens.primary;
   const fgColor = isRecording
     ? '#ffffff'
-    : !isOnline
+    : !voiceAvailable
       ? tokens.mutedForeground
       : tokens.primary;
 
@@ -158,18 +218,17 @@ export function VoiceRecorderButton({
           <>
             <Square size={15} color={fgColor} fill={fgColor} />
             <Text style={[styles.label, { color: fgColor }]}>
-              Tap to stop · {formatRecordingDuration(recorderState.durationMillis)}
+              {isNativeListening
+                ? 'Listening… Tap to finish'
+                : `Tap to stop · ${formatRecordingDuration(recorderState.durationMillis)}`}
             </Text>
-          </>
-        ) : !isOnline ? (
-          <>
-            <WifiOff size={16} color={fgColor} />
-            <Text style={[styles.label, { color: fgColor }]}>Voice Offline</Text>
           </>
         ) : (
           <>
             <Mic size={16} color={fgColor} />
-            <Text style={[styles.label, { color: fgColor }]}>Speak (Voice)</Text>
+            <Text style={[styles.label, { color: fgColor }]}>
+              {voiceAvailable ? 'Speak (Voice)' : 'Speak (Offline)'}
+            </Text>
           </>
         )}
       </Pressable>

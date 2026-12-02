@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Tabs, usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,10 +11,11 @@ import {
   Plus,
   Wallet,
 } from 'lucide-react-native';
-import { useUserSettingsStore } from '@habitflow/controllers';
+import { usePlatform, useUserSettingsStore } from '@habitflow/controllers';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { MoreSheet } from '../../components/MoreSheet';
 import { PomodoroFloatingHost } from '../../components/pomodoro';
+import { SwipeableTabShell } from '../../components/SwipeableTabShell';
 
 interface NavSlotProps {
   label: string;
@@ -43,11 +44,35 @@ export default function TabsLayout(): React.JSX.Element {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { tokens } = useAppTheme();
+  const { sensory } = usePlatform();
   const [moreOpen, setMoreOpen] = useState(false);
 
   const settings = useUserSettingsStore((s) => s.settings);
   const getModuleVisibility = useUserSettingsStore((s) => s.getModuleVisibility);
   const vis = useMemo(() => getModuleVisibility(), [settings, getModuleVisibility]);
+
+  const swipeRoutes = useMemo(() => {
+    const routes: string[] = ['/'];
+    if (vis.showFitness) routes.push('/fitness');
+    if (vis.showFinance) routes.push('/finance');
+    routes.push('/habits', '/analytics');
+    return routes;
+  }, [vis.showFitness, vis.showFinance]);
+
+  const currentTabRoute = pathname === '/index' ? '/' : pathname;
+
+  const handleSwipe = useCallback(
+    (delta: -1 | 1) => {
+      const idx = swipeRoutes.indexOf(currentTabRoute);
+      if (idx === -1) return;
+      const nextIdx = idx + delta;
+      if (nextIdx < 0 || nextIdx >= swipeRoutes.length) return;
+      sensory.trigger('tap');
+      const target = swipeRoutes[nextIdx];
+      router.replace((target === '/' ? '/(tabs)' : `/(tabs)${target}`) as never);
+    },
+    [currentTabRoute, router, sensory, swipeRoutes]
+  );
 
   const isHome = pathname === '/' || pathname === '/index';
   const isSlot2Active = vis.showFitness ? pathname === '/fitness' : pathname === '/habits';
@@ -61,7 +86,10 @@ export default function TabsLayout(): React.JSX.Element {
     pathname === '/sync-status';
 
   return (
-    <>
+    <SwipeableTabShell
+      onSwipeNext={() => handleSwipe(1)}
+      onSwipePrev={() => handleSwipe(-1)}
+    >
       <Tabs
         screenOptions={{
           headerShown: false,
@@ -155,7 +183,7 @@ export default function TabsLayout(): React.JSX.Element {
 
       <PomodoroFloatingHost />
       <MoreSheet visible={moreOpen} onClose={() => setMoreOpen(false)} />
-    </>
+    </SwipeableTabShell>
   );
 }
 

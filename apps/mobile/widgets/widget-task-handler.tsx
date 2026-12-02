@@ -8,16 +8,20 @@ import {
   getHabitsWidgetSnapshot,
   getSafeSpendWidgetSnapshot,
   handleWidgetHabitToggle,
+  handleWidgetQuickExpense,
 } from '../services/widget-data-bridge';
 import { HabitsWidget } from './HabitsWidget';
 import { QuickCaptureWidget } from './QuickCaptureWidget';
+import { QuickExpenseWidget } from './QuickExpenseWidget';
 import { SafeSpendWidget } from './SafeSpendWidget';
 
 export const HABITS_WIDGET_NAME = 'HabitsWidget';
 export const SAFE_SPEND_WIDGET_NAME = 'SafeSpendWidget';
 export const QUICK_CAPTURE_WIDGET_NAME = 'QuickCaptureWidget';
+export const QUICK_EXPENSE_WIDGET_NAME = 'QuickExpenseWidget';
 
 export const TOGGLE_HABIT_CLICK_ACTION = 'TOGGLE_HABIT';
+export const QUICK_EXPENSE_CLICK_ACTION = 'QUICK_EXPENSE';
 
 async function withAndroidWidgetDb<T>(
   fn: (handle: AndroidHabitFlowDbHandle) => Promise<T>
@@ -52,6 +56,14 @@ async function renderWidgetByName(
       getSafeSpendWidgetSnapshot({ db, kv })
     );
     renderWidget(<SafeSpendWidget snapshot={snapshot} />);
+    return;
+  }
+
+  if (widgetName === QUICK_EXPENSE_WIDGET_NAME) {
+    const snapshot = await withAndroidWidgetDb(({ db, kv }) =>
+      getSafeSpendWidgetSnapshot({ db, kv })
+    );
+    renderWidget(<QuickExpenseWidget snapshot={snapshot} />);
   }
 }
 
@@ -67,6 +79,22 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps): Promise<
     case 'WIDGET_ADDED':
     case 'WIDGET_UPDATE':
     case 'WIDGET_RESIZED': {
+      if (
+        clickAction === QUICK_EXPENSE_CLICK_ACTION &&
+        typeof clickActionData?.amount === 'number' &&
+        clickActionData.amount > 0
+      ) {
+        const updatedSnapshot = await withAndroidWidgetDb(({ db, kv }) =>
+          handleWidgetQuickExpense({
+            db,
+            kv,
+            amount: Number(clickActionData.amount),
+            label: typeof clickActionData.label === 'string' ? clickActionData.label : undefined,
+          })
+        );
+        renderWidget(<QuickExpenseWidget snapshot={updatedSnapshot} />);
+        return;
+      }
       await renderWidgetByName(widgetInfo.widgetName, renderWidget);
       break;
     }
@@ -82,6 +110,22 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps): Promise<
           handleWidgetHabitToggle({ db, habitId })
         );
         renderWidget(<HabitsWidget snapshot={updatedSnapshot} />);
+        return;
+      }
+      if (
+        clickAction === QUICK_EXPENSE_CLICK_ACTION &&
+        typeof clickActionData?.amount === 'number' &&
+        clickActionData.amount > 0
+      ) {
+        const updatedSnapshot = await withAndroidWidgetDb(({ db, kv }) =>
+          handleWidgetQuickExpense({
+            db,
+            kv,
+            amount: Number(clickActionData.amount),
+            label: typeof clickActionData.label === 'string' ? clickActionData.label : undefined,
+          })
+        );
+        renderWidget(<QuickExpenseWidget snapshot={updatedSnapshot} />);
         return;
       }
       await renderWidgetByName(widgetInfo.widgetName, renderWidget);

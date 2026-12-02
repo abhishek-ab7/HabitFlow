@@ -24,12 +24,14 @@ export interface AddTransactionSheetProps {
   visible: boolean;
   onClose: () => void;
   editingTransaction?: FinanceTransaction | null;
+  defaultType?: FinanceTransactionType;
 }
 
 export function AddTransactionSheet({
   visible,
   onClose,
   editingTransaction,
+  defaultType = 'expense',
 }: AddTransactionSheetProps): React.JSX.Element {
   const { tokens } = useAppTheme();
 
@@ -78,14 +80,14 @@ export function AddTransactionSheet({
       activeAccounts.find((a) => a.isDefault)?.id ?? activeAccounts[0]?.id ?? '';
     const defaultCat = activeCategories[0]?.id ?? '';
     setAmount('');
-    setType('expense');
+    setType(defaultType);
     setTitle('');
     setCategoryId(defaultCat);
     setAccountId(defaultAcc);
     setToAccountId('');
     setDate(getIstIsoDate());
     setNotes('');
-  }, [visible, editingTransaction, activeAccounts, activeCategories]);
+  }, [visible, editingTransaction, defaultType, activeAccounts, activeCategories]);
 
   const handleApplyParsed = (payload: ParsedExpenseApplyPayload) => {
     if (payload.amount) setAmount(payload.amount);

@@ -16,6 +16,7 @@ import {
 } from '../services/alert-notifications';
 import { useAppTheme } from '../theme/ThemeProvider';
 import { SyncStatusPanel } from '../components/sync/SyncStatusPanel';
+import { ByokGeminiCard } from '../components/settings/ByokGeminiCard';
 
 export default function SettingsScreen(): React.JSX.Element {
   const router = useRouter();
@@ -254,6 +255,8 @@ export default function SettingsScreen(): React.JSX.Element {
         </View>
 
         <SyncStatusPanel />
+
+        <ByokGeminiCard />
 
         <View style={[styles.card, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
           <Text style={[styles.sectionTitle, { color: tokens.foreground }]}>Account &amp; Data Vault</Text>
