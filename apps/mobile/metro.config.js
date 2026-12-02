@@ -7,8 +7,10 @@ const monorepoRoot = path.resolve(projectRoot, "../..");
 /** @type {import('expo/metro-config').MetroConfig} */
 const config = getDefaultConfig(projectRoot);
 
-// Watch all workspace packages in the npm workspaces monorepo
-config.watchFolders = [monorepoRoot];
+// Watch all workspace packages in the npm workspaces monorepo while preserving Expo defaults
+config.watchFolders = Array.from(
+  new Set([...(config.watchFolders ?? []), monorepoRoot])
+);
 
 // Resolve packages from both apps/mobile/node_modules and root hoisted node_modules
 config.resolver.nodeModulesPaths = [

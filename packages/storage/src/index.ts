@@ -30,5 +30,3 @@ export {
   type DexieLikeWhereClause,
   type DexieLikeCollection,
 } from './dexie-adapter';
-
-export { runStorageAdapterParityTests } from './parity-suite';

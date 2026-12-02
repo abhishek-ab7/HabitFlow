@@ -6,6 +6,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: "habitflow",
   version: "1.0.0",
   scheme: "habitflow",
+  icon: "./assets/icon.png",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   platforms: ["android"],
@@ -24,7 +25,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "CAMERA",
     ],
     adaptiveIcon: {
-      backgroundColor: "#0f172a",
+      foregroundImage: "./assets/adaptive-icon.png",
+      backgroundColor: "#0b0d0e",
     },
     intentFilters: [
       {
@@ -52,6 +54,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-image-picker",
     "./plugins/withAndroidCapturePermissions",
     "./plugins/withAndroidHealthConnect",
+    "./plugins/withAndroidReleaseSigning",
     [
       "react-native-android-widget",
       {

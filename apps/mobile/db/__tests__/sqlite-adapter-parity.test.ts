@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   DEXIE_TO_SUPABASE_TABLE,
   SYNC_TABLE_NAMES,
-  runStorageAdapterParityTests,
 } from '@habitflow/storage';
+import { runStorageAdapterParityTests } from '@habitflow/storage/testing';
 import {
   FitnessSyncEngine,
   clearMissingColumnCache,

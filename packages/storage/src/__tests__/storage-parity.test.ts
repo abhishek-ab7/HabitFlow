@@ -7,10 +7,10 @@ import {
   applyUpdateSyncMeta,
   createDexieDatabaseAdapter,
   createMemoryDatabaseAdapter,
-  runStorageAdapterParityTests,
   type DexieLikeDatabase,
   type StorageRecord,
 } from '../index';
+import { runStorageAdapterParityTests } from '../parity-suite';
 
 // 1. Run full 27-table parity contract suite against MemoryDatabaseAdapter
 runStorageAdapterParityTests('MemoryDatabaseAdapter', () => createMemoryDatabaseAdapter());
