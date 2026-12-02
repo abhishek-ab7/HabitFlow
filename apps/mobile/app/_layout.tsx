@@ -58,6 +58,7 @@ function RootNavigator(): React.JSX.Element {
       <Stack.Screen name="capture" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       <Stack.Screen name="tasks" />
       <Stack.Screen name="goals" />
+      <Stack.Screen name="daily-brief" />
       <Stack.Screen name="sync-status" />
       <Stack.Screen name="settings" />
     </Stack>

@@ -43,6 +43,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
             host: "auth",
             pathPrefix: "/callback",
           },
+          {
+            scheme: "habitflow",
+            host: "daily-brief",
+          },
         ],
         category: ["BROWSABLE", "DEFAULT"],
       },

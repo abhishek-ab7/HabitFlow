@@ -14,6 +14,7 @@ import {
   runAndroidAlertScan,
   scheduleSundayResetReminder,
 } from '../services/alert-notifications';
+import { scheduleDailyBriefNotifications } from '../services/daily-brief-service';
 import { useAppTheme } from '../theme/ThemeProvider';
 import { SyncStatusPanel } from '../components/sync/SyncStatusPanel';
 import { ByokGeminiCard } from '../components/settings/ByokGeminiCard';
@@ -83,6 +84,7 @@ export default function SettingsScreen(): React.JSX.Element {
       if (next) {
         await ensureAlertNotificationChannels();
         await scheduleSundayResetReminder();
+        await scheduleDailyBriefNotifications();
       }
     } catch {
       Alert.alert('Error', 'Unable to update smart alerts setting.');

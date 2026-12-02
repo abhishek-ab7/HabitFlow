@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Cloud,
   ListTodo,
+  Sparkles,
   Target,
   User,
   X,
@@ -16,7 +17,7 @@ import { useUserSettingsStore } from '@habitflow/controllers';
 import { useAppTheme } from '../theme/ThemeProvider';
 
 interface MoreMenuItem {
-  href: '/habits' | '/tasks' | '/goals' | '/analytics' | '/sync-status' | '/settings';
+  href: '/habits' | '/tasks' | '/goals' | '/daily-brief' | '/analytics' | '/sync-status' | '/settings';
   label: string;
   description: string;
   icon: React.ComponentType<{ size?: number; color?: string }>;
@@ -24,6 +25,13 @@ interface MoreMenuItem {
 }
 
 const MORE_ITEMS: MoreMenuItem[] = [
+  {
+    href: '/daily-brief',
+    label: 'Daily Brief',
+    description: 'Morning Safe-Spend & MITs / Evening 30s Wrap-Up',
+    icon: Sparkles,
+    tintKey: 'primary',
+  },
   {
     href: '/habits',
     label: 'Habits & Routines',
