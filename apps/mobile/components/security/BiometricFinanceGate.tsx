@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, type AppStateStatus, StyleSheet, Text, View } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { usePreventScreenCapture } from 'expo-screen-capture';
 import * as Haptics from 'expo-haptics';
 import { Fingerprint, Lock, ShieldCheck } from 'lucide-react-native';
 import { getControllersRuntime, hasControllersRuntime } from '@habitflow/controllers';
@@ -27,8 +26,6 @@ async function readBiometricLockEnabled(): Promise<boolean> {
 }
 
 export function BiometricFinanceGate({ children }: BiometricFinanceGateProps): React.JSX.Element {
-  usePreventScreenCapture('habitflow-finance-vault');
-
   const { tokens } = useAppTheme();
   const [lockEnabled, setLockEnabled] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(true);
@@ -170,7 +167,7 @@ export function BiometricFinanceGate({ children }: BiometricFinanceGateProps): R
         />
 
         <Text style={styles.footnote}>
-          Protected by Android BiometricPrompt &amp; FLAG_SECURE screen shield
+          Protected by Android BiometricPrompt
         </Text>
       </View>
     </View>

@@ -71,6 +71,7 @@ export interface GeminiLiveCallbacks {
 
 export interface WebSocketLike {
   readyState: number;
+  binaryType?: string;
   onopen: ((ev: unknown) => void) | null;
   onmessage: ((ev: { data: unknown }) => void) | null;
   onerror: ((ev: unknown) => void) | null;
@@ -280,6 +281,8 @@ export function parseGeminiLiveServerMessage(raw: unknown): ParsedLiveServerMess
 
 export class GeminiLiveClient {
   private ws: WebSocketLike | null = null;
+  private setupTimer: ReturnType<typeof setTimeout> | null = null;
+  private setupDone = false;
   private readonly callbacks: GeminiLiveCallbacks;
   private readonly wsFactory: (url: string) => WebSocketLike;
 
@@ -293,9 +296,24 @@ export class GeminiLiveClient {
 
   connect(auth: GeminiLiveAuth, setup?: GeminiLiveSetupOptions): void {
     this.disconnect();
+    this.setupDone = false;
     const url = buildGeminiLiveWsUrl(auth);
     const ws = this.wsFactory(url);
+    try {
+      ws.binaryType = 'arraybuffer';
+    } catch {
+      // Ignore if mock/platform WebSocket rejects binaryType assignment
+    }
     this.ws = ws;
+
+    this.setupTimer = setTimeout(() => {
+      if (!this.setupDone && this.ws === ws) {
+        this.callbacks.onError?.(
+          'Gemini Live connection timed out. Check your internet connection and Gemini API key.'
+        );
+        this.disconnect();
+      }
+    }, 12_000);
 
     ws.onopen = () => {
       this.callbacks.onOpen?.();
@@ -303,14 +321,22 @@ export class GeminiLiveClient {
     };
 
     ws.onmessage = (event) => {
-      void this.handleIncomingData(event.data);
+      try {
+        this.handleIncomingData(event.data);
+      } catch (err) {
+        this.callbacks.onError?.(
+          err instanceof Error ? err.message : 'Failed to decode Gemini Live message'
+        );
+      }
     };
 
     ws.onerror = () => {
+      this.clearSetupTimer();
       this.callbacks.onError?.('Gemini Live connection error');
     };
 
     ws.onclose = (event) => {
+      this.clearSetupTimer();
       if (this.ws === ws) this.ws = null;
       this.callbacks.onClose?.(event?.code ?? 1000, event?.reason ?? '');
     };
@@ -353,6 +379,7 @@ export class GeminiLiveClient {
   }
 
   disconnect(): void {
+    this.clearSetupTimer();
     if (!this.ws) return;
     try {
       this.ws.close(1000, 'client_disconnect');
@@ -360,6 +387,13 @@ export class GeminiLiveClient {
       // Ignore already-closed socket
     }
     this.ws = null;
+  }
+
+  private clearSetupTimer(): void {
+    if (this.setupTimer !== null) {
+      clearTimeout(this.setupTimer);
+      this.setupTimer = null;
+    }
   }
 
   private sendJson(payload: Record<string, unknown>): void {
@@ -371,13 +405,56 @@ export class GeminiLiveClient {
     }
   }
 
-  private async handleIncomingData(data: unknown): Promise<void> {
-    let textData: unknown = data;
-    if (typeof Blob !== 'undefined' && data instanceof Blob) {
-      textData = await data.text();
+  private handleIncomingData(data: unknown): void {
+    if (typeof data === 'string') {
+      this.dispatchParsedMessage(data);
+      return;
     }
+    if (data instanceof ArrayBuffer) {
+      const bytes = new Uint8Array(data);
+      const decoded =
+        typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8').decode(bytes) : decodeUtf8Bytes(bytes);
+      this.dispatchParsedMessage(decoded);
+      return;
+    }
+    if (ArrayBuffer.isView(data)) {
+      const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      const decoded =
+        typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8').decode(bytes) : decodeUtf8Bytes(bytes);
+      this.dispatchParsedMessage(decoded);
+      return;
+    }
+    if (typeof Blob !== 'undefined' && data instanceof Blob) {
+      const readBlob =
+        typeof data.text === 'function'
+          ? data.text()
+          : typeof FileReader !== 'undefined'
+            ? new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+                reader.onerror = () => reject(reader.error ?? new Error('Blob read failed'));
+                reader.readAsText(data);
+              })
+            : Promise.resolve('');
+      void readBlob
+        .then((text) => this.dispatchParsedMessage(text))
+        .catch((err) => {
+          this.callbacks.onError?.(
+            err instanceof Error ? err.message : 'Failed to decode Gemini Live Blob'
+          );
+        });
+      return;
+    }
+    this.dispatchParsedMessage(data);
+  }
+
+  private dispatchParsedMessage(textData: unknown): void {
     const parsed = parseGeminiLiveServerMessage(textData);
-    if (parsed.setupComplete) this.callbacks.onSetupComplete?.();
+    if (parsed.setupComplete) {
+      this.setupDone = true;
+      this.clearSetupTimer();
+      this.callbacks.onSetupComplete?.();
+    }
     if (parsed.interrupted) this.callbacks.onInterrupted?.();
     for (const chunk of parsed.audioChunks) {
       this.callbacks.onAudioChunk?.(chunk);
@@ -386,5 +463,17 @@ export class GeminiLiveClient {
     if (parsed.outputTranscript) this.callbacks.onOutputTranscript?.(parsed.outputTranscript);
     if (parsed.toolCalls.length > 0) this.callbacks.onToolCall?.(parsed.toolCalls);
     if (parsed.turnComplete) this.callbacks.onTurnComplete?.();
+  }
+}
+
+function decodeUtf8Bytes(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) {
+    out += String.fromCharCode(bytes[i]);
+  }
+  try {
+    return decodeURIComponent(escape(out));
+  } catch {
+    return out;
   }
 }

@@ -299,8 +299,13 @@ export function useGeminiLiveController(options: UseGeminiLiveControllerOptions)
           setError(msg);
           setStatus('error');
         },
-        onClose: () => {
+        onClose: (code, reason) => {
           void optionsRef.current.audioBridge?.stopCapture().catch(() => undefined);
+          if (code !== 1000) {
+            setError((prev) => prev ?? (reason || `Gemini Live closed (code ${code})`));
+            setStatus('error');
+            return;
+          }
           setStatus((prev) => (prev === 'error' ? 'error' : 'idle'));
         },
       });

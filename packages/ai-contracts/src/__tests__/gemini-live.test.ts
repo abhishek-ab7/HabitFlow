@@ -94,4 +94,33 @@ describe('gemini-live protocol client', () => {
     client.sendToolResponses([{ id: 'tc1', name: 'log_water', response: { ok: true } }]);
     expect(JSON.parse(sent[1]).toolResponse.functionResponses[0].id).toBe('tc1');
   });
+
+  it('decodes ArrayBuffer setupComplete frames (React Native binary WebSocket) and enforces setup timeout', async () => {
+    vi.useFakeTimers();
+    const mockWs: WebSocketLike = {
+      readyState: 1,
+      onopen: null,
+      onmessage: null,
+      onerror: null,
+      onclose: null,
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    const onSetupComplete = vi.fn();
+    const onError = vi.fn();
+    const client = new GeminiLiveClient({ onSetupComplete, onError }, () => mockWs);
+
+    client.connect({ kind: 'apiKey', apiKey: 'k1' });
+    const bytes = new TextEncoder().encode(JSON.stringify({ setupComplete: {} }));
+    mockWs.onmessage?.({ data: bytes.buffer });
+    await Promise.resolve();
+    expect(onSetupComplete).toHaveBeenCalledTimes(1);
+
+    // Timeout test when setupComplete never arrives
+    const client2 = new GeminiLiveClient({ onError }, () => mockWs);
+    client2.connect({ kind: 'apiKey', apiKey: 'k1' });
+    vi.advanceTimersByTime(12_001);
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining('timed out'));
+    vi.useRealTimers();
+  });
 });
