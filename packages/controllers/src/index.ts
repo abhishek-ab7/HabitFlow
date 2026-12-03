@@ -93,3 +93,11 @@ export {
 export { useFinanceOverviewController } from './hooks/useFinanceOverviewController';
 export { useFitnessFuelController } from './hooks/useFitnessFuelController';
 export { useLifeOsAnalytics } from './hooks/useLifeOsAnalytics';
+export {
+  useGeminiLiveController,
+  type GeminiLiveStatus,
+  type LiveActionLogEntry,
+  type LiveAudioBridge,
+  type LiveTranscriptEntry,
+  type UseGeminiLiveControllerOptions,
+} from './hooks/useGeminiLiveController';

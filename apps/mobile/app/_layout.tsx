@@ -64,6 +64,7 @@ function RootNavigator(): React.JSX.Element {
       <Stack.Screen name="auth/callback" />
       <Stack.Screen name="auth/reset-password" />
       <Stack.Screen name="capture" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="live-coach" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       <Stack.Screen name="tasks" />
       <Stack.Screen name="goals" />
       <Stack.Screen name="daily-brief" />

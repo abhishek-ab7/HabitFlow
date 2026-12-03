@@ -1,5 +1,6 @@
 import type { CaptureGraphResult, UniversalCaptureApiInput } from './capture-state';
 import type { CoachSwarmOutput } from './coach-swarm-types';
+import type { LiveTokenResponse } from './gemini-live';
 import type {
   CoachBriefingInput,
   ExpenseParseInput,
@@ -211,6 +212,8 @@ export function createHabitFlowApiClient(config: HabitFlowApiClientConfig) {
       postJson<HabitDescriptionOutput>('/api/ai/generate-habit-description', payload, options),
     personalizeQuote: (payload: QuotePersonalizationInput, options?: ApiRequestOptions) =>
       postJson<QuotePersonalizationOutput>('/api/ai/personalize-quote', payload, options),
+    createLiveToken: (payload?: { model?: string }, options?: ApiRequestOptions) =>
+      postJson<LiveTokenResponse>('/api/ai/live-token', payload ?? {}, options),
   };
 }
 

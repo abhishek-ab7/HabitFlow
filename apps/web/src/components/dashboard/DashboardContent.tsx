@@ -19,6 +19,7 @@ const DashboardTour = dynamic(() => import('@/components/dashboard/DashboardTour
 const AddTransactionModal = dynamic(() => import('@/components/finance/AddTransactionModal').then((m) => ({ default: m.AddTransactionModal })), { ssr: false });
 const SmsImportModal = dynamic(() => import('@/components/finance/SmsImportModal').then((m) => ({ default: m.SmsImportModal })), { ssr: false });
 const AskFinancesDrawer = dynamic(() => import('@/components/finance/AskFinancesDrawer').then((m) => ({ default: m.AskFinancesDrawer })), { ssr: false });
+const GeminiLiveDrawer = dynamic(() => import('@/components/ai/GeminiLiveDrawer').then((m) => ({ default: m.GeminiLiveDrawer })), { ssr: false });
 
 function DashboardModals(params: {
   isQuickExpenseOpen: boolean;
@@ -27,10 +28,12 @@ function DashboardModals(params: {
   setIsSmsModalOpen: (v: boolean) => void;
   isAskAiOpen: boolean;
   setIsAskAiOpen: (v: boolean) => void;
+  isLiveVoiceOpen: boolean;
+  setIsLiveVoiceOpen: (v: boolean) => void;
   showTour: boolean;
   onCloseTour: () => void;
 }) {
-  const { isQuickExpenseOpen, setIsQuickExpenseOpen, isSmsModalOpen, setIsSmsModalOpen, isAskAiOpen, setIsAskAiOpen, showTour, onCloseTour } = params;
+  const { isQuickExpenseOpen, setIsQuickExpenseOpen, isSmsModalOpen, setIsSmsModalOpen, isAskAiOpen, setIsAskAiOpen, isLiveVoiceOpen, setIsLiveVoiceOpen, showTour, onCloseTour } = params;
   return (
     <>
       {isQuickExpenseOpen && (
@@ -42,6 +45,7 @@ function DashboardModals(params: {
       )}
       {isSmsModalOpen && <SmsImportModal open={isSmsModalOpen} onOpenChange={setIsSmsModalOpen} />}
       {isAskAiOpen && <AskFinancesDrawer open={isAskAiOpen} onOpenChange={setIsAskAiOpen} />}
+      {isLiveVoiceOpen && <GeminiLiveDrawer open={isLiveVoiceOpen} onOpenChange={setIsLiveVoiceOpen} />}
       {showTour && <DashboardTour onClose={onCloseTour} />}
     </>
   );
@@ -75,6 +79,7 @@ function DashboardWorkspaceBody({ vm }: { vm: ReturnType<typeof useDashboardView
   const [isQuickExpenseOpen, setIsQuickExpenseOpen] = useState(false);
   const [isSmsModalOpen, setIsSmsModalOpen] = useState(false);
   const [isAskAiOpen, setIsAskAiOpen] = useState(false);
+  const [isLiveVoiceOpen, setIsLiveVoiceOpen] = useState(false);
 
   const todayDateObj = new Date();
   const todayStr = format(todayDateObj, 'yyyy-MM-dd');
@@ -87,6 +92,7 @@ function DashboardWorkspaceBody({ vm }: { vm: ReturnType<typeof useDashboardView
         currentMaxStreak={vm.currentMaxStreak} streakShield={vm.settings?.streakShield ?? 0}
         isFinanceEnabled={vm.isFinanceEnabled} isFitnessEnabled={vm.isFitnessEnabled}
         workspaceLens={vm.workspaceLens} onSelectLens={(lens) => { feedback.tap(); vm.setWorkspaceLens(lens); }}
+        onOpenLiveVoice={() => { feedback.tap(); setIsLiveVoiceOpen(true); }}
       />
 
       <DashboardHeroRow
@@ -109,6 +115,7 @@ function DashboardWorkspaceBody({ vm }: { vm: ReturnType<typeof useDashboardView
         isQuickExpenseOpen={isQuickExpenseOpen} setIsQuickExpenseOpen={setIsQuickExpenseOpen}
         isSmsModalOpen={isSmsModalOpen} setIsSmsModalOpen={setIsSmsModalOpen}
         isAskAiOpen={isAskAiOpen} setIsAskAiOpen={setIsAskAiOpen}
+        isLiveVoiceOpen={isLiveVoiceOpen} setIsLiveVoiceOpen={setIsLiveVoiceOpen}
         showTour={vm.showTour} onCloseTour={() => vm.setShowTour(false)}
       />
     </div>

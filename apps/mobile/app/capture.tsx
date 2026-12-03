@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { RotateCcw, Sparkles, Wand2, X } from 'lucide-react-native';
+import { Radio, RotateCcw, Sparkles, Wand2, X } from 'lucide-react-native';
 import { useQuickCaptureController } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../theme/ThemeProvider';
@@ -146,6 +146,14 @@ export default function CaptureScreen(): React.JSX.Element {
                   disabled={ctrl.isParsing || ctrl.isCommitting}
                 />
               </View>
+
+              <Button
+                label="Live Voice"
+                variant="secondary"
+                size="md"
+                onPress={() => router.push('/live-coach')}
+                leftIcon={<Radio size={15} color={tokens.primary} />}
+              />
 
               {ctrl.rawText.trim().length > 0 ? (
                 <Pressable

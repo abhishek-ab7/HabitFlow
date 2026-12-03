@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Flame, Shield } from 'lucide-react';
+import { AudioWaveform, Flame, Shield } from 'lucide-react';
 import { MoodCheckIn } from '@/components/dashboard/MoodCheckIn';
 import { HeroSection } from '../hero-section';
 import { TodayTasksWidget } from '../TodayTasksWidget';
@@ -54,8 +54,9 @@ export function DashboardHeaderBar(params: {
   isFitnessEnabled: boolean;
   workspaceLens: WorkspaceLens;
   onSelectLens: (lens: WorkspaceLens) => void;
+  onOpenLiveVoice?: () => void;
 }) {
-  const { greeting, firstName, todayDisplay, currentMaxStreak, streakShield, isFinanceEnabled, isFitnessEnabled, workspaceLens, onSelectLens } = params;
+  const { greeting, firstName, todayDisplay, currentMaxStreak, streakShield, isFinanceEnabled, isFitnessEnabled, workspaceLens, onSelectLens, onOpenLiveVoice } = params;
   const lensTabs: Array<{ id: WorkspaceLens; label: string }> = [
     { id: 'all', label: 'All Life OS' },
     { id: 'habits', label: 'Habits & Focus' },
@@ -106,6 +107,16 @@ export function DashboardHeaderBar(params: {
       )}
 
       <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+        {onOpenLiveVoice && (
+          <button
+            type="button"
+            onClick={onOpenLiveVoice}
+            className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-xl border border-primary/25 bg-primary/10 text-primary hover:bg-primary/15 text-xs font-semibold transition-colors whitespace-nowrap"
+          >
+            <AudioWaveform className="w-3.5 h-3.5" />
+            <span>Live Voice</span>
+          </button>
+        )}
         <MoodCheckIn compact />
       </div>
     </header>

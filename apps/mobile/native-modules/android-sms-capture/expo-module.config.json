@@ -4,7 +4,8 @@
     "modules": [
       "tech.habitflow.smscapture.HabitFlowSmsCaptureModule",
       "tech.habitflow.smscapture.HabitFlowSpeechModule",
-      "tech.habitflow.smscapture.HabitFlowAutomationModule"
+      "tech.habitflow.smscapture.HabitFlowAutomationModule",
+      "tech.habitflow.smscapture.HabitFlowLiveAudioModule"
     ]
   }
 }
