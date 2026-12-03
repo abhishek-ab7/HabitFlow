@@ -30,6 +30,7 @@ import {
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { createWebLiveAudioBridge } from '@/lib/ai/web-live-audio';
+import { webLiveDomainStores } from '@/lib/ai/web-live-stores';
 
 const BYOK_STORAGE_KEY = 'habitflow_web_gemini_live_key';
 
@@ -163,6 +164,7 @@ export function GeminiLiveDrawer({ open, onOpenChange }: GeminiLiveDrawerProps) 
   } = useGeminiLiveController({
     resolveAuth,
     audioBridge,
+    stores: webLiveDomainStores,
   });
 
   const isSessionActive =

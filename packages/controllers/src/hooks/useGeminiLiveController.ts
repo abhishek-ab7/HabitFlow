@@ -34,9 +34,109 @@ export interface LiveAudioBridge {
   flushPlayback: () => void;
 }
 
+export interface LiveDomainStoresAdapter {
+  getHabitsSnapshot: () => {
+    habits: Array<{ id: string; name: string; archived?: boolean }>;
+    completions: Array<{ habitId: string; date?: string; completed?: boolean }>;
+    toggleHabit: (habitId: string, date: string) => Promise<void>;
+  };
+  getFinanceSnapshot: () => {
+    accounts: Array<{ id: string; isDefault?: boolean }>;
+    categories: Array<{ id: string; name: string; type?: string }>;
+    transactions: Array<{ id: string; type?: string; amount?: number; monthKey?: string; date: string; deletedAt?: string | null }>;
+    createTransaction: (data: {
+      title: string;
+      amount: number;
+      type: 'expense' | 'income';
+      accountId: string;
+      categoryId: string;
+      date: string;
+    }) => Promise<{ id: string }>;
+    deleteTransaction: (id: string) => Promise<void>;
+  };
+  getFitnessSnapshot: () => {
+    dailyLogs: Array<{ date: string; waterMl?: number; steps?: number }>;
+    addWater: (ml: number) => Promise<void>;
+    logMeal: (data: {
+      name: string;
+      calories: number;
+      proteinG: number;
+      carbsG: number;
+      fatG: number;
+      mealType: MealType;
+      isJunk: boolean;
+      date: string;
+    }) => Promise<{ id: string }>;
+    deleteMealLog: (id: string) => Promise<void>;
+    logWorkout: (data: {
+      title: string;
+      workoutType: WorkoutType;
+      durationMinutes: number;
+      estimatedCaloriesBurned: number;
+      date: string;
+      exercises: never[];
+    }) => Promise<{ id: string }>;
+    deleteWorkout: (id: string) => Promise<void>;
+  };
+  getTaskSnapshot: () => {
+    tasks: Array<{ title: string; status?: string }>;
+    createTask: (data: {
+      title: string;
+      priority: 'low' | 'medium' | 'high';
+      due_date?: string;
+    }) => Promise<{ id: string }>;
+    deleteTask: (id: string) => Promise<void>;
+  };
+}
+
+const DEFAULT_DOMAIN_STORES: LiveDomainStoresAdapter = {
+  getHabitsSnapshot: () => {
+    const s = useHabitStore.getState();
+    return {
+      habits: s.habits,
+      completions: s.completions,
+      toggleHabit: async (habitId, date) => {
+        await s.toggleCompletion(habitId, date);
+      },
+    };
+  },
+  getFinanceSnapshot: () => {
+    const s = useFinanceStore.getState();
+    return {
+      accounts: s.accounts,
+      categories: s.categories,
+      transactions: s.transactions,
+      createTransaction: (data) => s.createTransaction(data),
+      deleteTransaction: (id) => s.deleteTransaction(id),
+    };
+  },
+  getFitnessSnapshot: () => {
+    const s = useFitnessStore.getState();
+    return {
+      dailyLogs: s.dailyLogs,
+      addWater: async (ml) => {
+        await s.addWater(ml);
+      },
+      logMeal: (data) => s.logMeal(data),
+      deleteMealLog: (id) => s.deleteMealLog(id),
+      logWorkout: (data) => s.logWorkout(data),
+      deleteWorkout: (id) => s.deleteWorkout(id),
+    };
+  },
+  getTaskSnapshot: () => {
+    const s = useTaskStore.getState();
+    return {
+      tasks: s.tasks,
+      createTask: (data) => s.createTask(data),
+      deleteTask: (id) => s.deleteTask(id),
+    };
+  },
+};
+
 export interface UseGeminiLiveControllerOptions {
   resolveAuth: () => Promise<{ auth: GeminiLiveAuth; model?: string }>;
   audioBridge?: LiveAudioBridge | null;
+  stores?: LiveDomainStoresAdapter;
   onDataMutated?: () => void;
 }
 
@@ -84,13 +184,14 @@ export function useGeminiLiveController(options: UseGeminiLiveControllerOptions)
     async (call: GeminiLiveFunctionCall): Promise<GeminiLiveFunctionResponse> => {
       const todayIso = getIstIsoDate();
       const args = call.args ?? {};
+      const stores = optionsRef.current.stores ?? DEFAULT_DOMAIN_STORES;
 
       try {
         if (call.name === 'get_daily_summary') {
-          const habitState = useHabitStore.getState();
-          const financeState = useFinanceStore.getState();
-          const fitnessState = useFitnessStore.getState();
-          const taskState = useTaskStore.getState();
+          const habitState = stores.getHabitsSnapshot();
+          const financeState = stores.getFinanceSnapshot();
+          const fitnessState = stores.getFitnessSnapshot();
+          const taskState = stores.getTaskSnapshot();
 
           const activeHabits = habitState.habits.filter((h) => !h.archived);
           const doneIds = new Set(
@@ -122,7 +223,7 @@ export function useGeminiLiveController(options: UseGeminiLiveControllerOptions)
         }
 
         if (call.name === 'log_expense') {
-          const fin = useFinanceStore.getState();
+          const fin = stores.getFinanceSnapshot();
           const amount = Number(args.amount ?? 0);
           const title = String(args.title ?? 'Expense').trim() || 'Expense';
           const txType = args.txType === 'income' ? 'income' : 'expense';
@@ -148,14 +249,14 @@ export function useGeminiLiveController(options: UseGeminiLiveControllerOptions)
             `${txType === 'income' ? '+' : '-'}₹${Math.round(amount)} · ${title}`,
             'finance',
             async () => {
-              await useFinanceStore.getState().deleteTransaction(created.id);
+              await stores.getFinanceSnapshot().deleteTransaction(created.id);
             }
           );
           return { id: call.id, name: call.name, response: { ok: true, id: created.id, title, amount, txType } };
         }
 
         if (call.name === 'complete_habit') {
-          const habitState = useHabitStore.getState();
+          const habitState = stores.getHabitsSnapshot();
           const query = String(args.habitName ?? '').trim().toLowerCase();
           const match = habitState.habits.find(
             (h) => !h.archived && h.name.toLowerCase().includes(query)
@@ -163,9 +264,9 @@ export function useGeminiLiveController(options: UseGeminiLiveControllerOptions)
           if (!match) {
             return { id: call.id, name: call.name, response: { ok: false, error: `No habit matching "${query}"` } };
           }
-          await habitState.toggleCompletion(match.id, todayIso);
+          await habitState.toggleHabit(match.id, todayIso);
           recordUndoableAction(`Habit done: ${match.name}`, 'habit', async () => {
-            await useHabitStore.getState().toggleCompletion(match.id, todayIso);
+            await stores.getHabitsSnapshot().toggleHabit(match.id, todayIso);
           });
           return { id: call.id, name: call.name, response: { ok: true, habitName: match.name } };
         }
@@ -175,9 +276,9 @@ export function useGeminiLiveController(options: UseGeminiLiveControllerOptions)
           if (!Number.isFinite(ml) || ml <= 0) {
             return { id: call.id, name: call.name, response: { ok: false, error: 'Invalid ml' } };
           }
-          await useFitnessStore.getState().addWater(ml);
+          await stores.getFitnessSnapshot().addWater(ml);
           recordUndoableAction(`+${Math.round(ml)} ml water`, 'fitness', async () => {
-            await useFitnessStore.getState().addWater(-ml);
+            await stores.getFitnessSnapshot().addWater(-ml);
           });
           return { id: call.id, name: call.name, response: { ok: true, ml } };
         }
@@ -189,7 +290,7 @@ export function useGeminiLiveController(options: UseGeminiLiveControllerOptions)
           const mealType = (['breakfast', 'lunch', 'dinner', 'snack'].includes(String(args.mealType))
             ? String(args.mealType)
             : 'snack') as MealType;
-          const created = await useFitnessStore.getState().logMeal({
+          const created = await stores.getFitnessSnapshot().logMeal({
             name,
             calories,
             proteinG,
@@ -200,7 +301,7 @@ export function useGeminiLiveController(options: UseGeminiLiveControllerOptions)
             date: todayIso,
           });
           recordUndoableAction(`Meal: ${name} (${Math.round(calories)} kcal)`, 'fitness', async () => {
-            await useFitnessStore.getState().deleteMealLog(created.id);
+            await stores.getFitnessSnapshot().deleteMealLog(created.id);
           });
           return { id: call.id, name: call.name, response: { ok: true, id: created.id, name, calories } };
         }
@@ -209,7 +310,7 @@ export function useGeminiLiveController(options: UseGeminiLiveControllerOptions)
           const title = String(args.title ?? 'Workout').trim() || 'Workout';
           const durationMinutes = Math.max(1, Number(args.durationMinutes ?? 30));
           const workoutType = (String(args.workoutType || 'strength') as WorkoutType);
-          const created = await useFitnessStore.getState().logWorkout({
+          const created = await stores.getFitnessSnapshot().logWorkout({
             title,
             workoutType,
             durationMinutes,
@@ -218,7 +319,7 @@ export function useGeminiLiveController(options: UseGeminiLiveControllerOptions)
             exercises: [],
           });
           recordUndoableAction(`Workout: ${title} (${durationMinutes}m)`, 'fitness', async () => {
-            await useFitnessStore.getState().deleteWorkout(created.id);
+            await stores.getFitnessSnapshot().deleteWorkout(created.id);
           });
           return { id: call.id, name: call.name, response: { ok: true, id: created.id, title, durationMinutes } };
         }
@@ -227,9 +328,9 @@ export function useGeminiLiveController(options: UseGeminiLiveControllerOptions)
           const title = String(args.title ?? 'New Task').trim() || 'New Task';
           const priority = args.priority === 'high' || args.priority === 'low' ? args.priority : 'medium';
           const dueDate = typeof args.dueDate === 'string' && args.dueDate ? args.dueDate : undefined;
-          const created = await useTaskStore.getState().createTask({ title, priority, due_date: dueDate });
+          const created = await stores.getTaskSnapshot().createTask({ title, priority, due_date: dueDate });
           recordUndoableAction(`Task: ${title}`, 'task', async () => {
-            await useTaskStore.getState().deleteTask(created.id);
+            await stores.getTaskSnapshot().deleteTask(created.id);
           });
           return { id: call.id, name: call.name, response: { ok: true, id: created.id, title } };
         }

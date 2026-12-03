@@ -98,6 +98,7 @@ export {
   type GeminiLiveStatus,
   type LiveActionLogEntry,
   type LiveAudioBridge,
+  type LiveDomainStoresAdapter,
   type LiveTranscriptEntry,
   type UseGeminiLiveControllerOptions,
 } from './hooks/useGeminiLiveController';
