@@ -22,11 +22,13 @@ import { formatRecordingDuration } from './capture-helpers';
 export interface VoiceRecorderButtonProps {
   onTranscribed: (transcript: string) => void;
   disabled?: boolean;
+  autoStart?: boolean;
 }
 
 export function VoiceRecorderButton({
   onTranscribed,
   disabled = false,
+  autoStart = false,
 }: VoiceRecorderButtonProps): React.JSX.Element {
   const { tokens } = useAppTheme();
   const { api, capabilities, sensory, notifier } = usePlatform();
@@ -38,6 +40,7 @@ export function VoiceRecorderButton({
   const [isNativeListening, setIsNativeListening] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const subsRef = useRef<SpeechEventSubscription[]>([]);
+  const autoStartedRef = useRef(false);
 
   const isRecording = recorderState.isRecording || isNativeListening;
   const nativeSpeechReady = isAndroidSpeechAvailable();
@@ -173,6 +176,18 @@ export function VoiceRecorderButton({
       void startRecording();
     }
   }, [disabled, isTranscribing, isRecording, stopAndTranscribe, startRecording]);
+
+  useEffect(() => {
+    if (!autoStart) {
+      autoStartedRef.current = false;
+      return;
+    }
+    if (autoStartedRef.current || disabled || isTranscribing || isRecording) {
+      return;
+    }
+    autoStartedRef.current = true;
+    void startRecording();
+  }, [autoStart, disabled, isTranscribing, isRecording, startRecording]);
 
   const voiceAvailable = nativeSpeechReady || isOnline;
   const bgColor = isRecording

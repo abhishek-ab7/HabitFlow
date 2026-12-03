@@ -293,6 +293,7 @@ function createSqliteTableAdapter(
  */
 export function createSqliteDatabaseAdapter(driver: SqliteQueryDriver): LocalDatabaseAdapter {
   let savepointSeq = 0;
+  let txQueue: Promise<void> = Promise.resolve();
 
   const runInSavepoint = <R>(fn: () => R): R => {
     const sp = `hf_sp_${++savepointSeq}`;
@@ -302,7 +303,11 @@ export function createSqliteDatabaseAdapter(driver: SqliteQueryDriver): LocalDat
       driver.exec(`RELEASE SAVEPOINT ${sp}`);
       return result;
     } catch (error) {
-      driver.exec(`ROLLBACK TO SAVEPOINT ${sp}; RELEASE SAVEPOINT ${sp}`);
+      try {
+        driver.exec(`ROLLBACK TO SAVEPOINT ${sp}; RELEASE SAVEPOINT ${sp}`);
+      } catch {
+        // Savepoint may already have been released or rolled back
+      }
       throw error;
     }
   };
@@ -319,17 +324,30 @@ export function createSqliteDatabaseAdapter(driver: SqliteQueryDriver): LocalDat
       return tables[name] as unknown as TableAdapter<T>;
     },
 
-    async transaction<R>(_tableNames: readonly SyncTableName[], fn: () => Promise<R>): Promise<R> {
-      const sp = `hf_tx_${++savepointSeq}`;
-      driver.exec(`SAVEPOINT ${sp}`);
-      try {
-        const result = await fn();
-        driver.exec(`RELEASE SAVEPOINT ${sp}`);
-        return result;
-      } catch (error) {
-        driver.exec(`ROLLBACK TO SAVEPOINT ${sp}; RELEASE SAVEPOINT ${sp}`);
-        throw error;
-      }
+    transaction<R>(_tableNames: readonly SyncTableName[], fn: () => Promise<R>): Promise<R> {
+      const run = async (): Promise<R> => {
+        const sp = `hf_tx_${++savepointSeq}`;
+        driver.exec(`SAVEPOINT ${sp}`);
+        try {
+          const result = await fn();
+          driver.exec(`RELEASE SAVEPOINT ${sp}`);
+          return result;
+        } catch (error) {
+          try {
+            driver.exec(`ROLLBACK TO SAVEPOINT ${sp}; RELEASE SAVEPOINT ${sp}`);
+          } catch {
+            // Ignore cleanup failure if transaction/savepoint was already unwound
+          }
+          throw error;
+        }
+      };
+
+      const queued = txQueue.then(run, run);
+      txQueue = queued.then(
+        () => undefined,
+        () => undefined,
+      );
+      return queued;
     },
 
     async clearAll(): Promise<void> {

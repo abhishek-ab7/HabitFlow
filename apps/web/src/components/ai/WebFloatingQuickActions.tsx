@@ -15,7 +15,7 @@ const AddTransactionModal = dynamic(
 );
 
 /**
- * Icon-only floating bottom-left quick triggers across authenticated Web routes:
+ * Icon-only floating bottom-right quick triggers across authenticated Web routes:
  * 1) Cool glowing AudioLines orb for Gemini Live Coach (no text label)
  * 2) Direct Add Expense trigger opening AddTransactionModal immediately.
  */
@@ -26,7 +26,7 @@ export function WebFloatingQuickActions(): React.JSX.Element {
 
   return (
     <>
-      <div className="fixed bottom-20 md:bottom-6 left-4 z-40 flex flex-col items-center gap-2.5 pointer-events-none">
+      <div className="fixed bottom-[76px] right-4 md:bottom-[140px] md:right-6 z-40 flex flex-col items-center gap-2.5 pointer-events-none">
         <button
           type="button"
           onClick={() => {

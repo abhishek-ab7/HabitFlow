@@ -3,10 +3,11 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Flame, Mic, Plus, Target } from 'lucide-react-native';
-import { useDashboardViewModel, useHabitStore, usePlatform } from '@habitflow/controllers';
+import { useDashboardViewModel, useHabitStore, usePlatform, useUserSettingsStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
+import { resolveProfileDisplayName } from '../../components/settings/account-profile-helpers';
 import { Card } from '../../components/ui';
 import {
   AiCoachCard,
@@ -28,14 +29,15 @@ export default function HomeDashboardScreen(): React.JSX.Element {
   const habits = useHabitStore((s) => s.habits);
   const completions = useHabitStore((s) => s.completions);
   const getHabitStats = useHabitStore((s) => s.getHabitStats);
+  const userSettings = useUserSettingsStore((s) => s.settings);
 
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
-  const displayName = userEmail
-    ? userEmail.split('@')[0]
-    : isOfflineDemo
-      ? 'Demo Explorer'
-      : 'Friend';
+  const displayName = resolveProfileDisplayName({
+    settingsUserName: userSettings?.userName,
+    userEmail,
+    isOfflineDemo,
+  });
 
   const activeStreak = useMemo(() => {
     let best = 0;

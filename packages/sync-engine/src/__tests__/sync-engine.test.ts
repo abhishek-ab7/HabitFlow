@@ -303,4 +303,39 @@ describe('@habitflow/sync-engine', () => {
     engine.dispose();
     expect(removedChannels).toHaveLength(1);
   });
+
+  it('surfaces failing domain diagnostics in SyncStatus when syncAll fails', async () => {
+    const db = createMemoryDatabaseAdapter();
+    const kv = createMemoryKv();
+    const network = createMockNetwork(true);
+    const { client } = createMockSupabase({ userId: USER_ID });
+
+    const originalFrom = client.from.bind(client);
+    client.from = () => {
+      throw new Error('no such savepoint: hf_tx_1');
+    };
+
+    const statuses: string[] = [];
+    const engine = createSyncEngine({
+      db,
+      kv,
+      network,
+      supabase: client,
+      realtimeDebounceMs: 10,
+      domainTriggerDebounceMs: 10,
+      onStatusChange: (status) => {
+        if (status.type === 'error') {
+          statuses.push(status.message);
+        }
+      },
+    });
+
+    await engine.authReady;
+    const report = await engine.syncAll();
+    expect(report?.globalStatus).toBe('failed');
+    expect(statuses.some((msg) => msg.includes('no such savepoint: hf_tx_1'))).toBe(true);
+
+    client.from = originalFrom;
+    engine.dispose();
+  });
 });

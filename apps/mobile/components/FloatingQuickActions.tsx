@@ -2,15 +2,16 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AudioLines, Plus, ReceiptIndianRupee, Sparkles } from 'lucide-react-native';
+import { AudioLines, Mic, Plus, ReceiptIndianRupee, Sparkles } from 'lucide-react-native';
 import { usePlatform } from '@habitflow/controllers';
 import { useAppTheme } from '../theme/ThemeProvider';
 import { AddTransactionSheet } from './finance/AddTransactionSheet';
 
 /**
- * Icon-only floating bottom-left quick triggers above the Android tab bar:
+ * Icon-only floating bottom-right quick triggers stacked above the Android tab bar:
  * 1) Live Voice Coach orb (AudioLines + sparkle crest, no label)
- * 2) Direct Add Expense trigger opening AddTransactionSheet immediately.
+ * 2) Direct Voice Capture mic -> `/capture?autoVoice=1`
+ * 3) Direct Add Expense trigger opening AddTransactionSheet immediately.
  */
 export function FloatingQuickActions(): React.JSX.Element {
   const router = useRouter();
@@ -63,6 +64,25 @@ export function FloatingQuickActions(): React.JSX.Element {
         <Pressable
           onPress={() => {
             sensory.trigger('tap');
+            router.push('/capture?autoVoice=1');
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Quick Voice Capture"
+          android_ripple={{ color: tokens.accent, borderless: true }}
+          style={[
+            styles.expenseFab,
+            {
+              backgroundColor: tokens.card,
+              borderColor: tokens.border,
+            },
+          ]}
+        >
+          <Mic size={20} color={tokens.primary} strokeWidth={2.2} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            sensory.trigger('tap');
             setExpenseOpen(true);
           }}
           accessibilityRole="button"
@@ -103,7 +123,7 @@ export function FloatingQuickActions(): React.JSX.Element {
 const styles = StyleSheet.create({
   stack: {
     position: 'absolute',
-    left: 16,
+    right: 16,
     zIndex: 30,
     alignItems: 'center',
     gap: 10,

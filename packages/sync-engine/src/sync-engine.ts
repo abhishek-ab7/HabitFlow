@@ -28,6 +28,20 @@ const DEFAULT_REALTIME_DEBOUNCE_MS = 1000;
 const DEFAULT_DOMAIN_TRIGGER_DEBOUNCE_MS = 400;
 const DEFAULT_RESUME_COOLDOWN_MS = 60_000;
 
+function formatSyncFailureMessage(report: SyncReport): string {
+  const failures = Object.entries(report.details)
+    .filter(([, detail]) => detail.status === 'failed')
+    .map(([domain, detail]) => (detail.error ? `${domain}: ${detail.error}` : domain));
+
+  if (failures.length === 0) {
+    return 'Sync failed - will retry';
+  }
+
+  const summary = failures.slice(0, 2).join('; ');
+  const suffix = failures.length > 2 ? ` (+${failures.length - 2} more)` : '';
+  return `Sync failed (${summary}${suffix})`;
+}
+
 export const REALTIME_SUPABASE_TABLES: readonly SupabaseTableName[] = Object.values(
   DEXIE_TO_SUPABASE_TABLE
 );
@@ -229,14 +243,22 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
       config.onSyncComplete?.(report);
 
       if (report.globalStatus === 'failed') {
-        notifyStatus({ type: 'error', message: 'Sync failed - will retry', retryable: true });
+        notifyStatus({
+          type: 'error',
+          message: formatSyncFailureMessage(report),
+          retryable: true,
+        });
       } else {
+        if (report.globalStatus === 'degraded') {
+          logger.warn('[SyncEngine] Sync completed with partial domain errors', report.details);
+        }
         notifyStatus({ type: 'success', message: 'All data synced', syncedAt });
       }
       return report;
     } catch (err) {
       logger.error('[SyncEngine] syncAll failed', err);
-      notifyStatus({ type: 'error', message: 'Sync failed - will retry', retryable: true });
+      const detail = err instanceof Error && err.message ? `: ${err.message}` : ' - will retry';
+      notifyStatus({ type: 'error', message: `Sync failed${detail}`, retryable: true });
       return null;
     } finally {
       syncing = false;

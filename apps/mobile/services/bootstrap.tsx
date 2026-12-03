@@ -163,6 +163,13 @@ export function MobileAppProvider({
       kv: opened.kv,
       network: lifecycle,
       supabase,
+      logger: {
+        info: (message, ...args) => {
+          if (__DEV__) console.info(message, ...args);
+        },
+        warn: (message, ...args) => console.warn(message, ...args),
+        error: (message, ...args) => console.error(message, ...args),
+      },
       onStatusChange: (status) => {
         applySyncStatus(status, engine.getPendingOperations().length);
       },

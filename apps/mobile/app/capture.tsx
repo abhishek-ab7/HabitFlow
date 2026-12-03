@@ -26,6 +26,7 @@ export default function CaptureScreen(): React.JSX.Element {
   const router = useRouter();
   const params = useLocalSearchParams<{
     quickCapture?: string;
+    autoVoice?: string;
     amount?: string;
     merchant?: string;
     type?: string;
@@ -144,6 +145,7 @@ export default function CaptureScreen(): React.JSX.Element {
                 <VoiceRecorderButton
                   onTranscribed={handleTranscribed}
                   disabled={ctrl.isParsing || ctrl.isCommitting}
+                  autoStart={params.autoVoice === '1'}
                 />
               </View>
 

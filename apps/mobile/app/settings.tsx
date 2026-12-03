@@ -18,6 +18,8 @@ import { scheduleDailyBriefNotifications } from '../services/daily-brief-service
 import { useAppTheme } from '../theme/ThemeProvider';
 import { SyncStatusPanel } from '../components/sync/SyncStatusPanel';
 import { ByokGeminiCard } from '../components/settings/ByokGeminiCard';
+import { AccountProfileCard } from '../components/settings/AccountProfileCard';
+import { ChangePasswordModal } from '../components/settings/ChangePasswordModal';
 
 export default function SettingsScreen(): React.JSX.Element {
   const router = useRouter();
@@ -32,6 +34,7 @@ export default function SettingsScreen(): React.JSX.Element {
   const [biometricSupported, setBiometricSupported] = useState(false);
   const [alertsEnabled, setAlertsEnabled] = useState(true);
   const [scanningAlerts, setScanningAlerts] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -258,10 +261,12 @@ export default function SettingsScreen(): React.JSX.Element {
 
         <SyncStatusPanel />
 
+        <AccountProfileCard onOpenChangePassword={() => setPasswordModalOpen(true)} />
+
         <ByokGeminiCard />
 
         <View style={[styles.card, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-          <Text style={[styles.sectionTitle, { color: tokens.foreground }]}>Account &amp; Data Vault</Text>
+          <Text style={[styles.sectionTitle, { color: tokens.foreground }]}>Data Vault &amp; Session</Text>
           <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
             {isOfflineDemo ? 'Running in Offline Demo Mode' : `Signed in as ${userEmail ?? 'HabitFlow User'}`}
           </Text>
@@ -277,6 +282,12 @@ export default function SettingsScreen(): React.JSX.Element {
           </Pressable>
         </View>
       </ScrollView>
+
+      <ChangePasswordModal
+        visible={passwordModalOpen}
+        isOfflineDemo={isOfflineDemo}
+        onClose={() => setPasswordModalOpen(false)}
+      />
     </SafeAreaView>
   );
 }

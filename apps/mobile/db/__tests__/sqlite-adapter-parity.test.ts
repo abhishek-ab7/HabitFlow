@@ -280,4 +280,48 @@ describe('Cross-device fitnessDailyLogs sync across two SQLite instances', () =>
       expect(merged.isDirty).toBe(false);
     }
   });
+
+  it('serializes concurrent async db.transaction() calls so SQLite savepoints never collide', async () => {
+    const { rawDb, db } = openInMemorySqlite();
+    try {
+      const results = await Promise.all(
+        Array.from({ length: 12 }, (_, idx) =>
+          db.transaction(['habits'], async () => {
+            // Yield across microtasks/macrotasks to simulate async Supabase network I/O
+            // inside concurrent SyncCoordinator domain synchronizers.
+            await new Promise((resolve) => setTimeout(resolve, idx % 3 === 0 ? 6 : 1));
+            await db.habits.put({
+              id: `concurrent-h-${idx}`,
+              userId: 'user-tx-test',
+              name: `Habit ${idx}`,
+              category: 'health',
+              frequency: 'daily',
+              targetDaysPerWeek: 7,
+              targetTimeMinutes: null,
+              streak: 0,
+              bestStreak: 0,
+              isArchived: false,
+              sortOrder: idx,
+              color: null,
+              icon: null,
+              cue: null,
+              reward: null,
+              isDirty: false,
+              syncedAt: null,
+              deletedAt: null,
+              createdAt: '2026-12-03T12:00:00.000Z',
+              updatedAt: '2026-12-03T12:00:00.000Z',
+            });
+            return idx;
+          }),
+        ),
+      );
+
+      expect(results).toEqual(Array.from({ length: 12 }, (_, i) => i));
+      const stored = await db.habits.whereCompound(['userId'], ['user-tx-test']);
+      expect(stored).toHaveLength(12);
+    } finally {
+      rawDb.close();
+    }
+  });
 });
