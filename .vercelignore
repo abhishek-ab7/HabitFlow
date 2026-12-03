@@ -27,3 +27,10 @@ coverage
 
 # Misc
 .antigravityignore
+
+# Android / Mobile native artifacts (keep out of Vercel uploads)
+apps/mobile/android
+apps/mobile/native-modules
+*.apk
+*.aab
+*.keystore
