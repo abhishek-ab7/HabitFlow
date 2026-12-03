@@ -52,6 +52,8 @@ export function AskFinancesSheet({
   const emiTrackers = useFinanceStore((s) => s.emiTrackers);
   const sipPlans = useFinanceStore((s) => s.financeSipPlans);
   const debtRecords = useFinanceStore((s) => s.debtRecords);
+  const creditCardStatements = useFinanceStore((s) => s.creditCardStatements);
+  const commitments = useFinanceStore((s) => s.monthlyCommitments);
 
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -78,6 +80,8 @@ export function AskFinancesSheet({
         emiTrackers,
         sipPlans,
         debtRecords,
+        creditCardStatements,
+        commitments,
       }),
     [
       selectedMonthKey,
@@ -90,6 +94,8 @@ export function AskFinancesSheet({
       emiTrackers,
       sipPlans,
       debtRecords,
+      creditCardStatements,
+      commitments,
     ]
   );
 

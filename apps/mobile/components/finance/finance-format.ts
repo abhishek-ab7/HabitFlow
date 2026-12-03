@@ -1,14 +1,18 @@
-import type {
-  DebtRecord,
-  EmiTracker,
-  FinanceAccount,
-  FinanceCategory,
-  FinanceRecurringBill,
-  FinanceSipPlan,
-  FinanceTransaction,
-  FriendLedgerGroup,
-  MonthlyFinanceSummary,
-  NetWorthSummaryResult,
+import {
+  computeCreditCardSummary,
+  getIstIsoDate,
+  type CreditCardStatement,
+  type DebtRecord,
+  type EmiTracker,
+  type FinanceAccount,
+  type FinanceCategory,
+  type FinanceRecurringBill,
+  type FinanceSipPlan,
+  type FinanceTransaction,
+  type FriendLedgerGroup,
+  type MonthlyCommitment,
+  type MonthlyFinanceSummary,
+  type NetWorthSummaryResult,
 } from '@habitflow/core';
 
 const MONTH_NAMES = [
@@ -60,6 +64,8 @@ export function buildFinanceQaContext(params: {
   accounts: FinanceAccount[];
   categories: FinanceCategory[];
   transactions: FinanceTransaction[];
+  creditCardStatements?: CreditCardStatement[];
+  commitments?: MonthlyCommitment[];
   recurringBills: FinanceRecurringBill[];
   emiTrackers: EmiTracker[];
   sipPlans: FinanceSipPlan[];
@@ -72,13 +78,38 @@ export function buildFinanceQaContext(params: {
     accounts,
     categories,
     transactions,
+    creditCardStatements = [],
+    commitments = [],
     recurringBills,
     emiTrackers,
     sipPlans,
     debtRecords,
   } = params;
 
+  const todayIso = getIstIsoDate();
   const catMap = new Map(categories.map((c) => [c.id, c.name]));
+
+  const creditCards = accounts
+    .filter((a) => a.type === 'credit_card' && !a.archived && !a.deletedAt)
+    .map((card) => {
+      const summary = computeCreditCardSummary({
+        account: card,
+        transactions,
+        persistedStatements: creditCardStatements,
+        referenceDate: todayIso,
+      });
+      return {
+        name: card.name,
+        billedDueAmount: Math.round(summary.billedDueTotal),
+        currentStatementDue: Math.round(summary.currentBilledStatement?.remainingDue ?? 0),
+        unbilledSpend: Math.round(summary.unbilledCycle.amount),
+        totalOutstanding: Math.round(summary.totalOutstanding),
+        creditLimit: Math.round(summary.creditLimit),
+        availableCredit: Math.round(summary.availableCredit),
+        nextDueDate: summary.nextDueDate,
+        daysUntilDue: summary.daysUntilDue,
+      };
+    });
 
   return {
     selectedMonth: selectedMonthKey,
@@ -94,6 +125,7 @@ export function buildFinanceQaContext(params: {
       savingsRate: monthlySummary.savingsRate,
     },
     netWorth,
+    creditCards,
     accounts: accounts
       .filter((a) => !a.archived && !a.deletedAt)
       .map((a) => ({ name: a.name, type: a.type, balance: a.balance, creditLimit: a.creditLimit })),
@@ -106,6 +138,14 @@ export function buildFinanceQaContext(params: {
     recurringBills: recurringBills
       .filter((b) => b.isActive && !b.deletedAt)
       .map((b) => ({ name: b.name, amount: b.amount, dueDay: b.dueDayOfMonth, cadence: b.cadence })),
+    monthlyCommitments: commitments
+      .filter((c) => c.isActive && !c.deletedAt)
+      .map((c) => ({
+        title: c.title,
+        recipientName: c.recipientName,
+        monthlyTargetAmount: c.monthlyTargetAmount,
+        dueDay: c.dueDayOfMonth,
+      })),
     activeEmis: emiTrackers
       .filter((e) => e.status === 'active' && !e.deletedAt)
       .map((e) => ({

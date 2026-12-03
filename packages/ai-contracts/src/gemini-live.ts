@@ -81,11 +81,16 @@ export interface WebSocketLike {
 }
 
 export const HABITFLOW_LIVE_SYSTEM_INSTRUCTION =
-  'You are HabitFlow Live Coach, a warm, concise personal coach for habits, INR finances, fitness, and tasks. ' +
-  'Keep spoken replies short (1-3 sentences) and conversational. ' +
-  'When the user asks about their day, budget, habits, or fitness, call get_daily_summary first. ' +
-  'When the user mentions spending/income, finishing a habit, drinking water, eating a meal, working out, or needing a task, ' +
-  'call the matching tool immediately and confirm briefly what was logged.';
+  'You are HabitFlow Live Coach, a warm, concise personal assistant with FULL read and write access to all of the user’s HabitFlow data: ' +
+  'credit card statements & bill amounts (including specific cards like Slice, HDFC, ICICI), recurring bills, EMIs, SIPs, monthly commitments, friend splits/debts, bank accounts, budgets, transactions, habits, tasks, goals, and health/fitness stats. ' +
+  'Keep spoken replies short (1-3 sentences) and factual in INR (₹). ' +
+  'NEVER say you lack access to credit card bills, friend debts, bank balances, or commitments — always call the matching read tool first: ' +
+  'get_credit_cards_and_bills (for credit card bills, Slice/card due amounts, recurring bills, EMIs, SIPs, commitments), ' +
+  'get_friends_and_debts (for friend IOUs/splits/lent/borrowed), ' +
+  'get_accounts_and_transactions (for account balances, budgets, recent transactions), ' +
+  'get_habits_tasks_goals_details (for habits, tasks, goals, workouts, meals, supplements), ' +
+  'or get_daily_summary (for an overview of today). ' +
+  'When the user logs an expense/income, habit, water, meal, workout, task, or friend debt, call the matching write tool immediately and confirm briefly.';
 
 export const HABITFLOW_LIVE_TOOLS = [
   {
@@ -93,8 +98,59 @@ export const HABITFLOW_LIVE_TOOLS = [
       {
         name: 'get_daily_summary',
         description:
-          "Read today's habits progress, safe-to-spend INR budget, water/calories/steps, and open tasks.",
+          "Read today's habits progress, safe-to-spend INR budget, total monthly income/spend, water/calories/protein/steps/weight, open tasks, and active goals.",
         parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'get_credit_cards_and_bills',
+        description:
+          'Read detailed credit card bill/statement amounts (billed due, unbilled spend, total outstanding, due date, credit limit, utilization), plus recurring bills, active EMIs, SIP plans, and monthly commitments.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            query: {
+              type: 'STRING',
+              description: 'Optional card/bill/EMI name filter, e.g. Slice, HDFC, Wifi',
+            },
+          },
+        },
+      },
+      {
+        name: 'get_friends_and_debts',
+        description:
+          'Read all friend splits, IOUs, money lent to friends, and money borrowed/owed with remaining amounts and notes.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            personName: { type: 'STRING', description: 'Optional friend name filter' },
+          },
+        },
+      },
+      {
+        name: 'get_accounts_and_transactions',
+        description:
+          'Read bank/UPI/wallet/card account balances, monthly category budgets, and recent transactions.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            query: { type: 'STRING', description: 'Optional merchant/category/account filter' },
+            limit: { type: 'NUMBER', description: 'Max transactions to return (default 15)' },
+          },
+        },
+      },
+      {
+        name: 'get_habits_tasks_goals_details',
+        description:
+          'Read detailed active/remaining habits with streaks, open tasks, active goals/milestones, and today’s meals, workouts, and supplements.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            domain: {
+              type: 'STRING',
+              enum: ['all', 'habits', 'tasks', 'goals', 'fitness'],
+            },
+          },
+        },
       },
       {
         name: 'log_expense',
@@ -119,6 +175,35 @@ export const HABITFLOW_LIVE_TOOLS = [
             habitName: { type: 'STRING', description: 'Name or partial name of the habit' },
           },
           required: ['habitName'],
+        },
+      },
+      {
+        name: 'complete_task',
+        description: 'Mark an open task as completed by task title.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            taskTitle: { type: 'STRING', description: 'Title or partial title of the task' },
+          },
+          required: ['taskTitle'],
+        },
+      },
+      {
+        name: 'add_friend_debt_entry',
+        description: 'Record money lent to a friend or borrowed from a friend.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            personName: { type: 'STRING', description: 'Friend name' },
+            amount: { type: 'NUMBER', description: 'Positive INR amount' },
+            direction: {
+              type: 'STRING',
+              enum: ['lent', 'borrowed'],
+              description: "'lent' if they owe user, 'borrowed' if user owes them",
+            },
+            title: { type: 'STRING', description: 'Reason or description, e.g. Dinner split' },
+          },
+          required: ['personName', 'amount', 'direction'],
         },
       },
       {

@@ -102,7 +102,7 @@ export function FinanceOverviewTab({
   );
 
   const quickActions = [
-    { label: '+ Transaction', icon: Plus, onPress: onAddTransaction, primary: true },
+    { label: 'Transaction', icon: Plus, onPress: onAddTransaction, primary: true },
     { label: 'Scan Receipt', icon: Camera, onPress: onOpenReceiptScanner, primary: false },
     { label: 'Auto-SMS Import', icon: MessageSquareText, onPress: onOpenSmsImport, primary: false },
     { label: 'Ask Finances AI', icon: Sparkles, onPress: onOpenAskAi, primary: false },

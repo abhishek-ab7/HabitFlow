@@ -175,7 +175,7 @@ export function FinanceTrackersTab({
           ))}
         </ScrollView>
         <Button
-          label={`+ Add ${SUB_TABS.find((t) => t.key === subTab)?.label.replace(/s$/, '') ?? 'Item'}`}
+          label={`Add ${SUB_TABS.find((t) => t.key === subTab)?.label.replace(/s$/, '') ?? 'Item'}`}
           size="sm"
           variant="primary"
           leftIcon={<Plus size={14} color={tokens.primaryForeground} />}

@@ -15,6 +15,7 @@ import { usePlatform, useUserSettingsStore } from '@habitflow/controllers';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { MoreSheet } from '../../components/MoreSheet';
 import { PomodoroFloatingHost } from '../../components/pomodoro';
+import { FloatingQuickActions } from '../../components/FloatingQuickActions';
 import { SwipeableTabShell } from '../../components/SwipeableTabShell';
 
 interface NavSlotProps {
@@ -182,6 +183,7 @@ export default function TabsLayout(): React.JSX.Element {
       </Tabs>
 
       <PomodoroFloatingHost />
+      <FloatingQuickActions />
       <MoreSheet visible={moreOpen} onClose={() => setMoreOpen(false)} />
     </SwipeableTabShell>
   );

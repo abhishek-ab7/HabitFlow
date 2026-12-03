@@ -99,7 +99,7 @@ export function FinanceOverviewCard({
 
       <View style={styles.quickRow}>
         <Button
-          label="+ Expense"
+          label="Expense"
           variant="primary"
           size="sm"
           leftIcon={<Plus size={14} color={tokens.primaryForeground} />}
@@ -109,7 +109,7 @@ export function FinanceOverviewCard({
           }}
         />
         <Button
-          label="+ Income"
+          label="Income"
           variant="secondary"
           size="sm"
           leftIcon={<Plus size={14} color={tokens.foreground} />}

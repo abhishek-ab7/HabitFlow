@@ -131,7 +131,6 @@ export function FuelTab(): React.JSX.Element {
             label="+250 ml"
             size="sm"
             variant="secondary"
-            leftIcon={<Plus size={14} color={tokens.info} />}
             onPress={() => void handleWater(250)}
             style={styles.flexBtn}
           />
@@ -139,7 +138,6 @@ export function FuelTab(): React.JSX.Element {
             label="+500 ml"
             size="sm"
             variant="primary"
-            leftIcon={<Plus size={14} color={tokens.primaryForeground} />}
             onPress={() => void handleWater(500)}
             style={styles.flexBtn}
           />

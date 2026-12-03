@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Footprints, Moon, Plus, Scale } from 'lucide-react-native';
+import { Footprints, Moon, Scale } from 'lucide-react-native';
 import { useFitnessStore, usePlatform } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
@@ -148,7 +148,6 @@ export function BioCheckInCard({
           label="+1k"
           size="sm"
           variant="secondary"
-          leftIcon={<Plus size={13} color={tokens.success} />}
           onPress={() => void handleSteps(1000)}
         />
       </View>
