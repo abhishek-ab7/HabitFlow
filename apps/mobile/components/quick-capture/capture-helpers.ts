@@ -59,6 +59,8 @@ export function getActionDomainLabel(kind: CaptureAction['kind']): string {
       return 'Supplement';
     case 'task':
       return 'Task';
+    default:
+      return 'Entry';
   }
 }
 
@@ -76,6 +78,8 @@ export function getActionTitle(action: CaptureAction): string {
       return action.title || 'New Task';
     case 'bio':
       return 'Daily Bio Update';
+    default:
+      return 'Capture Entry';
   }
 }
 
@@ -89,15 +93,15 @@ export function getActionSubtitle(action: CaptureAction): string {
       return parts.join(' · ');
     }
     case 'meal': {
-      const parts = [`${Math.round(action.calories)} kcal`];
-      if (action.proteinG > 0) parts.push(`${Math.round(action.proteinG)}g protein`);
+      const parts = [`${Math.round(Number(action.calories ?? 0))} kcal`];
+      if (Number(action.proteinG ?? 0) > 0) parts.push(`${Math.round(Number(action.proteinG))}g protein`);
       if (action.mealType) parts.push(action.mealType);
       return parts.join(' · ');
     }
     case 'workout': {
-      const parts = [`${Math.round(action.durationMinutes)} min`];
-      if (action.estimatedCaloriesBurned > 0) {
-        parts.push(`~${Math.round(action.estimatedCaloriesBurned)} kcal`);
+      const parts = [`${Math.round(Number(action.durationMinutes ?? 0))} min`];
+      if (Number(action.estimatedCaloriesBurned ?? 0) > 0) {
+        parts.push(`~${Math.round(Number(action.estimatedCaloriesBurned))} kcal`);
       }
       if (action.workoutType) parts.push(action.workoutType);
       return parts.join(' · ');
@@ -112,16 +116,20 @@ export function getActionSubtitle(action: CaptureAction): string {
       if (action.sleepHours !== undefined) parts.push(`${action.sleepHours}h sleep`);
       if (action.weightKg !== undefined) parts.push(`${action.weightKg}kg`);
       if (action.energyLevel !== undefined) parts.push(`Energy ${action.energyLevel}/5`);
-      return parts.length > 0 ? parts.join(' · ') : `Date ${action.date}`;
+      return parts.length > 0 ? parts.join(' · ') : `Date ${action.date ?? ''}`.trim();
     }
-    case 'supplement':
-      return `${action.servings} serving${action.servings === 1 ? '' : 's'}`;
+    case 'supplement': {
+      const servings = Number(action.servings ?? 1);
+      return `${servings} serving${servings === 1 ? '' : 's'}`;
+    }
     case 'task': {
-      const parts = [`${action.priority.toUpperCase()} priority`];
+      const parts = [`${(action.priority ?? 'medium').toUpperCase()} priority`];
       if (action.dueDate) parts.push(`Due ${action.dueDate}`);
       if (action.isUrgent) parts.push('Urgent');
       return parts.join(' · ');
     }
+    default:
+      return '';
   }
 }
 
@@ -134,6 +142,7 @@ export interface CaptureDraftSummary {
 }
 
 export function summarizeCaptureDrafts(actions: readonly CaptureAction[]): CaptureDraftSummary {
+  const safeActions: readonly CaptureAction[] = Array.isArray(actions) ? actions : [];
   const domainCounts: Record<CaptureAction['kind'], number> = {
     expense: 0,
     meal: 0,
@@ -146,10 +155,12 @@ export function summarizeCaptureDrafts(actions: readonly CaptureAction[]): Captu
   let enabledCount = 0;
   let totalExpenseInr = 0;
 
-  for (const action of actions) {
-    if (!action.enabled) continue;
+  for (const action of safeActions) {
+    if (!action || !action.enabled) continue;
     enabledCount += 1;
-    domainCounts[action.kind] += 1;
+    if (Object.prototype.hasOwnProperty.call(domainCounts, action.kind)) {
+      domainCounts[action.kind] += 1;
+    }
     if (action.kind === 'expense' && action.txType === 'expense') {
       totalExpenseInr += Number.isFinite(action.amount) ? action.amount : 0;
     }
@@ -179,7 +190,7 @@ export function summarizeCaptureDrafts(actions: readonly CaptureAction[]): Captu
       : `Ready to commit: ${parts.join(', ')}`;
 
   return {
-    totalCount: actions.length,
+    totalCount: safeActions.length,
     enabledCount,
     totalExpenseInr,
     domainCounts,

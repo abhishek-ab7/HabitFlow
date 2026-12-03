@@ -114,7 +114,7 @@ function buildPromptForRoute(path: string, body: Record<string, unknown>): Gemin
   if (path === '/api/ai/universal-capture') {
     return [
       {
-        text: `Parse this Hinglish/English life log into JSON: {"summary":string,"drafts":[{"kind":"expense"|"meal"|"water"|"steps"|"task"|"habit","title":string,"amount":number,"calories":number,"waterMl":number,"steps":number,"category":string}]}. Input: ${JSON.stringify(body)}`,
+        text: `Parse this Hinglish/English life log into JSON matching: {"summary":string,"actions":[{"kind":"expense","title":string,"amount":number,"txType":"expense"|"income","categoryName":string,"accountName":string,"isJunkFood":boolean},{"kind":"meal","name":string,"calories":number,"proteinG":number,"carbsG":number,"fatG":number,"mealType":"breakfast"|"lunch"|"dinner"|"snack","isJunk":boolean},{"kind":"workout","title":string,"workoutType":string,"durationMinutes":number,"estimatedCaloriesBurned":number},{"kind":"bio","waterDeltaMl":number,"stepsDelta":number,"sleepHours":number,"weightKg":number},{"kind":"supplement","supplementName":string,"servings":number},{"kind":"task","title":string,"priority":"low"|"medium"|"high","dueDate":"YYYY-MM-DD"}]}. Only include actions actually mentioned in the text. Input: ${JSON.stringify(body)}`,
       },
     ];
   }
@@ -124,6 +124,120 @@ function buildPromptForRoute(path: string, body: Record<string, unknown>): Gemin
       text: `Respond with valid JSON appropriate for endpoint ${path}. Input: ${JSON.stringify(body)}`,
     },
   ];
+}
+
+export function normalizeUniversalCaptureResponse(raw: unknown): Record<string, unknown> {
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const rawItems = Array.isArray(obj.actions)
+    ? obj.actions
+    : Array.isArray(obj.drafts)
+      ? obj.drafts
+      : [];
+
+  const actions = rawItems
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item, idx) => {
+      const id = typeof item.id === 'string' && item.id ? item.id : `gemini-${Date.now()}-${idx}`;
+      const date = typeof item.date === 'string' && item.date ? item.date : todayIso;
+      const kind = String(item.kind ?? '').toLowerCase();
+
+      if (kind === 'expense') {
+        const txType = item.txType === 'income' || item.txType === 'investment' ? item.txType : 'expense';
+        return {
+          id,
+          kind: 'expense' as const,
+          enabled: item.enabled !== false,
+          title: String(item.title ?? 'Expense').trim() || 'Expense',
+          amount: Number(item.amount ?? 0) || 0,
+          txType,
+          accountName: String(item.accountName ?? ''),
+          categorySlug: String(item.categorySlug ?? item.categoryName ?? item.category ?? 'other').toLowerCase(),
+          categoryName: String(item.categoryName ?? item.category ?? 'Other'),
+          date,
+          isJunkFood: Boolean(item.isJunkFood),
+        };
+      }
+
+      if (kind === 'meal') {
+        return {
+          id,
+          kind: 'meal' as const,
+          enabled: item.enabled !== false,
+          name: String(item.name ?? item.title ?? 'Meal').trim() || 'Meal',
+          calories: Number(item.calories ?? 0) || 0,
+          proteinG: Number(item.proteinG ?? 0) || 0,
+          carbsG: Number(item.carbsG ?? 0) || 0,
+          fatG: Number(item.fatG ?? 0) || 0,
+          mealType: String(item.mealType ?? 'snack'),
+          isJunk: Boolean(item.isJunk),
+          date,
+        };
+      }
+
+      if (kind === 'workout') {
+        return {
+          id,
+          kind: 'workout' as const,
+          enabled: item.enabled !== false,
+          title: String(item.title ?? 'Workout').trim() || 'Workout',
+          workoutType: String(item.workoutType ?? 'strength'),
+          durationMinutes: Number(item.durationMinutes ?? 30) || 30,
+          estimatedCaloriesBurned: Number(item.estimatedCaloriesBurned ?? 0) || 0,
+          exercises: Array.isArray(item.exercises) ? item.exercises : [],
+          date,
+        };
+      }
+
+      if (kind === 'bio' || kind === 'water' || kind === 'steps') {
+        const waterDeltaMl = Number(item.waterDeltaMl ?? item.waterMl ?? 0) || undefined;
+        const stepsDelta = Number(item.stepsDelta ?? item.steps ?? 0) || undefined;
+        return {
+          id,
+          kind: 'bio' as const,
+          enabled: item.enabled !== false,
+          date,
+          waterDeltaMl,
+          stepsDelta,
+          sleepHours: typeof item.sleepHours === 'number' ? item.sleepHours : undefined,
+          weightKg: typeof item.weightKg === 'number' ? item.weightKg : undefined,
+          energyLevel: typeof item.energyLevel === 'number' ? item.energyLevel : undefined,
+        };
+      }
+
+      if (kind === 'supplement') {
+        return {
+          id,
+          kind: 'supplement' as const,
+          enabled: item.enabled !== false,
+          supplementName: String(item.supplementName ?? item.title ?? 'Supplement').trim() || 'Supplement',
+          servings: Number(item.servings ?? 1) || 1,
+          date,
+        };
+      }
+
+      const priority = item.priority === 'low' || item.priority === 'high' ? item.priority : 'medium';
+      return {
+        id,
+        kind: 'task' as const,
+        enabled: item.enabled !== false,
+        title: String(item.title ?? 'Task').trim() || 'Task',
+        priority,
+        dueDate: typeof item.dueDate === 'string' ? item.dueDate : undefined,
+      };
+    });
+
+  return {
+    actions,
+    detectedDate: typeof obj.detectedDate === 'string' ? obj.detectedDate : todayIso,
+    summary: typeof obj.summary === 'string' ? obj.summary : `Parsed ${actions.length} item(s)`,
+    source: 'gemini',
+    status: 'READY_TO_COMMIT',
+    detectedDomains: [],
+    overallConfidence: 0.85,
+    ambiguities: [],
+    duplicateWarnings: [],
+  };
 }
 
 export async function executeDirectGeminiFallback<TResponse>(
@@ -138,5 +252,9 @@ export async function executeDirectGeminiFallback<TResponse>(
     );
   }
   const parts = buildPromptForRoute(path, (body ?? {}) as Record<string, unknown>);
-  return callGeminiJson<TResponse>(apiKey, parts, fetchImpl);
+  const raw = await callGeminiJson<unknown>(apiKey, parts, fetchImpl);
+  if (path === '/api/ai/universal-capture') {
+    return normalizeUniversalCaptureResponse(raw) as unknown as TResponse;
+  }
+  return raw as TResponse;
 }

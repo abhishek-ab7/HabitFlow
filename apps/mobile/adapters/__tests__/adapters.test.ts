@@ -23,6 +23,7 @@ vi.mock('@react-native-google-signin/google-signin', () => ({
 import * as WebBrowser from 'expo-web-browser';
 import * as SecureStore from 'expo-secure-store';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import { normalizeUniversalCaptureResponse } from '../direct-gemini-client';
 import {
   SECURE_STORE_CHUNK_SIZE,
   createChunkedSecureStoreAdapter,
@@ -301,5 +302,22 @@ describe('mobile Supabase auth helpers', () => {
       if (prevClientId === undefined) delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
       else process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = prevClientId;
     }
+  });
+
+  it('normalizeUniversalCaptureResponse converts legacy drafts and actions into valid CaptureGraphResult', () => {
+    const normalized = normalizeUniversalCaptureResponse({
+      summary: 'Zomato & water',
+      drafts: [
+        { kind: 'expense', title: 'Zomato', amount: 250, category: 'Food' },
+        { kind: 'water', waterMl: 500 },
+        { kind: 'task', title: 'Finish PR review' },
+      ],
+    }) as { source: string; actions: Array<Record<string, unknown>> };
+
+    expect(normalized.source).toBe('gemini');
+    expect(normalized.actions).toHaveLength(3);
+    expect(normalized.actions[0]).toMatchObject({ kind: 'expense', amount: 250, enabled: true, txType: 'expense' });
+    expect(normalized.actions[1]).toMatchObject({ kind: 'bio', waterDeltaMl: 500, enabled: true });
+    expect(normalized.actions[2]).toMatchObject({ kind: 'task', priority: 'medium', enabled: true });
   });
 });

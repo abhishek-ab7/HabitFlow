@@ -92,6 +92,9 @@ export function useQuickCaptureController() {
                 date: t.date,
               })),
             });
+            if (!result || !Array.isArray(result.actions)) {
+              result = runOfflineFallback(input);
+            }
           } catch {
             result = runOfflineFallback(input);
           }
@@ -99,9 +102,9 @@ export function useQuickCaptureController() {
           result = runOfflineFallback(input);
         }
 
-        setActions(result.actions);
-        setSource(result.source);
-        setSummary(result.summary);
+        setActions(Array.isArray(result.actions) ? result.actions : []);
+        setSource(result.source ?? 'deterministic');
+        setSummary(typeof result.summary === 'string' ? result.summary : '');
         sensory.trigger('tap');
         return result;
       } catch (err) {
