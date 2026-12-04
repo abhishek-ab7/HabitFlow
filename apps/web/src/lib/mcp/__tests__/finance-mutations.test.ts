@@ -3,7 +3,7 @@ import {
   calculateTransactionBalanceDeltas,
   calculateReversedTransactionBalanceDeltas,
 } from '../sync-helpers';
-import { calculateFriendLedgerGroups, calculateNetWorthSummary } from '@/lib/finance/shared-analytics';
+import { calculateFriendLedgerGroups } from '@/lib/finance/shared-analytics';
 
 describe('MCP Finance Mutations & Isolated Ledgers', () => {
   it('calculateTransactionBalanceDeltas correctly adjusts account balances by transaction type', () => {

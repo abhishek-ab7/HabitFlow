@@ -1,9 +1,8 @@
-'use client';
+﻿'use client';
 
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import {
-  BarChart3, CheckSquare, Dumbbell, Keyboard, LayoutDashboard, ListTodo, LogOut, Menu, Moon, Settings, Sparkles, Sun, Target, User, Wallet, X, type LucideIcon,
+  BarChart3, CheckSquare, CircleCheck, Dumbbell, Keyboard, LayoutDashboard, ListTodo, LogOut, Moon, Settings, Sparkles, Sun, Target, User, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -18,11 +17,11 @@ export interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/tasks', label: 'Tasks', icon: ListTodo },
+  { href: '/dashboard', label: 'Home', icon: LayoutDashboard },
   { href: '/habits', label: 'Habits', icon: CheckSquare },
-  { href: '/fitness', label: 'Fitness', icon: Dumbbell },
+  { href: '/tasks', label: 'Tasks', icon: ListTodo },
   { href: '/goals', label: 'Goals', icon: Target },
+  { href: '/fitness', label: 'Fitness', icon: Dumbbell },
   { href: '/finance', label: 'Finance', icon: Wallet },
   { href: '/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/settings', label: 'Settings', icon: Settings },
@@ -30,66 +29,50 @@ const NAV_ITEMS: NavItem[] = [
 
 const HABIT_ONLY_HREFS = new Set(['/dashboard', '/habits', '/analytics', '/settings']);
 
-function isNavItemVisible(item: NavItem, settings?: UserSettings | null): boolean {
-  if (settings?.habitOnlyMode) return HABIT_ONLY_HREFS.has(item.href);
-  const hiddenBySetting: Record<string, boolean | undefined> = {
+export function getVisibleNavItems(settings?: UserSettings | null): NavItem[] {
+  if (settings?.habitOnlyMode) return NAV_ITEMS.filter(({ href }) => HABIT_ONLY_HREFS.has(href));
+  const hiddenBySetting: Record<string, boolean> = {
     '/tasks': settings?.showTasks === false,
     '/goals': settings?.showGoals === false,
     '/fitness': settings?.showFitness === false,
     '/finance': settings?.showFinance === false,
   };
-  return !hiddenBySetting[item.href];
+  return NAV_ITEMS.filter(({ href }) => !hiddenBySetting[href]);
 }
 
-export function getVisibleNavItems(settings?: UserSettings | null): NavItem[] {
-  return NAV_ITEMS.filter((item) => isNavItemVisible(item, settings));
+export function isWorkspaceRoute(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(href + '/');
 }
 
 export function HeaderBrandLogo({ isAuthenticated }: { isAuthenticated: boolean }) {
   return (
-    <div className="flex-grow-0 flex-shrink-0 flex justify-start mr-4 lg:mr-8">
-      <Link href={isAuthenticated ? '/dashboard' : '/'} className="flex items-center gap-2.5 flex-shrink-0">
-        <motion.div
-          className="relative flex h-10 w-10 min-w-[2.5rem] min-h-[2.5rem] aspect-square items-center justify-center rounded-xl bg-primary/10 border border-primary/25 shadow-sm shrink-0 overflow-hidden"
-          whileHover={{ scale: 1.04 }}
-          whileTap={{ scale: 0.96 }}
-          transition={{ type: 'tween', duration: 0.25 }}
-        >
-          <svg viewBox="0 0 32 32" className="h-6 w-6" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <motion.path d="M 16 4 A 12 12 0 1 1 15.99 4" stroke="url(#logo-grad)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: 1 }} transition={{ duration: 1.0, ease: 'easeOut' }} />
-            <motion.path d="M 12 16.5 L 15 19.5 L 21 12.5" stroke="url(#logo-grad-2)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: 1 }} transition={{ duration: 0.7, delay: 0.45, ease: 'easeOut' }} />
-            <defs>
-              <linearGradient id="logo-grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="var(--primary)" /><stop offset="100%" stopColor="oklch(0.65 0.14 175)" /></linearGradient>
-              <linearGradient id="logo-grad-2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="var(--primary)" /><stop offset="100%" stopColor="var(--info)" /></linearGradient>
-            </defs>
-          </svg>
-        </motion.div>
-        <span className="hidden font-semibold text-base sm:inline-block text-foreground whitespace-nowrap tracking-tight">
-          Habit<span className="text-primary">Flow</span>
-        </span>
-      </Link>
-    </div>
+    <Link href={isAuthenticated ? '/dashboard' : '/'} className="flex w-fit items-center gap-2.5 rounded-lg text-sm font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+        <CircleCheck className="size-5" aria-hidden="true" />
+      </span>
+      <span>Habit<span className="text-primary">Flow</span></span>
+    </Link>
   );
 }
 
 export function HeaderDesktopNav({ items, pathname, onTap }: { items: NavItem[]; pathname: string; onTap: () => void }) {
   return (
-    <nav className="nav-container hidden md:flex items-center justify-center flex-1 -ml-6 lg:-ml-10">
-      <style dangerouslySetInnerHTML={{ __html: `.nav-link{width:2.5rem;transition:transform .25s cubic-bezier(.16,1,.3,1),background-color .2s}.nav-link:hover~.nav-link{transform:translateX(85px)}.nav-link svg{transition:color .2s ease,transform .3s cubic-bezier(.34,1.56,.64,1)}.nav-link:hover svg{transform:scale(1.1) translateY(-.5px)}` }} />
-      {items.map((item) => {
-        const isActive = pathname === item.href;
-        const Icon = item.icon;
-        return (
-          <Link key={item.href} href={item.href} onClick={onTap} className={cn('nav-link relative flex items-center justify-start h-10 px-3 py-2 rounded-lg group', `tour-nav-${item.label.toLowerCase()}`, isActive && 'nav-link-active')}>
-            <span className={cn('flex items-center text-sm font-medium transition-colors whitespace-nowrap', isActive ? 'text-primary' : 'text-muted-foreground hover:text-foreground')}>
-              <span className="relative flex items-center justify-center shrink-0"><Icon className="h-[20px] w-[20px] shrink-0 relative z-10" /></span>
-              <span className="absolute left-10 opacity-0 pointer-events-none transition-all duration-200 ease-out group-hover:opacity-100 group-hover:translate-x-1">{item.label}</span>
-            </span>
-            <span className={cn('absolute bottom-0 left-3 right-3 h-[2px] bg-primary transform origin-left transition-transform duration-200 ease-out', isActive ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100')} />
-            {isActive && <div className="absolute inset-0 rounded-lg bg-accent/70 border-none outline-none" style={{ zIndex: -1 }} />}
-          </Link>
-        );
-      })}
+    <nav aria-label="Workspaces" className="col-span-2 row-start-2 hidden min-w-0 flex-wrap items-center gap-1 border-t border-border py-1 md:flex xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:justify-center xl:border-0">
+      {items.map(({ href, label, icon: Icon }) => (
+        <Link
+          key={href}
+          href={href}
+          aria-current={isWorkspaceRoute(pathname, href) ? 'page' : undefined}
+          onClick={onTap}
+          className={cn(
+            'inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary',
+            'tour-nav-' + href.slice(1)
+          )}
+        >
+          <Icon className="size-4 shrink-0" aria-hidden="true" />
+          {label}
+        </Link>
+      ))}
     </nav>
   );
 }
@@ -97,60 +80,31 @@ export function HeaderDesktopNav({ items, pathname, onTap }: { items: NavItem[];
 export function HeaderRightActions(params: {
   isAuthenticated: boolean;
   resolvedTheme?: string;
-  mobileMenuOpen: boolean;
+  showCapture: boolean;
   onSignOut: () => void;
   onSignIn: () => void;
   onToggleTheme: () => void;
-  onToggleMobileMenu: () => void;
 }) {
+  const dark = params.resolvedTheme === 'dark';
+  const accountLabel = params.isAuthenticated ? 'Sign out' : 'Sign in';
   return (
-    <div className="flex-grow-0 flex-shrink-0 flex items-center justify-end gap-1.5 lg:gap-2">
-      {params.isAuthenticated && <div className="hidden md:flex items-center gap-1.5 lg:gap-2"><SyncStatusBadge /></div>}
-      <HeaderAlertsBell />
-      {params.isAuthenticated ? (
-        <Button variant="ghost" size="icon" onClick={params.onSignOut} className="h-9 w-9" title="Sign out">
-          <LogOut className="h-5 w-5" /><span className="sr-only">Sign out</span>
-        </Button>
-      ) : (
-        <Button variant="ghost" size="icon" onClick={params.onSignIn} className="h-9 w-9" title="Sign in">
-          <User className="h-5 w-5" /><span className="sr-only">Sign in</span>
+    <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 xl:col-start-3">
+      {params.isAuthenticated && <div className="hidden 2xl:block"><SyncStatusBadge /></div>}
+      {params.showCapture && (
+        <Button variant="outline" size="sm" onClick={() => window.dispatchEvent(new Event('open-quick-capture'))} className="hidden md:inline-flex">
+          <Sparkles className="size-4 text-primary" aria-hidden="true" /> Capture
         </Button>
       )}
-      <Button variant="ghost" size="sm" onClick={() => window.dispatchEvent(new CustomEvent('open-quick-capture'))} className="hidden md:inline-flex h-9 px-2.5 gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent/70 rounded-lg" title="Quick Capture (Ctrl+K)">
-        <Sparkles className="h-4 w-4 text-primary" /><span className="hidden lg:inline">Capture</span>
+      <HeaderAlertsBell />
+      <Button variant="ghost" size="icon" onClick={() => window.dispatchEvent(new Event('toggle-shortcuts'))} className="hidden xl:inline-flex tour-nav-shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">
+        <Keyboard aria-hidden="true" />
       </Button>
-      <Button variant="ghost" size="icon" onClick={() => window.dispatchEvent(new CustomEvent('toggle-shortcuts'))} className="h-9 w-9 text-muted-foreground hover:text-foreground hidden md:inline-flex tour-nav-shortcuts" title="Keyboard Shortcuts (?)">
-        <Keyboard className="h-5 w-5" /><span className="sr-only">Keyboard Shortcuts</span>
+      <Button variant="ghost" size="icon" onClick={params.onToggleTheme} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}>
+        {dark ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
       </Button>
-      <Button variant="ghost" size="icon" onClick={params.onToggleTheme} className="h-9 w-9">
-        <motion.div initial={false} animate={{ rotate: params.resolvedTheme === 'dark' ? 180 : 0 }} transition={{ duration: 0.3 }}>
-          {params.resolvedTheme === 'dark' ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
-        </motion.div>
-        <span className="sr-only">Toggle theme</span>
-      </Button>
-      <Button variant="ghost" size="icon" className="h-9 w-9 md:hidden" onClick={params.onToggleMobileMenu}>
-        {params.mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        <span className="sr-only">Toggle menu</span>
+      <Button variant="ghost" size="icon" onClick={params.isAuthenticated ? params.onSignOut : params.onSignIn} aria-label={accountLabel} title={accountLabel}>
+        {params.isAuthenticated ? <LogOut aria-hidden="true" /> : <User aria-hidden="true" />}
       </Button>
     </div>
-  );
-}
-
-export function HeaderMobileNav({ items, pathname, onNavigate }: { items: NavItem[]; pathname: string; onNavigate: () => void }) {
-  return (
-    <motion.nav initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="md:hidden border-t bg-background dark:bg-card">
-      <div className="container px-4 py-4 space-y-1">
-        {items.map((item) => {
-          const isActive = pathname === item.href;
-          const Icon = item.icon;
-          return (
-            <Link key={item.href} href={item.href} onClick={onNavigate} className={cn('flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors', isActive ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
-              <Icon className="h-5 w-5" />
-              {item.label}
-            </Link>
-          );
-        })}
-      </div>
-    </motion.nav>
   );
 }

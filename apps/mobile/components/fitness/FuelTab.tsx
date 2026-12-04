@@ -311,7 +311,7 @@ const styles = StyleSheet.create({
   macroFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   meta: { fontSize: 12 },
   btnRow: { flexDirection: 'row', gap: SPACING.sm },
-  flexBtn: { flex: 1 },
+  flexBtn: { flex: 1, minHeight: 48 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs + 2 },
   mealRow: {
     flexDirection: 'row',

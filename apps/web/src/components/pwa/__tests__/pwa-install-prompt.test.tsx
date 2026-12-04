@@ -86,7 +86,7 @@ describe('PWAInstallPrompt', () => {
   });
 
   test('triggers beforeinstallprompt and displays the prompt, setting prompted date', () => {
-    const { container } = render(<PWAInstallPrompt />);
+    render(<PWAInstallPrompt />);
 
     const promptEvent = new Event('beforeinstallprompt') as any;
     promptEvent.prompt = vi.fn();

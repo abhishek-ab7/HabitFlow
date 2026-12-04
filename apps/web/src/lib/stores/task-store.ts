@@ -180,12 +180,10 @@ export const useTaskStore = create<TaskState>((set, get) => ({
             tasks: state.tasks.filter(t => !idsToRemove.includes(t.id)),
         }));
 
-        // Sync to cloud for all removed tasks
+        // The local transaction has already journaled all removed tasks.
         try {
             const syncEngine = getSyncEngine();
-            for (const removedId of idsToRemove) {
-                await syncEngine.deleteTask(removedId);
-            }
+            await syncEngine.syncAll();
         } catch (error) {
             console.error('Failed to sync task deletion:', error);
         }

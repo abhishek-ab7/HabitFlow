@@ -2,18 +2,7 @@
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Sparkles, 
-  HelpCircle, 
-  CheckCircle, 
-  AlertCircle, 
-  RefreshCw, 
-  ArrowRight,
-  TrendingUp,
-  Brain,
-  ShieldCheck,
-  Target
-} from 'lucide-react';
+import { Sparkles, RefreshCw, Brain, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useGoalStore } from '@/lib/stores/goal-store';

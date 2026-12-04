@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { Archive, RotateCcw, Trash2, Calendar } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -25,24 +25,24 @@ export function ArchivedHabitsModal({ open, onOpenChange }: ArchivedHabitsModalP
   const [loading, setLoading] = useState(false);
   const { loadArchivedHabits, editHabit, removeHabit } = useHabitStore();
 
-  const fetchArchived = async () => {
+  const fetchArchived = useCallback(async () => {
     setLoading(true);
     try {
       const list = await loadArchivedHabits();
       // Sort by last archived/created first
       setArchivedHabits(list.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
-    } catch (error) {
+    } catch {
       toast.error('Failed to load archived habits');
     } finally {
       setLoading(false);
     }
-  };
+  }, [loadArchivedHabits]);
 
   useEffect(() => {
     if (open) {
       fetchArchived();
     }
-  }, [open]);
+  }, [open, fetchArchived]);
 
   const handleRestore = async (id: string, name: string) => {
     try {
@@ -50,7 +50,7 @@ export function ArchivedHabitsModal({ open, onOpenChange }: ArchivedHabitsModalP
       toast.success(`"${name}" restored successfully!`);
       // Update local modal list
       setArchivedHabits(prev => prev.filter(h => h.id !== id));
-    } catch (error) {
+    } catch {
       toast.error('Failed to restore habit');
     }
   };
@@ -61,7 +61,7 @@ export function ArchivedHabitsModal({ open, onOpenChange }: ArchivedHabitsModalP
         await removeHabit(id);
         toast.success(`"${name}" permanently deleted.`);
         setArchivedHabits(prev => prev.filter(h => h.id !== id));
-      } catch (error) {
+      } catch {
         toast.error('Failed to delete habit');
       }
     }

@@ -1,170 +1,78 @@
 'use client';
 
 import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
-import { format, addMonths, subMonths } from 'date-fns';
+import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
+import { addMonths, format, isSameMonth, startOfMonth } from 'date-fns';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 
-interface MonthSelectorProps {
+export function MonthSelector({ selectedMonth, onMonthChange }: {
   selectedMonth: Date;
   onMonthChange: (date: Date) => void;
-}
-
-const MONTH_NAMES = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-
-function MonthPickerPopover({
-  selectedMonth,
-  currentYear,
-  onYearChange,
-  onMonthSelect,
-  onClose,
-}: {
-  selectedMonth: Date;
-  currentYear: number;
-  onYearChange: (delta: number) => void;
-  onMonthSelect: (monthIndex: number) => void;
-  onClose: () => void;
 }) {
-  return (
-    <>
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 z-40"
-        onClick={onClose}
-      />
-      <motion.div
-        initial={{ opacity: 0, y: -10, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: -10, scale: 0.95 }}
-        transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-        className="absolute top-full left-0 mt-2 z-50 p-4 rounded-xl bg-card border shadow-xl"
-      >
-        <div className="flex items-center justify-between mb-4">
-          <Button variant="ghost" size="icon" onClick={() => onYearChange(-1)} className="h-8 w-8">
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <span className="font-semibold">{currentYear}</span>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => onYearChange(1)}
-            disabled={currentYear >= new Date().getFullYear()}
-            className="h-8 w-8"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
+  const [open, setOpen] = useState(false);
+  const [pickerYear, setPickerYear] = useState(selectedMonth.getFullYear());
+  const month = startOfMonth(selectedMonth);
+  const today = new Date();
+  const nextMonth = addMonths(month, 1);
 
-        <div className="grid grid-cols-3 gap-2">
-          {MONTH_NAMES.map((month, index) => {
-            const monthDate = new Date(currentYear, index, 1);
-            const isDisabled = monthDate > new Date();
-            const isSelected =
-              selectedMonth.getMonth() === index && selectedMonth.getFullYear() === currentYear;
-
-            return (
-              <button
-                key={month}
-                onClick={() => onMonthSelect(index)}
-                disabled={isDisabled}
-                className={cn(
-                  'px-3 py-2 rounded-lg text-sm font-medium transition-colors',
-                  isSelected ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
-                  isDisabled && 'opacity-50 cursor-not-allowed'
-                )}
-              >
-                {month}
-              </button>
-            );
-          })}
-        </div>
-      </motion.div>
-    </>
-  );
-}
-
-export function MonthSelector({ selectedMonth, onMonthChange }: MonthSelectorProps) {
-  const [showPicker, setShowPicker] = useState(false);
-
-  const currentYear = selectedMonth.getFullYear();
-
-  const handlePrevMonth = () => {
-    onMonthChange(subMonths(selectedMonth, 1));
-  };
-
-  const handleNextMonth = () => {
-    const next = addMonths(selectedMonth, 1);
-    if (next <= new Date()) {
-      onMonthChange(next);
-    }
-  };
-
-  const handleMonthSelect = (monthIndex: number) => {
-    const newDate = new Date(currentYear, monthIndex, 1);
-    if (newDate <= new Date()) {
-      onMonthChange(newDate);
-      setShowPicker(false);
-    }
-  };
-
-  const handleYearChange = (delta: number) => {
-    const newDate = new Date(currentYear + delta, selectedMonth.getMonth(), 1);
-    if (newDate <= new Date()) {
-      onMonthChange(newDate);
-    }
-  };
-
-  const isNextDisabled = addMonths(selectedMonth, 1) > new Date();
-  const isCurrentMonth = format(selectedMonth, 'yyyy-MM') === format(new Date(), 'yyyy-MM');
+  function handleOpenChange(nextOpen: boolean) {
+    if (nextOpen) setPickerYear(selectedMonth.getFullYear());
+    setOpen(nextOpen);
+  }
 
   return (
-    <div className="relative">
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" onClick={handlePrevMonth} className="h-9 w-9">
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-
-        <button
-          onClick={() => setShowPicker(!showPicker)}
-          className={cn(
-            'flex items-center gap-2 px-4 py-2 rounded-lg',
-            'bg-muted hover:bg-muted/80 transition-colors',
-            'font-medium text-sm'
-          )}
-        >
-          <Calendar className="h-4 w-4" />
-          {format(selectedMonth, 'MMMM yyyy')}
-        </button>
-
-        <Button variant="ghost" size="icon" onClick={handleNextMonth} disabled={isNextDisabled} className="h-9 w-9">
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-
-        {!isCurrentMonth && (
-          <Button variant="outline" size="sm" onClick={() => onMonthChange(new Date())} className="ml-2">
-            Today
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Button variant="ghost" size="icon" aria-label="Previous month" onClick={() => onMonthChange(addMonths(month, -1))}>
+        <ChevronLeft aria-hidden="true" />
+      </Button>
+      <Popover open={open} onOpenChange={handleOpenChange}>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="outline" aria-label={`Choose month, ${format(month, 'MMMM yyyy')}`}>
+            <Calendar aria-hidden="true" />
+            {format(month, 'MMMM yyyy')}
           </Button>
-        )}
-      </div>
-
-      <AnimatePresence>
-        {showPicker && (
-          <MonthPickerPopover
-            selectedMonth={selectedMonth}
-            currentYear={currentYear}
-            onYearChange={handleYearChange}
-            onMonthSelect={handleMonthSelect}
-            onClose={() => setShowPicker(false)}
-          />
-        )}
-      </AnimatePresence>
+        </PopoverTrigger>
+        <PopoverContent align="start" aria-label="Choose month" className="max-w-[calc(100vw-2rem)] motion-reduce:animate-none">
+          <div className="mb-3 flex items-center justify-between">
+            <Button variant="ghost" size="icon" aria-label="Previous year" onClick={() => setPickerYear((year) => year - 1)}>
+              <ChevronLeft aria-hidden="true" />
+            </Button>
+            <span aria-live="polite" className="font-semibold tabular-nums">{pickerYear}</span>
+            <Button variant="ghost" size="icon" aria-label="Next year" disabled={pickerYear >= today.getFullYear()} onClick={() => setPickerYear((year) => year + 1)}>
+              <ChevronRight aria-hidden="true" />
+            </Button>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {Array.from({ length: 12 }, (_, index) => {
+              const option = new Date(pickerYear, index, 1);
+              const selected = isSameMonth(option, month);
+              return (
+                <Button
+                  key={index}
+                  type="button"
+                  variant={selected ? 'default' : 'ghost'}
+                  aria-label={format(option, 'MMMM yyyy')}
+                  aria-pressed={selected}
+                  disabled={option > today}
+                  className={cn('min-h-9', selected && 'font-semibold')}
+                  onClick={() => {
+                    onMonthChange(option);
+                    setOpen(false);
+                  }}
+                >
+                  {format(option, 'MMM')}
+                </Button>
+              );
+            })}
+          </div>
+        </PopoverContent>
+      </Popover>
+      <Button variant="ghost" size="icon" aria-label="Next month" disabled={nextMonth > today} onClick={() => onMonthChange(nextMonth)}>
+        <ChevronRight aria-hidden="true" />
+      </Button>
+      {!isSameMonth(month, today) && <Button type="button" variant="outline" size="sm" onClick={() => onMonthChange(today)}>Today</Button>}
     </div>
   );
 }

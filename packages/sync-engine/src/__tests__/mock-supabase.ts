@@ -13,6 +13,7 @@ export function createMockSupabase(options: MockSupabaseOptions = {}) {
   const missingCols = options.missingColumns ?? {};
   const realtimeHandlers: Array<{ table: string; cb: () => void }> = [];
   const removedChannels: unknown[] = [];
+  let revision = 0;
 
   const getRows = (table: string) => {
     let rows = tables.get(table);
@@ -49,9 +50,9 @@ export function createMockSupabase(options: MockSupabaseOptions = {}) {
         conflictCols.every((col) => existing[col] !== undefined && existing[col] === row[col])
       );
       if (idx >= 0) {
-        rows[idx] = { ...rows[idx], ...row };
+        rows[idx] = { ...rows[idx], ...row, sync_revision: ++revision };
       } else {
-        rows.push({ ...row });
+        rows.push({ ...row, sync_revision: ++revision });
       }
     }
     return { error: null };
@@ -67,13 +68,25 @@ export function createMockSupabase(options: MockSupabaseOptions = {}) {
     from: ((table: string) => ({
       select: () => {
         const filters: Array<(r: any) => boolean> = [];
+        let orderedBy: string | undefined;
+        let ascending = true;
+        let limit = Infinity;
         const query: any = {
           eq: (col: string, val: any) => {
             filters.push((r) => r[col] === val);
             return query;
           },
           gt: (col: string, val: any) => {
-            filters.push((r) => String(r[col] ?? '') > String(val));
+            filters.push((r) => typeof val === 'number' ? r[col] > val : String(r[col] ?? '') > String(val));
+            return query;
+          },
+          order: (col: string, options: { ascending: boolean }) => {
+            orderedBy = col;
+            ascending = options.ascending;
+            return query;
+          },
+          limit: (count: number) => {
+            limit = count;
             return query;
           },
           maybeSingle: async () => {
@@ -81,8 +94,12 @@ export function createMockSupabase(options: MockSupabaseOptions = {}) {
             return { data: matched[0] ?? null, error: null };
           },
           then: (resolve: (v: any) => void) => {
-            const matched = getRows(table).filter((r) => filters.every((fn) => fn(r)));
-            resolve({ data: matched.map((r) => ({ ...r })), error: null });
+            const rows = getRows(table);
+            for (const row of rows) row.sync_revision ??= ++revision;
+            const matched = rows.filter((r) => filters.every((fn) => fn(r)));
+            const column = orderedBy;
+            if (column) matched.sort((a, b) => (ascending ? 1 : -1) * (a[column] - b[column]));
+            resolve({ data: matched.slice(0, limit).map((r) => ({ ...r })), error: null });
           },
         };
         return query;

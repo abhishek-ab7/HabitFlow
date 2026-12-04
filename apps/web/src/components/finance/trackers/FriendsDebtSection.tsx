@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Plus, Users, Receipt, Wallet } from 'lucide-react';
 import { useFinanceStore, formatINR } from '@/lib/stores/finance-store';
@@ -246,10 +246,10 @@ function FriendsDebtDialogs(props: {
 
 export function FriendsDebtSection() {
   const accounts = useFinanceStore((s) => s.accounts);
-  const debtRecords = useFinanceStore((s) => s.debtRecords);
-  const debtInstallments = useFinanceStore((s) => s.debtInstallments);
-  const getDebtSummary = useFinanceStore((s) => s.getDebtSummary);
-  const getFriendLedgerGroups = useFinanceStore((s) => s.getFriendLedgerGroups);
+  const summary = useFinanceStore((s) => s.getDebtSummary());
+  const allFriendGroups = useFinanceStore((s) => s.getFriendLedgerGroups());
+  // Expanded loans read their installments through the store getter below.
+  useFinanceStore((s) => s.debtInstallments);
   const getDebtInstallments = useFinanceStore((s) => s.getDebtInstallments);
   const addDebtRecord = useFinanceStore((s) => s.addDebtRecord);
   const updateDebtRecord = useFinanceStore((s) => s.updateDebtRecord);
@@ -278,8 +278,6 @@ export function FriendsDebtSection() {
   const [debtToDelete, setDebtToDelete] = useState<{ id: string; title: string } | null>(null);
   const [installmentToDelete, setInstallmentToDelete] = useState<string | null>(null);
 
-  const summary = useMemo(() => getDebtSummary(), [getDebtSummary, debtRecords]);
-  const allFriendGroups = useMemo(() => getFriendLedgerGroups(), [getFriendLedgerGroups, debtRecords, debtInstallments]);
   const existingFriendNames = useMemo(() => Array.from(new Set(allFriendGroups.map((g) => g.friendName))), [allFriendGroups]);
   const visibleGroups = useMemo(() => allFriendGroups.filter((g) => matchesFriendFilters(g, bucketFilter, filterDir)), [allFriendGroups, bucketFilter, filterDir]);
 

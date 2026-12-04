@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 export type SyncLogFn = (level: 'info' | 'warn' | 'error', message: string, data?: any) => void;
 
 const REALTIME_TABLES = [
@@ -9,6 +8,7 @@ const REALTIME_TABLES = [
   'milestones',
   'user_settings',
   'mood_logs',
+  'sync_deletions',
   'credit_card_statements',
   'finance_net_worth_snapshots',
   'finance_transactions',

@@ -29,18 +29,18 @@ test.describe('Dashboard & UX Resilience E2E', () => {
     const mobileTasks = page.locator('.tour-mobile-nav-tasks');
     await expect(mobileTasks).toBeVisible();
 
-    const mobileGoals = page.locator('.tour-mobile-nav-goals');
-    await expect(mobileGoals).toBeVisible();
-
-    const mobileSettings = page.locator('.tour-mobile-nav-settings');
-    await expect(mobileSettings).toBeVisible();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    const workspaces = page.getByRole('dialog', { name: 'Workspaces' });
+    await expect(workspaces.getByRole('link', { name: 'Goals' })).toBeVisible();
+    await expect(workspaces.getByRole('link', { name: 'Settings' })).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // 3. Navigate using the mobile menu to verify touch targets
-    await mobileHabits.click({ force: true });
+    await mobileHabits.click();
     await page.waitForURL('**/habits');
 
     // Return to dashboard using mobile menu
-    await page.locator('.tour-mobile-nav-dashboard').click({ force: true });
+    await mobileNav.click();
     await page.waitForURL('**/dashboard');
   });
 });

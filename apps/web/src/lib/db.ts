@@ -1,4 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
+import { createDexieDatabaseAdapter } from '@habitflow/storage';
+import { taskDeletionIds, type PermanentDeletion } from '@habitflow/sync-engine';
 import { syncSensoryPrefsFromSettings } from '@/lib/feedback/sensory-engine';
 import {
   isAutoRestNote,
@@ -14,8 +16,6 @@ import type {
   Milestone,
   UserSettings,
   HabitFormData,
-  GoalFormData,
-  MilestoneFormData,
   Task,
   TaskFormData,
   MoodLog,
@@ -50,8 +50,15 @@ export type MilestoneId = string;
 export type TaskId = string;
 export type ISODate = string;
 
+type PendingCoreDeletion = PermanentDeletion & { key: string; userId: string };
+
+export function pendingCoreDeletionKey(userId: string, deletion: PermanentDeletion): string {
+  return `${userId}:${deletion.table}:${deletion.id}`;
+}
+
 // Define the database schema
 const db = new Dexie('HabitFlowDB') as Dexie & {
+  pendingCoreDeletions: EntityTable<PendingCoreDeletion, 'key'>;
   habits: EntityTable<Habit, 'id'>;
   completions: EntityTable<HabitCompletion, 'id'>;
   goals: EntityTable<Goal, 'id'>;
@@ -423,6 +430,16 @@ db.version(19).stores({
   monthlyCommitments: 'id, userId, isActive, dueDayOfMonth, defaultCategoryId, updatedAt',
 });
 
+db.version(20).stores({ pendingCoreDeletions: 'key, userId' });
+
+async function recordCoreDeletions(userId: string, deletions: PermanentDeletion[]): Promise<void> {
+  await db.pendingCoreDeletions.bulkPut(deletions.map((deletion) => ({
+    ...deletion,
+    userId,
+    key: pendingCoreDeletionKey(userId, deletion),
+  })));
+}
+
 // Register hooks for syncing database tables automatically
 const syncTables = [
   'habits', 'completions', 'goals', 'milestones', 
@@ -556,11 +573,12 @@ export async function updateHabit(id: HabitId, data: Partial<Habit>): Promise<vo
 }
 
 export async function deleteHabit(id: HabitId): Promise<void> {
-  const now = new Date().toISOString();
-  await db.habits.update(id, {
-    archived: true,
-    archivedAt: now,
-    updatedAt: now
+  await db.transaction('rw', db.habits, db.completions, db.pendingCoreDeletions, async () => {
+    const habit = await db.habits.get(id);
+    if (!habit) return;
+    await recordCoreDeletions(habit.userId, [{ table: 'habits', id }]);
+    await db.completions.where('habitId').equals(id).and((c) => c.userId === habit.userId).delete();
+    await db.habits.delete(id);
   });
 }
 
@@ -853,8 +871,13 @@ export async function updateGoal(id: GoalId, data: Partial<Goal>): Promise<void>
 }
 
 export async function deleteGoal(id: GoalId): Promise<void> {
-  await db.goals.delete(id);
-  await db.milestones.where('goalId').equals(id).delete();
+  await db.transaction('rw', db.goals, db.milestones, db.pendingCoreDeletions, async () => {
+    const goal = await db.goals.get(id);
+    if (!goal) return;
+    await recordCoreDeletions(goal.userId, [{ table: 'goals', id }]);
+    await db.milestones.where('goalId').equals(id).and((m) => m.userId === goal.userId).delete();
+    await db.goals.delete(id);
+  });
 }
 
 export async function setFocusGoal(goalId: GoalId): Promise<void> {
@@ -1003,7 +1026,7 @@ export async function seedDemoData(userId: UserId): Promise<void> {
     const d = String(date.getDate()).padStart(2, '0');
     const dateStr = `${y}-${m}-${d}`;
 
-    demoHabits.forEach((habit, index) => {
+    demoHabits.forEach((habit) => {
       if (Math.random() > 0.3) {
         completions.push({
           id: crypto.randomUUID(),
@@ -1040,14 +1063,13 @@ export async function updateTask(id: TaskId, data: Partial<Task>): Promise<void>
 }
 
 export async function deleteTask(id: TaskId): Promise<void> {
-  const now = new Date().toISOString();
-  await db.tasks.update(id, { status: 'archived', updated_at: now });
-  
-  // Recursively archive child tasks
-  const childTasks = await db.tasks.where('parentTaskId').equals(id).toArray();
-  for (const child of childTasks) {
-    await deleteTask(child.id);
-  }
+  await db.transaction('rw', db.tasks, db.pendingCoreDeletions, async () => {
+    const task = await db.tasks.get(id);
+    if (!task) return;
+    const ids = await taskDeletionIds(createDexieDatabaseAdapter(db), task.userId, id);
+    await recordCoreDeletions(task.userId, ids.map((taskId) => ({ table: 'tasks', id: taskId })));
+    await db.tasks.bulkDelete(ids);
+  });
 }
 
 // ==================

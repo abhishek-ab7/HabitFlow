@@ -1,9 +1,8 @@
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { format, subDays } from 'date-fns';
+import { format, parseISO, subDays } from 'date-fns';
 import { ArrowRight, Check, Moon, Flame, ChevronDown } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -11,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { FadeIn } from '@/components/motion';
 import { cn } from '@/lib/utils';
 import { colors } from '@/lib/design-tokens';
-import type { Habit, HabitCompletion, Category } from '@/lib/types';
+import type { Habit, HabitCompletion } from '@/lib/types';
 import { getHabitWeekProgress, calculateHabitStats } from '@/lib/calculations';
 import { useHabitStore } from '@/lib/stores/habit-store';
 import { useFeedback } from '@/hooks/use-feedback';
@@ -274,8 +273,8 @@ function buildDisplayedDays(isMobile: boolean, today: Date, todayStr: string) {
 }
 
 export function HabitOverview({ habits, completions, onToggle }: HabitOverviewProps) {
-  const today = new Date();
-  const todayStr = format(today, 'yyyy-MM-dd');
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+  const today = useMemo(() => parseISO(todayStr), [todayStr]);
   const [isMobile, setIsMobile] = useState(false);
   const [showRestingTray, setShowRestingTray] = useState(false);
   const { markRestDay } = useHabitStore();
@@ -290,12 +289,12 @@ export function HabitOverview({ habits, completions, onToggle }: HabitOverviewPr
 
   const displayedDays = useMemo(
     () => buildDisplayedDays(isMobile, today, todayStr),
-    [isMobile, todayStr]
+    [isMobile, today, todayStr]
   );
 
   const { activeDueHabits, restingOrQuotaMetHabits } = useMemo(
     () => partitionHabitsForToday(habits, completions, today),
-    [habits, completions]
+    [habits, completions, today]
   );
 
   const handleRestToday = async (habitId: string) => {

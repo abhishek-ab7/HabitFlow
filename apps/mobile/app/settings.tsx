@@ -1,15 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import * as LocalAuthentication from 'expo-local-authentication';
-import { ArrowLeft, Bell, Check, LogOut, Moon, RefreshCw, ShieldCheck, Sun, Trash2 } from 'lucide-react-native';
+import { Bell, Check, LogOut, Moon, RefreshCw, ShieldCheck, Sun, Trash2 } from 'lucide-react-native';
 import { getControllersRuntime, useUserSettingsStore } from '@habitflow/controllers';
 import { ACCENT_OVERRIDES, COLOR_THEMES, oklchToHex } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../services/bootstrap';
 import {
   ALERTS_ENABLED_KV_KEY,
-  BIOMETRIC_LOCK_KV_KEY,
   ensureAlertNotificationChannels,
   runAndroidAlertScan,
   scheduleSundayResetReminder,
@@ -20,9 +17,10 @@ import { SyncStatusPanel } from '../components/sync/SyncStatusPanel';
 import { ByokGeminiCard } from '../components/settings/ByokGeminiCard';
 import { AccountProfileCard } from '../components/settings/AccountProfileCard';
 import { ChangePasswordModal } from '../components/settings/ChangePasswordModal';
+import { useFinanceVault } from '../components/security/FinanceVaultProvider';
+import { Button, ScreenHeader } from '../components/ui';
 
 export default function SettingsScreen(): React.JSX.Element {
-  const router = useRouter();
   const { tokens, themeId, mode, accentId, isDark, setThemeId, toggleMode, setAccentId } = useAppTheme();
   const { userId, userEmail, isOfflineDemo, signOut, clearAllLocalData } = useMobileApp();
   const settings = useUserSettingsStore((s) => s.settings);
@@ -30,8 +28,8 @@ export default function SettingsScreen(): React.JSX.Element {
   const setModuleVisibility = useUserSettingsStore((s) => s.setModuleVisibility);
 
   const vis = useMemo(() => getModuleVisibility(), [settings, getModuleVisibility]);
-  const [biometricEnabled, setBiometricEnabled] = useState(false);
-  const [biometricSupported, setBiometricSupported] = useState(false);
+  const { preference, busy: verifyingVault, changeEnabled, retry } = useFinanceVault();
+  const [vaultError, setVaultError] = useState<string | null>(null);
   const [alertsEnabled, setAlertsEnabled] = useState(true);
   const [scanningAlerts, setScanningAlerts] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
@@ -41,15 +39,8 @@ export default function SettingsScreen(): React.JSX.Element {
     void (async () => {
       try {
         const { kv } = getControllersRuntime();
-        const [bioRaw, alertsRaw, hasHw, enrolled] = await Promise.all([
-          kv.getItem(BIOMETRIC_LOCK_KV_KEY),
-          kv.getItem(ALERTS_ENABLED_KV_KEY),
-          LocalAuthentication.hasHardwareAsync().catch(() => false),
-          LocalAuthentication.isEnrolledAsync().catch(() => false),
-        ]);
+        const alertsRaw = await kv.getItem(ALERTS_ENABLED_KV_KEY);
         if (!active) return;
-        setBiometricSupported(Boolean(hasHw && enrolled));
-        setBiometricEnabled(bioRaw === 'true');
         setAlertsEnabled(alertsRaw !== 'false');
       } catch {
         // Runtime not ready yet
@@ -59,26 +50,6 @@ export default function SettingsScreen(): React.JSX.Element {
       active = false;
     };
   }, []);
-
-  const handleToggleBiometric = async (next: boolean) => {
-    if (next) {
-      if (!biometricSupported) {
-        Alert.alert('Biometrics Unavailable', 'Set up fingerprint or face unlock in Android Settings first.');
-        return;
-      }
-      const res = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Confirm biometric lock for Finance Vault',
-        cancelLabel: 'Cancel',
-      });
-      if (!res.success) return;
-    }
-    try {
-      await getControllersRuntime().kv.setItem(BIOMETRIC_LOCK_KV_KEY, next ? 'true' : 'false');
-      setBiometricEnabled(next);
-    } catch {
-      Alert.alert('Error', 'Unable to update biometric lock setting.');
-    }
-  };
 
   const handleToggleAlerts = async (next: boolean) => {
     try {
@@ -127,13 +98,7 @@ export default function SettingsScreen(): React.JSX.Element {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top', 'bottom']}>
-      <View style={[styles.header, { borderBottomColor: tokens.border }]}>
-        <Pressable onPress={() => router.back()} hitSlop={8} accessibilityLabel="Go back">
-          <ArrowLeft size={22} color={tokens.foreground} />
-        </Pressable>
-        <Text style={[styles.headerTitle, { color: tokens.foreground }]}>Settings &amp; Profile</Text>
-        <View style={styles.spacer} />
-      </View>
+      <ScreenHeader title="Settings & Profile" showBack />
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={[styles.card, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
@@ -222,15 +187,36 @@ export default function SettingsScreen(): React.JSX.Element {
           <View style={styles.rowBetween}>
             <View style={styles.iconLabel}>
               <ShieldCheck size={18} color={tokens.primary} />
-              <View>
-                <Text style={[styles.rowText, { color: tokens.foreground }]}>Biometric Finance Vault</Text>
+              <View style={styles.flex}>
+                <Text style={[styles.rowText, { color: tokens.foreground }]}>Finance Vault</Text>
                 <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
-                  {biometricSupported ? 'Require Android biometrics for Finance' : 'Biometric hardware not enrolled'}
+                  {preference === 'error'
+                    ? 'HabitFlow could not read your vault setting.'
+                    : 'Require a fingerprint, face unlock, or Android screen lock to view finance data on this device.'}
                 </Text>
               </View>
             </View>
-            <Switch value={biometricEnabled} onValueChange={(next) => void handleToggleBiometric(next)} trackColor={switchTrack} thumbColor={tokens.foreground} />
+            {preference !== 'error' ? (
+              <Switch
+                value={preference === 'on'}
+                disabled={verifyingVault || preference === 'loading'}
+                onValueChange={(enabled) => {
+                  setVaultError(null);
+                  void changeEnabled(enabled).then(setVaultError);
+                }}
+                trackColor={switchTrack}
+                thumbColor={tokens.foreground}
+                accessibilityLabel="Finance Vault"
+                accessibilityHint="Require device verification before showing finance data"
+              />
+            ) : null}
           </View>
+          {vaultError ? (
+            <Text accessibilityLiveRegion="polite" style={[styles.meta, { color: tokens.destructive }]}>
+              {vaultError}
+            </Text>
+          ) : null}
+          {preference === 'error' ? <Button label="Try again" onPress={() => void retry()} /> : null}
         </View>
 
         <View style={[styles.card, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
@@ -294,9 +280,7 @@ export default function SettingsScreen(): React.JSX.Element {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1 },
-  headerTitle: { fontSize: 17, fontWeight: '800' },
-  spacer: { width: 22 },
+  flex: { flex: 1 },
   content: { padding: 16, gap: 14, paddingBottom: 36 },
   card: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 12 },
   sectionTitle: { fontSize: 14, fontWeight: '800' },

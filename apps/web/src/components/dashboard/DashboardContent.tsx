@@ -9,9 +9,10 @@ import { BentoGrid } from './BentoGrid';
 import { DashboardCenterLoader } from './DashboardCenterLoader';
 import { useFeedback } from '@/hooks/use-feedback';
 import { toast } from 'sonner';
-import { DashboardEmptyState, DashboardHeaderBar } from './sections/DashboardHeaderBar';
+import { DashboardEmptyState, DashboardHeaderBar, DashboardOverviewControls } from './sections/DashboardHeaderBar';
 import { DashboardDeterministicAlerts, DashboardFitnessHero } from './sections/DashboardFitnessAndAlerts';
-import { DashboardHeroRow, buildBentoWidgets } from './sections/DashboardHeroAndBento';
+import { DashboardFinanceSection, DashboardHabits, buildBentoWidgets } from './sections/DashboardHeroAndBento';
+import { TodayTasksWidget } from './TodayTasksWidget';
 import { useDashboardViewModel } from './sections/useDashboardViewModel';
 
 const OnboardingWizard = dynamic(() => import('@/components/dashboard/OnboardingWizard'), { ssr: false });
@@ -82,34 +83,45 @@ function DashboardWorkspaceBody({ vm }: { vm: ReturnType<typeof useDashboardView
   const [isLiveVoiceOpen, setIsLiveVoiceOpen] = useState(false);
 
   const todayDateObj = new Date();
-  const todayStr = format(todayDateObj, 'yyyy-MM-dd');
   const firstName = vm.displayName?.trim() ? vm.displayName.trim().split(/\s+/)[0] : undefined;
 
   return (
-    <div className="w-full overflow-x-hidden px-4 py-4 sm:py-5 md:px-6 lg:px-8 max-w-[1600px] mx-auto space-y-5 pb-24 md:pb-12">
+    <div className="mx-auto w-full max-w-6xl space-y-5 px-4 pb-10 pt-5 sm:px-6 sm:pt-8 lg:px-8">
       <DashboardHeaderBar
-        greeting={getTimeGreeting().greeting} firstName={firstName} todayDisplay={format(todayDateObj, 'EEE, d MMM')}
+        greeting={getTimeGreeting().greeting} firstName={firstName} todayDisplay={format(todayDateObj, 'EEEE, d MMMM')}
         currentMaxStreak={vm.currentMaxStreak} streakShield={vm.settings?.streakShield ?? 0}
-        isFinanceEnabled={vm.isFinanceEnabled} isFitnessEnabled={vm.isFitnessEnabled}
-        workspaceLens={vm.workspaceLens} onSelectLens={(lens) => { feedback.tap(); vm.setWorkspaceLens(lens); }}
+        onOpenCapture={() => { feedback.tap(); window.dispatchEvent(new Event('open-quick-capture')); }}
         onOpenLiveVoice={() => { feedback.tap(); setIsLiveVoiceOpen(true); }}
       />
 
-      <DashboardHeroRow
-        vm={vm} todayStr={todayStr}
-        onOpenQuickExpense={() => setIsQuickExpenseOpen(true)}
-        onOpenSms={() => setIsSmsModalOpen(true)}
-        onOpenAskAi={() => setIsAskAiOpen(true)}
-      />
+      <DashboardHabits vm={vm} />
+      {vm.isTasksEnabled && <TodayTasksWidget isHydrated />}
+      {vm.isEmpty && (
+        <DashboardEmptyState
+          onLoadDemo={vm.habitSlice.initializeWithDemoData}
+          onStartFresh={() => vm.setShowOnboarding(true)}
+        />
+      )}
 
-      <DashboardFitnessSection vm={vm} />
-
-      <DashboardDeterministicAlerts
-        crossAlerts={vm.crossDomainReport?.alerts ?? []} financeAnomalies={vm.financeAnomalies}
-        isFinanceEnabled={vm.isFinanceEnabled} onOpenAskAi={() => setIsAskAiOpen(true)} onNavigate={(path) => router.push(path)}
-      />
-
-      <BentoGrid widgets={buildBentoWidgets(vm, () => setIsAskAiOpen(true))} />
+      <section aria-labelledby="dashboard-overview" className="space-y-4 border-t border-border pt-5">
+        <h2 id="dashboard-overview" className="text-xl font-semibold tracking-tight">Overview</h2>
+        <DashboardOverviewControls
+          isFinanceEnabled={vm.isFinanceEnabled} isFitnessEnabled={vm.isFitnessEnabled}
+          workspaceLens={vm.workspaceLens} onSelectLens={(lens) => { feedback.tap(); vm.setWorkspaceLens(lens); }}
+        />
+        <DashboardDeterministicAlerts
+          crossAlerts={vm.crossDomainReport?.alerts ?? []} financeAnomalies={vm.financeAnomalies}
+          isFinanceEnabled={vm.isFinanceEnabled} onOpenAskAi={() => setIsAskAiOpen(true)} onNavigate={(path) => router.push(path)}
+        />
+        <DashboardFinanceSection
+          vm={vm}
+          onOpenQuickExpense={() => setIsQuickExpenseOpen(true)}
+          onOpenSms={() => setIsSmsModalOpen(true)}
+          onOpenAskAi={() => setIsAskAiOpen(true)}
+        />
+        <DashboardFitnessSection vm={vm} />
+        <BentoGrid widgets={buildBentoWidgets(vm, () => setIsAskAiOpen(true))} />
+      </section>
 
       <DashboardModals
         isQuickExpenseOpen={isQuickExpenseOpen} setIsQuickExpenseOpen={setIsQuickExpenseOpen}
@@ -133,13 +145,5 @@ export default function DashboardContent() {
     );
   }
   if (vm.showOnboarding) return <OnboardingWizard onComplete={() => vm.setShowOnboarding(false)} />;
-  if (vm.isEmpty) {
-    return (
-      <DashboardEmptyState
-        displayName={vm.displayName} currentMaxStreak={vm.currentMaxStreak} isTasksEnabled={vm.isTasksEnabled}
-        onLoadDemo={vm.habitSlice.initializeWithDemoData} onStartFresh={() => vm.setShowOnboarding(true)}
-      />
-    );
-  }
   return <DashboardWorkspaceBody vm={vm} />;
 }

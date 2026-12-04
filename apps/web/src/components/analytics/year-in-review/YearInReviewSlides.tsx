@@ -170,20 +170,28 @@ export function buildCoreWrappedSlides(stats2026: YearInReviewStats2026): Wrappe
   ];
 }
 
-export function buildScorecardSlide(params: {
+export const SUMMARY_SLIDE: WrappedSlide = {
+  id: 'summary',
+  title: 'Year Overview',
+  subtitle: 'The 2026 Scorecard',
+  gradient: 'from-emerald-950 via-slate-900 to-zinc-900',
+  content: null,
+};
+
+export function ScorecardSlideContent({
+  stats2026,
+  financeSummary,
+  fitnessSummary,
+  onReplay,
+  onShare,
+}: {
   stats2026: YearInReviewStats2026;
   financeSummary?: YearInReviewFinanceProps;
   fitnessSummary?: YearInReviewFitnessProps;
   onReplay: () => void;
   onShare: () => void;
-}): WrappedSlide {
-  const { stats2026, financeSummary, fitnessSummary, onReplay, onShare } = params;
-  return {
-    id: 'summary',
-    title: 'Year Overview',
-    subtitle: 'The 2026 Scorecard',
-    gradient: 'from-emerald-950 via-slate-900 to-zinc-900',
-    content: (
+}) {
+  return (
       <div className="flex flex-col items-center justify-center text-center h-full space-y-5 px-6">
         <Trophy className="h-12 w-12 text-yellow-500 animate-bounce" />
         <h2 className="text-2xl font-bold text-white">Your 2026 Habit Scorecard</h2>
@@ -226,8 +234,7 @@ export function buildScorecardSlide(params: {
           </button>
         </div>
       </div>
-    ),
-  };
+  );
 }
 
 export function buildDomainWrappedSlides(

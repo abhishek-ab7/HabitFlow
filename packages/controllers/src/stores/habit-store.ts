@@ -169,10 +169,17 @@ export const useHabitStore = create<HabitStoreState>((set, get) => ({
   },
 
   deleteHabit: async (id) => {
-    const { db } = getControllersRuntime();
-    await db.getTable<Habit>('habits').delete(id);
+    const { db, recordPermanentDeletion } = getControllersRuntime();
+    const userId = resolveRuntimeUserId();
+    await recordPermanentDeletion?.('habits', [id]);
+    await db.transaction(['habits', 'completions'], async () => {
+      const children = await db.completions.whereEquals('habitId', id);
+      await db.completions.bulkDelete(children.filter((c) => c.userId === userId).map((c) => c.id));
+      await db.habits.delete(id);
+    });
     set((s) => ({
       habits: s.habits.filter((h) => h.id !== id),
+      completions: s.completions.filter((c) => c.habitId !== id),
     }));
     notifyRuntimeSync('all');
   },

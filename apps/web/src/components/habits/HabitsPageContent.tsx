@@ -480,7 +480,7 @@ function useHabitsPageController() {
     [store.habits, store.categoryFilter]
   );
 
-  const streaks = useMemo(() => store.getCurrentStreaks(), [store.habits, store.completions, store.getCurrentStreaks]);
+  const streaks = store.getCurrentStreaks();
 
   return {
     store,

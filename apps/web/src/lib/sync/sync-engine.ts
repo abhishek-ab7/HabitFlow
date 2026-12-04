@@ -1,9 +1,10 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { getSupabaseClient } from '@/lib/supabase/client';
 import { getLocalIsoDate } from '@/lib/finance/credit-card-cycles';
 import type { Habit, HabitCompletion, Goal, Milestone, MoodLog } from '@/lib/types';
 import { useSyncStatusStore } from '../stores/sync-status-store';
 import { logger } from '@/lib/logger';
+import { pullPermanentDeletions, pushPendingDeletions } from '@habitflow/sync-engine';
+import { browserSyncStorage, webCoreSyncDatabase, webDeletionJournal } from './engine-helpers/core-sync-storage';
 
 // Engines imports
 import { SyncCoordinator } from './sync-coordinator';
@@ -121,12 +122,14 @@ const RETRY_DELAY_MS = 2000;
 const BATCH_SIZE = 50;
 const SYNC_WINDOW_DAYS = 90;
 const SYNC_VERSION = '2.0.0';
+const CORE_REALTIME_TABLES = new Set(['habits', 'completions', 'goals', 'tasks', 'milestones', 'mood_logs', 'user_settings', 'sync_deletions']);
 
 export class SyncEngine {
   public supabase = getSupabaseClient();
   public userId: string | null = null;
   public isSyncing = false;
   private syncLock = false;
+  private syncRequested = false;
   private syncCallbacks: Array<(status: SyncStatus) => void> = [];
   private realtimeChannel: ReturnType<typeof this.supabase.channel> | null = null;
   public pendingOperations: Map<string, PendingOperation> = new Map();
@@ -174,6 +177,8 @@ export class SyncEngine {
   private handleAuthStateChange(newUserId: SyncUserId | null) {
     if (newUserId === this.userId) return;
 
+    this.cleanupRealtime();
+    this.pendingRealtimeTables.clear();
     this.userId = newUserId;
     logger.info('[SyncEngine] Auth state changed, new userId:', this.userId);
 
@@ -183,7 +188,6 @@ export class SyncEngine {
       this.setupRealtime();
     } else {
       this.lastSyncAt = null;
-      this.cleanupRealtime();
       this.pendingOperations.clear();
     }
   }
@@ -360,7 +364,7 @@ export class SyncEngine {
     }
 
     if (this.syncLock) {
-      this.log('info', 'Sync already in progress, skipping');
+      this.syncRequested = true;
       return;
     }
 
@@ -372,9 +376,43 @@ export class SyncEngine {
     this.syncLock = true;
     this.isSyncing = true;
     this.notifyStatus({ type: 'syncing', message: 'Starting sync...', progress: 0 });
+    const accountId = this.userId;
 
     try {
+      const execute = () => this.syncAccount(accountId);
+      if (typeof navigator !== 'undefined' && navigator.locks) {
+        await navigator.locks.request(`habitflow-sync-${accountId}`, execute);
+      } else {
+        await execute();
+      }
+    } catch (error) {
+      if (this.userId === accountId) {
+        this.log('error', 'Sync failed', error);
+        this.notifyStatus({
+          type: 'error',
+          message: error instanceof Error ? error.message : 'Sync failed - will retry',
+          retryable: true
+        });
+      }
+    } finally {
+      this.syncLock = false;
+      this.isSyncing = false;
+      if (this.syncRequested && this.userId) {
+        this.syncRequested = false;
+        void this.syncAll();
+      }
+    }
+  }
+
+  private async syncAccount(accountId: string): Promise<void> {
+      const isCurrentUser = () => this.userId === accountId;
+      if (!isCurrentUser()) return;
+      const coreDb = webCoreSyncDatabase();
+      const pushed = await pushPendingDeletions(webDeletionJournal, this.supabase, accountId, isCurrentUser);
+      let pulled = await pullPermanentDeletions(coreDb, this.supabase, browserSyncStorage, accountId);
+      if (!isCurrentUser()) return;
       await this.processPendingOperations();
+      if (!isCurrentUser()) return;
       
       const coordinator = new SyncCoordinator([
         new HabitsSyncEngine(),
@@ -389,23 +427,38 @@ export class SyncEngine {
       ]);
 
       this.log('info', 'Executing isolated sync domains via SyncCoordinator...');
-      const report = await coordinator.syncAll(this.userId);
+      const report = await coordinator.syncAll(accountId);
       this.log('info', 'Sync coordinator report:', report);
 
+      if (!isCurrentUser()) return;
+      pulled += await pullPermanentDeletions(coreDb, this.supabase, browserSyncStorage, accountId);
+      report.details.sync_deletions = { status: 'success', pushed, pulled };
+      if (!isCurrentUser()) return;
       this.notifyStatus({ type: 'syncing', message: 'Cleaning up duplicates...', progress: 80 });
       await this.cleanupLocalDuplicatesWithLogging();
 
-      this.lastSyncAt = new Date();
-      if (this.userId && typeof localStorage !== 'undefined') {
-        localStorage.setItem(`habit_sync_last_at_${this.userId}`, this.lastSyncAt.toISOString());
-      }
-
-      await refreshStoresAfterSync(report, this.userId, this.log.bind(this));
+      if (!isCurrentUser()) return;
+      await refreshStoresAfterSync(report, accountId, this.log.bind(this));
+      if (!isCurrentUser()) return;
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('habitflow-sync-complete', { detail: report }));
       }
 
+      if (report.globalStatus !== 'healthy') {
+        const failed = Object.entries(report.details)
+          .filter(([, detail]) => detail.status === 'failed')
+          .map(([domain]) => domain);
+        this.notifyStatus({
+          type: 'error',
+          message: `Sync incomplete. Check ${failed.join(', ')}.`,
+          retryable: true,
+        });
+        return;
+      }
+
+      this.lastSyncAt = new Date();
+      browserSyncStorage.setItem(`habit_sync_last_at_${accountId}`, this.lastSyncAt.toISOString());
       this.notifyStatus({
         type: 'success',
         message: 'All data synced',
@@ -413,17 +466,6 @@ export class SyncEngine {
       });
 
       this.log('info', 'Sync completed successfully');
-    } catch (error) {
-      this.log('error', 'Sync failed', error);
-      this.notifyStatus({
-        type: 'error',
-        message: 'Sync failed - will retry',
-        retryable: true
-      });
-    } finally {
-      this.syncLock = false;
-      this.isSyncing = false;
-    }
   }
 
   public async withRetry<T>(
@@ -574,10 +616,6 @@ export class SyncEngine {
     await this.softDeleteHabit(habitId);
   }
 
-  async deleteHabit(habitId: SyncRecordId) {
-    await this.softDeleteHabit(habitId);
-  }
-
   async pushCompletion(completion: HabitCompletion) {
     if (!this.userId) return;
 
@@ -603,22 +641,6 @@ export class SyncEngine {
       () => buildOfflineGoalData(goal, this.userId!),
       () => pushGoalToRemote(this, goal)
     );
-  }
-
-  async deleteGoal(goalId: string) {
-    if (!this.userId) return;
-
-    if (!this.isOnline) {
-      this.queueOperation({
-        type: 'delete',
-        table: 'goals',
-        data: { id: goalId },
-      });
-      return;
-    }
-
-    await this.supabase.from('milestones').delete().eq('goal_id', goalId);
-    await this.supabase.from('goals').delete().eq('id', goalId);
   }
 
   async pushMilestone(milestone: Milestone) {
@@ -652,10 +674,6 @@ export class SyncEngine {
       () => ({ ...task, user_id: this.userId }),
       () => pushTaskToRemote(this, task)
     );
-  }
-
-  async deleteTask(taskId: SyncRecordId) {
-    await this.deleteEntity('tasks' as any, taskId);
   }
 
   async pushUserSettings(settings: any) {
@@ -738,6 +756,10 @@ export class SyncEngine {
       this.pendingRealtimeTables.clear();
 
       this.log('info', `Realtime change detected in [${tablesToSync.join(', ')}], syncing...`);
+      if (tablesToSync.some((tableName) => CORE_REALTIME_TABLES.has(tableName))) {
+        await this.syncAll();
+        return;
+      }
 
       const flags = await this.syncPendingRealtimeTables(tablesToSync);
       await reloadRealtimeStores(flags, this.userId, this.log.bind(this));
@@ -746,7 +768,6 @@ export class SyncEngine {
         window.dispatchEvent(new CustomEvent('habitflow-sync-complete'));
       }
 
-      this.notifyStatus({ type: 'success', message: 'Data updated' });
     }, SYNC_DEBOUNCE_MS);
   }
 
@@ -896,11 +917,14 @@ export class SyncEngine {
       this.networkAbortController = null;
     }
     this.lastSyncAt = null;
+    this.userId = null;
+    this.syncRequested = false;
     this.lastResumeSyncAt = 0;
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem('habit_sync_pending');
     }
     this.log('info', '🔄 SyncEngine reset. Cleared in-memory queues and unsubscribed realtime.');
+    if (syncEngine === this) syncEngine = null;
   }
 }
 

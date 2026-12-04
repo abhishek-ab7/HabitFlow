@@ -89,7 +89,7 @@ export function HabitSuggestions() {
 
       // Remove the recommendation from the list
       setRecommendations(prev => prev.filter(r => r.habitName !== rec.habitName));
-    } catch (error) {
+    } catch {
       toast.error('Failed to add habit');
     }
   };

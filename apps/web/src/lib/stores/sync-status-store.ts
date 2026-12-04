@@ -33,7 +33,7 @@ const getInitialLastSyncTime = (): Date | null => {
     try {
         const stored = localStorage.getItem('habitflow_last_sync_time');
         return stored ? new Date(stored) : null;
-    } catch (e) {
+    } catch {
         return null;
     }
 };
@@ -61,7 +61,7 @@ export const useSyncStatusStore = create<SyncStatusStore>((set) => ({
     setLastSyncTime: (time) => {
         try {
             localStorage.setItem('habitflow_last_sync_time', time.toISOString());
-        } catch (e) {}
+        } catch {}
         set({ lastSyncTime: time });
     },
 

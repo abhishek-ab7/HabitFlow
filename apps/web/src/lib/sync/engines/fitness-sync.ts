@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient } from '@/lib/supabase/client';
 import { db } from '@/lib/db';
 import { ISynchronizer } from '../types';

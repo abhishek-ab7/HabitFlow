@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import type { KeyValueStorageAdapter } from '@habitflow/core';
 import type { LocalDatabaseAdapter, StorageRecord, SyncTableName } from '@habitflow/storage';
 import { shouldApplyRemoteRecord, upsertRowsWithColumnFallback } from '../column-fallback';
+import { pullSyncPages, sameLocalRevision } from '../sync-pages';
 import {
   buildRemoteSettingsPayload,
   mapCompletionToRemoteRow,
@@ -29,32 +31,20 @@ import {
 export interface CoreSyncDeps {
   db: LocalDatabaseAdapter;
   supabase: SupabaseClientLike;
+  kv?: KeyValueStorageAdapter;
   logger?: SyncLogger;
 }
 
 const BATCH_SIZE = 50;
-const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 
 function isDirtyRecord(record: Record<string, unknown>): boolean {
   return record.isDirty === true || record.isDirty === 1;
-}
-
-function resolveLatestTimestamp(records: StorageRecord[], field: 'updatedAt' | 'updated_at'): string {
-  let latest = '';
-  for (const r of records) {
-    const val = r[field];
-    if (typeof val === 'string' && val !== 'undefined' && val > latest) {
-      latest = val;
-    }
-  }
-  return latest || new Date(Date.now() - NINETY_DAYS_MS).toISOString();
 }
 
 interface IncrementalTableSpec {
   domainName: string;
   localTable: SyncTableName;
   remoteTable: string;
-  timestampField: 'updatedAt' | 'updated_at';
   onConflict: string;
   toRemote: (userId: string, item: any) => Record<string, unknown>;
   toLegacyRemote?: (userId: string, item: any) => Record<string, unknown>;
@@ -67,6 +57,7 @@ class IncrementalCoreTableSynchronizer implements ISynchronizer {
   private readonly db: LocalDatabaseAdapter;
   private readonly supabase: SupabaseClientLike;
   private readonly logger: SyncLogger;
+  private readonly kv: KeyValueStorageAdapter | undefined;
   private readonly spec: IncrementalTableSpec;
 
   constructor(deps: CoreSyncDeps, spec: IncrementalTableSpec) {
@@ -74,6 +65,7 @@ class IncrementalCoreTableSynchronizer implements ISynchronizer {
     this.db = deps.db;
     this.supabase = deps.supabase;
     this.logger = deps.logger ?? noopSyncLogger;
+    this.kv = deps.kv;
     this.spec = spec;
   }
 
@@ -109,9 +101,14 @@ class IncrementalCoreTableSynchronizer implements ISynchronizer {
       }
 
       await this.db.transaction([this.spec.localTable], async () => {
-        await Promise.all(batch.map((row) => table.update(row.id, { isDirty: false })));
+        for (const row of batch) {
+          const current = await table.get(row.id);
+          if (sameLocalRevision(row, current)) {
+            await table.update(row.id, { isDirty: false });
+            pushed++;
+          }
+        }
       });
-      pushed += batch.length;
     }
 
     return pushed;
@@ -119,32 +116,21 @@ class IncrementalCoreTableSynchronizer implements ISynchronizer {
 
   private async pullRemote(userId: string): Promise<number> {
     const table = this.db.getTable(this.spec.localTable);
-    const localRows = await table.whereEquals('userId', userId);
-    const since = resolveLatestTimestamp(localRows, this.spec.timestampField);
-
-    const { data: remoteData, error: pullError } = await (this.supabase.from(this.spec.remoteTable) as any)
-      .select('*')
-      .eq('user_id', userId)
-      .gt('updated_at', since);
-
-    if (pullError) {
-      throw new Error(`[${this.domainName} Pull Failure]: ${pullError.message}`);
-    }
-    if (!Array.isArray(remoteData) || remoteData.length === 0) return 0;
-
-    let pulled = 0;
-    await this.db.transaction([this.spec.localTable], async () => {
-      for (const remote of remoteData) {
-        let local = await table.get(remote.id);
-        if (!local && this.spec.resolveConflict) {
-          local = await this.spec.resolveConflict(this.db, remote);
+    return pullSyncPages<any>(this.supabase, this.kv, userId, this.spec.remoteTable, (remoteData) =>
+      this.db.transaction([this.spec.localTable], async () => {
+        let pulled = 0;
+        for (const remote of remoteData) {
+          let local = await table.get(remote.id);
+          if (local && local.userId !== userId) continue;
+          if (!local && this.spec.resolveConflict) {
+            local = await this.spec.resolveConflict(this.db, remote);
+          }
+          if (!shouldApplyRemoteRecord(local as any, remote)) continue;
+          await table.put(this.spec.toLocal(remote, local));
+          pulled++;
         }
-        if (!shouldApplyRemoteRecord(local as any, remote)) continue;
-        await table.put(this.spec.toLocal(remote, local));
-        pulled++;
-      }
-    });
-    return pulled;
+        return pulled;
+      }));
   }
 
   public async sync(userId: string): Promise<SyncDomainResult> {
@@ -184,7 +170,6 @@ export class HabitsSyncEngine extends IncrementalCoreTableSynchronizer {
       domainName: 'habits',
       localTable: 'habits',
       remoteTable: 'habits',
-      timestampField: 'updatedAt',
       onConflict: 'id',
       toRemote: mapHabitToRemoteRow,
       toLegacyRemote: mapHabitToLegacyRow,
@@ -199,7 +184,6 @@ export class CompletionsSyncEngine extends IncrementalCoreTableSynchronizer {
       domainName: 'completions',
       localTable: 'completions',
       remoteTable: 'completions',
-      timestampField: 'updatedAt',
       onConflict: 'habit_id,date',
       toRemote: mapCompletionToRemoteRow,
       toLocal: (r, l) => mapRemoteToLocalCompletion(r, l) as unknown as StorageRecord,
@@ -213,7 +197,6 @@ export class GoalsSyncEngine extends IncrementalCoreTableSynchronizer {
       domainName: 'goals',
       localTable: 'goals',
       remoteTable: 'goals',
-      timestampField: 'updatedAt',
       onConflict: 'id',
       toRemote: mapGoalToRemoteRow,
       toLocal: (r, l) => mapRemoteToLocalGoal(r, l) as unknown as StorageRecord,
@@ -227,7 +210,6 @@ export class MilestonesSyncEngine extends IncrementalCoreTableSynchronizer {
       domainName: 'milestones',
       localTable: 'milestones',
       remoteTable: 'milestones',
-      timestampField: 'updatedAt',
       onConflict: 'id',
       toRemote: mapMilestoneToRemoteRow,
       toLocal: (r) => mapRemoteToLocalMilestone(r) as unknown as StorageRecord,
@@ -241,7 +223,6 @@ export class TasksSyncEngine extends IncrementalCoreTableSynchronizer {
       domainName: 'tasks',
       localTable: 'tasks',
       remoteTable: 'tasks',
-      timestampField: 'updated_at',
       onConflict: 'id',
       toRemote: mapTaskToRemoteRow,
       toLocal: (r, l) => mapRemoteToLocalTask(r, l?.metadata) as unknown as StorageRecord,
@@ -255,7 +236,6 @@ export class MoodLogsSyncEngine extends IncrementalCoreTableSynchronizer {
       domainName: 'mood_logs',
       localTable: 'moodLogs',
       remoteTable: 'mood_logs',
-      timestampField: 'updatedAt',
       onConflict: 'user_id,date',
       toRemote: mapMoodLogToRemoteRow,
       toLocal: (r) => mapRemoteToLocalMoodLog(r) as unknown as StorageRecord,
@@ -290,8 +270,12 @@ export class UserSettingsSyncEngine implements ISynchronizer {
       if (error) {
         throw new Error(`[user_settings Push Failure]: ${String(error.message ?? error)}`);
       }
-      await this.db.userSettings.update(settings.id, { isDirty: false });
-      pushed++;
+      await this.db.transaction(['userSettings'], async () => {
+        const current = await this.db.userSettings.get(settings.id);
+        if (!sameLocalRevision(settings, current)) return;
+        await this.db.userSettings.update(settings.id, { isDirty: false });
+        pushed++;
+      });
     }
 
     const { data: remoteData, error: pullError } = await (this.supabase.from('user_settings') as any)

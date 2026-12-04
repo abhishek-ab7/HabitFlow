@@ -1,14 +1,5 @@
-import { cn } from '@/lib/utils';
 import type { Category } from '@/lib/types';
-import { 
-  Sparkles, 
-  Flame, 
-  BookOpen, 
-  Heart, 
-  Briefcase, 
-  DollarSign, 
-  Users 
-} from 'lucide-react';
+import { Sparkles, BookOpen, Heart, Briefcase, DollarSign, Users } from 'lucide-react';
 
 export interface TemplateHabit {
   name: string;

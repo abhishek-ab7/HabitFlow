@@ -52,7 +52,7 @@ async function createStarterQuitHabit(params: {
 function useRoutineDerivedData(selectedDate: string) {
   const habits = useHabitStore((s) => s.habits);
   const completions = useHabitStore((s) => s.completions);
-  const getCurrentStreaks = useHabitStore((s) => s.getCurrentStreaks);
+  const streaks = useHabitStore((s) => s.getCurrentStreaks());
   const profile = useFitnessStore((s) => s.profile);
   const dailyLogs = useFitnessStore((s) => s.dailyLogs);
   const mealLogs = useFitnessStore((s) => s.mealLogs);
@@ -60,7 +60,6 @@ function useRoutineDerivedData(selectedDate: string) {
   const supplementLogs = useFitnessStore((s) => s.supplementLogs);
 
   const activeHabits = useMemo(() => habits.filter((h) => !h.archived), [habits]);
-  const streaks = useMemo(() => getCurrentStreaks(), [habits, completions, getCurrentStreaks]);
   const todayLog = useMemo(() => dailyLogs.find((d) => d.date === selectedDate && !d.deletedAt), [dailyLogs, selectedDate]);
   const fuelSummary = useMemo(() => calculateDailyFuelSummary(mealLogs, todayLog, profile, selectedDate), [mealLogs, todayLog, profile, selectedDate]);
   const quitHabits = useMemo(() => activeHabits.filter(isQuitOrZeroJunkHabit), [activeHabits]);

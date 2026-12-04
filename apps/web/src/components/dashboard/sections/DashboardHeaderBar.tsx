@@ -1,124 +1,105 @@
-'use client';
+﻿'use client';
 
 import React from 'react';
-import { AudioWaveform, Flame, Shield } from 'lucide-react';
+import { AudioWaveform, Flame, Shield, Sparkles } from 'lucide-react';
 import { MoodCheckIn } from '@/components/dashboard/MoodCheckIn';
-import { HeroSection } from '../hero-section';
-import { TodayTasksWidget } from '../TodayTasksWidget';
-import { EmptyHabitsIllustration } from '@/components/ui/illustrations';
+import { Button } from '@/components/ui/button';
 
 export type WorkspaceLens = 'all' | 'habits' | 'fitness' | 'finance';
 
 export function DashboardEmptyState(params: {
-  displayName?: string;
-  currentMaxStreak: number;
-  isTasksEnabled: boolean;
   onLoadDemo: () => Promise<void>;
   onStartFresh: () => void;
 }) {
-  const { displayName, currentMaxStreak, isTasksEnabled, onLoadDemo, onStartFresh } = params;
+  const { onLoadDemo, onStartFresh } = params;
   return (
-    <div className="w-full px-4 py-8 md:px-6 lg:px-8 max-w-[1600px] mx-auto">
-      <HeroSection userName={displayName} currentStreak={currentMaxStreak} />
-      <div className="flex flex-col items-center justify-center py-16">
-        <div className="text-center max-w-md">
-          <div className="mb-6 flex justify-center">
-            <EmptyHabitsIllustration />
-          </div>
-          <h2 className="text-2xl font-bold mb-4">Welcome to HabitFlow!</h2>
-          <p className="text-muted-foreground mb-8">
-            Start building flexible habits, mastering your cashflow, and achieving your goals.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <button onClick={() => void onLoadDemo()} className="px-6 py-3 bg-primary text-primary-foreground rounded-xl font-medium hover:bg-primary/90 transition-colors">
-              Load Demo Data
-            </button>
-            <button onClick={onStartFresh} className="px-6 py-3 bg-secondary text-secondary-foreground rounded-xl font-medium hover:bg-secondary/80 transition-colors">
-              Start Fresh
-            </button>
-          </div>
-        </div>
+    <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-4">
+      <h2 className="text-sm font-semibold">Set up your first habit</h2>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="outline" onClick={() => void onLoadDemo()}>Load demo data</Button>
+        <Button type="button" size="sm" onClick={onStartFresh}>Start fresh</Button>
       </div>
-      <div className="mt-8">{isTasksEnabled && <TodayTasksWidget isHydrated={true} />}</div>
-    </div>
+    </section>
   );
 }
 
-export function DashboardHeaderBar(params: {
+export function DashboardHeaderBar({
+  greeting, firstName, todayDisplay, currentMaxStreak, streakShield, onOpenCapture, onOpenLiveVoice,
+}: {
   greeting: string;
   firstName?: string;
   todayDisplay: string;
   currentMaxStreak: number;
   streakShield: number;
+  onOpenCapture: () => void;
+  onOpenLiveVoice: () => void;
+}) {
+  return (
+    <header className="tour-hero-section flex flex-col gap-4 border-b border-border pb-5 md:flex-row md:items-end md:justify-between">
+      <div className="min-w-0">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Today</h1>
+        <p className="mt-1.5 break-words text-sm text-muted-foreground">
+          {todayDisplay}<span aria-hidden="true"> · </span>{greeting}{firstName ? `, ${firstName}` : ''}
+        </p>
+        {(currentMaxStreak > 0 || streakShield > 0) && (
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums text-muted-foreground">
+            {currentMaxStreak > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <Flame className="size-4 text-warning" aria-hidden="true" /> {currentMaxStreak}-day streak
+              </span>
+            )}
+            {streakShield > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <Shield className="size-4 text-info" aria-hidden="true" /> {streakShield} {streakShield === 1 ? 'shield' : 'shields'}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" onClick={onOpenCapture} className="min-h-11">
+          <Sparkles aria-hidden="true" /> Quick capture
+        </Button>
+        <Button type="button" variant="outline" onClick={onOpenLiveVoice} className="min-h-11">
+          <AudioWaveform aria-hidden="true" /> Live voice
+        </Button>
+      </div>
+    </header>
+  );
+}
+
+export function DashboardOverviewControls({ isFinanceEnabled, isFitnessEnabled, workspaceLens, onSelectLens }: {
   isFinanceEnabled: boolean;
   isFitnessEnabled: boolean;
   workspaceLens: WorkspaceLens;
   onSelectLens: (lens: WorkspaceLens) => void;
-  onOpenLiveVoice?: () => void;
 }) {
-  const { greeting, firstName, todayDisplay, currentMaxStreak, streakShield, isFinanceEnabled, isFitnessEnabled, workspaceLens, onSelectLens, onOpenLiveVoice } = params;
-  const lensTabs: Array<{ id: WorkspaceLens; label: string }> = [
-    { id: 'all', label: 'All Life OS' },
-    { id: 'habits', label: 'Habits & Focus' },
-    ...(isFitnessEnabled ? [{ id: 'fitness' as const, label: 'Body & Fitness' }] : []),
-    ...(isFinanceEnabled ? [{ id: 'finance' as const, label: 'Finance & Cashflow' }] : []),
+  const lenses: { id: WorkspaceLens; label: string }[] = [
+    { id: 'all', label: 'All' },
+    { id: 'habits', label: 'Habits' },
+    ...(isFitnessEnabled ? [{ id: 'fitness' as const, label: 'Fitness' }] : []),
+    ...(isFinanceEnabled ? [{ id: 'finance' as const, label: 'Finance' }] : []),
   ];
 
   return (
-    <header className="surface-card px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 tour-hero-section">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-foreground truncate">
-            {greeting}{firstName ? `, ${firstName}` : ''}
-          </h1>
-          <span className="text-xs text-muted-foreground font-mono">· {todayDisplay}</span>
-        </div>
-        <p className="text-xs text-muted-foreground font-mono tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-          <span className="inline-flex items-center gap-1">
-            <Flame className="w-3.5 h-3.5 text-amber-500" />
-            <strong className="text-foreground">{currentMaxStreak}d</strong> streak
-          </span>
-          {streakShield > 0 && (
-            <span className="inline-flex items-center gap-1">
-              · <Shield className="w-3.5 h-3.5 text-cyan-500" />
-              <strong className="text-foreground">{streakShield}</strong> shields
-            </span>
-          )}
-        </p>
-      </div>
-
+    <div className="flex flex-wrap items-center justify-between gap-3">
       {(isFinanceEnabled || isFitnessEnabled) && (
-        <div role="tablist" aria-label="Dashboard workspace lens" className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted self-start lg:self-center shrink-0 overflow-x-auto max-w-full">
-          {lensTabs.map((lens) => (
-            <button
-              key={lens.id}
+        <div role="group" aria-label="Overview filter" className="flex flex-wrap gap-1">
+          {lenses.map(({ id, label }) => (
+            <Button
+              key={id}
               type="button"
-              role="tab"
-              aria-selected={workspaceLens === lens.id}
-              onClick={() => onSelectLens(lens.id)}
-              className={`min-h-[36px] px-3 text-xs font-semibold rounded-lg transition-all whitespace-nowrap ${
-                workspaceLens === lens.id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              }`}
+              size="sm"
+              variant={workspaceLens === id ? 'secondary' : 'ghost'}
+              aria-pressed={workspaceLens === id}
+              onClick={() => onSelectLens(id)}
             >
-              {lens.label}
-            </button>
+              {label}
+            </Button>
           ))}
         </div>
       )}
-
-      <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
-        {onOpenLiveVoice && (
-          <button
-            type="button"
-            onClick={onOpenLiveVoice}
-            className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-xl border border-primary/25 bg-primary/10 text-primary hover:bg-primary/15 text-xs font-semibold transition-colors whitespace-nowrap"
-          >
-            <AudioWaveform className="w-3.5 h-3.5" />
-            <span>Live Voice</span>
-          </button>
-        )}
-        <MoodCheckIn compact />
-      </div>
-    </header>
+      <MoodCheckIn compact />
+    </div>
   );
 }

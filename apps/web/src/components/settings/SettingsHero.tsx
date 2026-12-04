@@ -1,6 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import Image from 'next/image';
 import { Shield, Camera, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getAvatarById } from '@/lib/avatars';
@@ -47,9 +48,11 @@ export function SettingsHero({
                             'relative h-20 w-20 sm:h-22 sm:w-22 rounded-full ring-2 ring-border overflow-hidden transition-transform group-hover:scale-[1.03] flex items-center justify-center bg-gradient-to-br',
                             currentAvatar.bgGradient
                         )}>
-                            <img
+                            <Image
                                 src={currentAvatar.src}
                                 alt={currentAvatar.name}
+                                width={72}
+                                height={72}
                                 className="h-16 w-16 sm:h-18 sm:w-18 object-contain"
                             />
                         </div>

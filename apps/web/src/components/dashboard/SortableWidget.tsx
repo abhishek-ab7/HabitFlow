@@ -3,7 +3,7 @@
 import React from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripHorizontal, Pin, EyeOff, Maximize2, Lock, Unlock } from 'lucide-react';
+import { GripHorizontal, EyeOff, Maximize2, Lock, Unlock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface SortableWidgetProps {

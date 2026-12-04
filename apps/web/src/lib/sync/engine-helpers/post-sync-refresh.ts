@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { SyncLogFn } from './realtime-registrar';
 
 async function runStoreRefresh(
@@ -23,6 +22,7 @@ export async function refreshStoresAfterSync(
   log: SyncLogFn
 ): Promise<void> {
   const details = report?.details ?? {};
+  const deletionsPulled = getPulledCount(details, 'sync_deletions') > 0;
 
   if (getPulledCount(details, 'Finance') > 0) {
     await runStoreRefresh(
@@ -40,7 +40,7 @@ export async function refreshStoresAfterSync(
     );
   }
 
-  if (getPulledCount(details, 'habits') + getPulledCount(details, 'completions') > 0) {
+  if (deletionsPulled || getPulledCount(details, 'habits') + getPulledCount(details, 'completions') > 0) {
     await runStoreRefresh(
       'habits',
       async () => (await import('@/lib/stores/habit-store')).useHabitStore.getState().loadHabits(true),
@@ -48,7 +48,7 @@ export async function refreshStoresAfterSync(
     );
   }
 
-  if (getPulledCount(details, 'tasks') > 0) {
+  if (deletionsPulled || getPulledCount(details, 'tasks') > 0) {
     await runStoreRefresh(
       'tasks',
       async () => (await import('@/lib/stores/task-store')).useTaskStore.getState().loadTasks(true),
@@ -56,7 +56,7 @@ export async function refreshStoresAfterSync(
     );
   }
 
-  if (getPulledCount(details, 'goals') + getPulledCount(details, 'milestones') > 0) {
+  if (deletionsPulled || getPulledCount(details, 'goals') + getPulledCount(details, 'milestones') > 0) {
     await runStoreRefresh(
       'goals',
       async () => {

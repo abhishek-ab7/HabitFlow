@@ -1,17 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { motion } from 'framer-motion';
-import { 
-  TrendingUp, 
-  Percent, 
-  Clock, 
-  Brain,
-  AlertTriangle,
-  Lightbulb,
-  CheckCircle2,
-  Calendar
-} from 'lucide-react';
+import { TrendingUp, Percent, Clock, Brain, Lightbulb, CheckCircle2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useHabitStore } from '@/lib/stores/habit-store';
 import { useTaskStore } from '@/lib/stores/task-store';
@@ -230,12 +220,12 @@ function StreakTaskCorrelationCard({
 }
 
 export function PredictiveAnalytics() {
-  const { habits, completions } = useHabitStore();
+  const { completions } = useHabitStore();
   const { tasks } = useTaskStore();
 
   const statistics = useMemo(
     () => computePredictiveStatistics(tasks, completions),
-    [habits, completions, tasks]
+    [completions, tasks]
   );
 
   return (

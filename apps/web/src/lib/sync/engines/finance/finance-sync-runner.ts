@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { EntityTable } from 'dexie';
 import { logger } from '@/lib/logger';
 import {

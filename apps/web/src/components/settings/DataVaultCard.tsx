@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import {
   Database,
   Download,
@@ -354,7 +354,6 @@ function useDataVaultController() {
   const [isDecrypting, setIsDecrypting] = useState(false);
   const [restorePreview, setRestorePreview] = useState<RestorePreviewData | null>(null);
   const [isRestoring, setIsRestoring] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const runCsvExport = async (
     exportKey: string,
@@ -485,7 +484,8 @@ async function readBackupFileSelection(file: File): Promise<
 
   // 3. Restore handler: Validate & preview before write
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
 
     try {
@@ -499,7 +499,7 @@ async function readBackupFileSelection(file: File): Promise<
     } catch (err: any) {
       toast.error(err.message || 'Could not parse backup file');
     } finally {
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      input.value = '';
     }
   };
 
@@ -557,7 +557,6 @@ async function readBackupFileSelection(file: File): Promise<
     restorePreview,
     setRestorePreview,
     isRestoring,
-    fileInputRef,
     handleExportTransactionsCSV,
     handleExportFriendsDebtCSV,
     handleExportHabitsCSV,
@@ -738,7 +737,6 @@ function FullDatabaseBackupSection({ v }: { v: ReturnType<typeof useDataVaultCon
 
         <div className="relative w-full">
           <input
-            ref={v.fileInputRef}
             type="file"
             accept=".json"
             onChange={v.handleFileSelected}

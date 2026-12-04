@@ -1,13 +1,13 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { createClient } from "@/lib/supabase/client"
+import { getSupabaseClient } from "@/lib/supabase/client"
 import { isAIEnabled } from "@/lib/ai-features-flag"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { Calendar as CalendarIcon, Flag, Target, Sparkles, X, Plus, CheckCircle2, Circle, Trash2, Loader2 } from "lucide-react"
+import { Calendar as CalendarIcon, Flag, Target, Sparkles, Plus, CheckCircle2, Circle, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner"
 import type { Database } from "@/lib/supabase/types"
 import { useTaskStore } from "@/lib/stores/task-store"
@@ -424,13 +424,6 @@ function useEditTaskForm(task: Task, isOpen: boolean, onOpenChange: (open: boole
 
     const { editTask, addTask, removeTask, toggleTaskComplete, tasks } = useTaskStore()
     const [goals, setGoals] = useState<Goal[]>([])
-    const supabase = createClient()
-
-    const fetchGoals = async () => {
-        const { data } = await supabase.from("goals").select("*").eq("is_archived", false).order("title")
-        if (data) setGoals(data)
-    }
-
     useEffect(() => {
         if (!isOpen) return
         setTitle(task.title)
@@ -443,7 +436,11 @@ function useEditTaskForm(task: Task, isOpen: boolean, onOpenChange: (open: boole
         setEstimatedTime(task.estimatedTime ?? 0)
         setActualTime(task.actualTime ?? 0)
         setRecurrenceRule(task.recurrenceRule || "")
-        fetchGoals()
+        let active = true
+        void getSupabaseClient().from("goals").select("*").eq("is_archived", false).order("title").then(({ data }) => {
+            if (active && data) setGoals(data)
+        })
+        return () => { active = false }
     }, [isOpen, task])
 
     const subtasks = tasks.filter(t => t.parentTaskId === task.id && t.status !== 'archived')

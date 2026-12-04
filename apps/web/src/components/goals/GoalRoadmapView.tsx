@@ -2,18 +2,8 @@
 
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { format, differenceInDays } from 'date-fns';
-import { 
-  CheckCircle2, 
-  Circle, 
-  Calendar, 
-  Heart, 
-  Sparkles, 
-  ShieldCheck, 
-  Flame,
-  ArrowRight,
-  TrendingUp
-} from 'lucide-react';
+import { format } from 'date-fns';
+import { CheckCircle2, Circle, Calendar, Sparkles, Flame, TrendingUp } from 'lucide-react';
 import { useHabitStore } from '@/lib/stores/habit-store';
 import { useFeedback } from '@/hooks/use-feedback';
 import { Badge } from '@/components/ui/badge';

@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import dns from 'dns/promises';
 import { getSupabaseAdmin } from './supabase-admin';
 import { hashToken } from './auth';
-import { MCP_BASE_URL, MCP_ENDPOINT, MCP_SCOPES, type McpScope } from './config';
+import { MCP_ENDPOINT } from './config';
 
 export interface OAuthConfig {
   clientId: string;

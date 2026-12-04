@@ -26,6 +26,9 @@ import {
   type SyncTriggerDomain,
 } from '@habitflow/controllers';
 import {
+  applyPendingDeletions,
+  clearCoreSyncCursors,
+  createKvDeletionJournal,
   createSyncEngine,
   type SyncEngineInstance,
   type SyncStatus,
@@ -142,6 +145,7 @@ export function MobileAppProvider({
     let active = true;
     const { opened, lifecycle } = runtimeObjects;
     const supabase = getMobileSupabaseClient();
+    const deletionJournal = createKvDeletionJournal(opened.kv);
 
     const dispatchSync = (domain: SyncTriggerDomain = 'all'): void => {
       const engine = syncEngineRef.current;
@@ -156,6 +160,12 @@ export function MobileAppProvider({
       kv: opened.kv,
       getUserId: () => userIdRef.current,
       triggerSync: dispatchSync,
+      async recordPermanentDeletion(table, ids) {
+        const accountId = userIdRef.current;
+        if (accountId) {
+          await deletionJournal.add(accountId, ids.map((id) => ({ table, id })));
+        }
+      },
     });
 
     const engine = createSyncEngine({
@@ -163,6 +173,7 @@ export function MobileAppProvider({
       kv: opened.kv,
       network: lifecycle,
       supabase,
+      deletionJournal,
       logger: {
         info: (message, ...args) => {
           if (__DEV__) console.info(message, ...args);
@@ -177,6 +188,9 @@ export function MobileAppProvider({
         if (active) {
           await hydrateAllStores();
         }
+      },
+      onSyncComplete: () => {
+        if (active) void hydrateAllStores();
       },
     });
     syncEngineRef.current = engine;
@@ -199,12 +213,15 @@ export function MobileAppProvider({
       userIdRef.current = nextUserId;
       setUserId(nextUserId);
       setUserEmail(nextEmail);
-      engine.setUserId(nextUserId);
 
       if (nextUserId) {
         setIsOfflineDemo(false);
+        await applyPendingDeletions(opened.db, deletionJournal, nextUserId);
+        if (!active || userIdRef.current !== nextUserId) return;
         await hydrateAllStores();
       }
+      engine.setUserId(nextUserId);
+      if (nextUserId) void engine.syncAll();
     };
 
     void (async () => {
@@ -257,6 +274,8 @@ export function MobileAppProvider({
 
   const clearAllLocalData = useCallback(async (): Promise<void> => {
     await runtimeObjects.opened.db.clearAll();
+    const accountId = userIdRef.current;
+    if (accountId) await clearCoreSyncCursors(runtimeObjects.opened.kv, accountId);
     resetAllStores();
     runtimeObjects.notifier.info('Local data cleared');
   }, [runtimeObjects]);

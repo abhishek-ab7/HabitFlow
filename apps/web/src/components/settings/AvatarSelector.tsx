@@ -1,6 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import Image from 'next/image';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { Avatar, AVATARS } from '@/lib/avatars';
@@ -57,9 +58,11 @@ export function AvatarSelector({
                                     "w-20 h-20 rounded-full flex items-center justify-center text-4xl shadow-lg relative z-10 bg-gradient-to-br",
                                     avatar.bgGradient
                                 )}>
-                                    <img
+                                    <Image
                                         src={avatar.src}
                                         alt={avatar.name}
+                                        width={64}
+                                        height={64}
                                         className="w-16 h-16 object-contain drop-shadow-md"
                                     />
                                     {selectedAvatarId === avatar.id && (

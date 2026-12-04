@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import { motion } from 'framer-motion';
 import { Mail, Lock, Loader2, Eye, EyeOff, User } from 'lucide-react';
 import { useAuth } from '@/providers/auth-provider';
@@ -170,6 +170,7 @@ export function AuthForm() {
   const [fullName, setFullName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const fieldId = useId();
 
   useEffect(() => {
     if (isAuthenticated) router.push(redirectedFrom);
@@ -239,8 +240,10 @@ export function AuthForm() {
             {/* Full Name — signup only */}
             {mode === 'signup' && (
               <div className="relative">
+                <label className="sr-only" htmlFor={`${fieldId}-name`}>Full name</label>
                 <User className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
                 <Input
+                  id={`${fieldId}-name`}
                   type="text"
                   placeholder="Full name"
                   value={fullName}
@@ -253,8 +256,10 @@ export function AuthForm() {
             )}
 
             <div className="relative">
+              <label className="sr-only" htmlFor={`${fieldId}-email`}>Email address</label>
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
               <Input
+                id={`${fieldId}-email`}
                 type="email"
                 placeholder="Email address"
                 value={email}
@@ -268,13 +273,15 @@ export function AuthForm() {
 
             {mode !== 'reset' && (
               <div className="relative">
+                <label className="sr-only" htmlFor={`${fieldId}-password`}>Password</label>
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
                 <Input
+                  id={`${fieldId}-password`}
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="pl-10 pr-10"
+                  className="pl-10 pr-12"
                   required
                   disabled={isLoading}
                   minLength={6}
@@ -282,8 +289,11 @@ export function AuthForm() {
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  aria-label="Show password"
+                  aria-pressed={showPassword}
+                  aria-controls={`${fieldId}-password`}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>

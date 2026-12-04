@@ -121,11 +121,12 @@ export const useGoalStore = create<GoalStoreState>((set, get) => ({
   },
 
   deleteGoal: async (id) => {
-    const { db } = getControllersRuntime();
+    const { db, recordPermanentDeletion } = getControllersRuntime();
     const childMilestoneIds = get()
       .milestones.filter((m) => m.goalId === id)
       .map((m) => m.id);
 
+    await recordPermanentDeletion?.('goals', [id]);
     await db.transaction(['goals', 'milestones'], async () => {
       await db.getTable<Goal>('goals').delete(id);
       if (childMilestoneIds.length > 0) {

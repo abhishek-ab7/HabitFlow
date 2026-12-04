@@ -25,7 +25,11 @@ vi.mock('framer-motion', () => {
       get: (_target, prop) => {
         return ({ children, ...props }: any) => {
           // Filter out framer-motion specific props to prevent DOM warnings
-          const { transition, initial, animate, exit, ...domProps } = props;
+          const domProps = { ...props };
+          delete domProps.transition;
+          delete domProps.initial;
+          delete domProps.animate;
+          delete domProps.exit;
           const Tag = prop as any;
           return <Tag {...domProps}>{children}</Tag>;
         };

@@ -14,8 +14,6 @@ import {
   getAllCompletionsInRange,
   reorderHabits,
   seedDemoData,
-  cleanupDuplicateCompletions,
-  cleanupDuplicateHabits,
   updateCompletionNote,
   updateCompletionValue,
 } from '../db';
@@ -280,7 +278,7 @@ export const useHabitStore = create<HabitState>((set, get) => ({
     // Sync to cloud
     try {
       const syncEngine = getSyncEngine();
-      await syncEngine.deleteHabit(id);
+      await syncEngine.syncAll();
     } catch (error) {
       console.error('Failed to sync habit deletion:', error);
     }

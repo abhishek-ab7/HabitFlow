@@ -1,20 +1,17 @@
 'use client';
 
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { AlertCircle, Flame, ShieldAlert, X } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ShieldAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Habit } from '@/lib/types';
-import { useHabitStore } from '@/lib/stores/habit-store';
 
 interface Props {
   habit: Habit;
-  dateStr: string;
   onRecover: () => void;
   onDismiss: () => void;
 }
 
-export function StreakRecoveryPrompt({ habit, dateStr, onRecover, onDismiss }: Props) {
+export function StreakRecoveryPrompt({ habit, onRecover, onDismiss }: Props) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 10, scale: 0.95 }}

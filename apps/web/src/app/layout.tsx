@@ -84,7 +84,7 @@ export default function RootLayout({
               <AppStartupGate>
                 <div className="relative flex min-h-screen flex-col pb-16 md:pb-0">
                   <Header />
-                  <main className="flex-1">
+                  <main id="main-content" tabIndex={-1} className="flex-1 scroll-mt-28">
                     {children}
                   </main>
                   <MobileNav />

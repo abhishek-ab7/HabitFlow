@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { db, cleanupDuplicateGoals, cleanupDuplicateCompletions, cleanupDuplicateHabits } from '@/lib/db';
 import { countAllDuplicates } from '@/lib/cleanup';
 import type { Habit } from '@/lib/types';

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { timingSafeCheck, hashToken, hasScope, create401Response, create403Response } from '../auth';
 import { verifyPkce, isPrivateOrReservedIp } from '../oauth';
 import { OAUTH_PRM_URL, ACCEPTED_MCP_RESOURCES, DEFAULT_ALLOWED_ORIGINS, MCP_BASE_URL } from '../config';

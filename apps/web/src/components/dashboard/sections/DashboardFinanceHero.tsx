@@ -54,7 +54,6 @@ function getFinancePaceVisual(isOverBudget: boolean, isAheadOfPace: boolean) {
 }
 
 export function DashboardFinanceHero(params: {
-  bothHeroesVisible: boolean;
   financeSummary: MonthlyFinanceSummary;
   netWorth: number;
   dailyPacePoints: PacePoint[];
@@ -69,17 +68,16 @@ export function DashboardFinanceHero(params: {
   onOpenAskAi: () => void;
 }) {
   const {
-    bothHeroesVisible, financeSummary, netWorth, dailyPacePoints, dueSoonCount, dueSoonTotal,
+    financeSummary, netWorth, dailyPacePoints, dueSoonCount, dueSoonTotal,
     hasBudget, budgetPct, isOverBudget, isAheadOfPace, onOpenQuickExpense, onOpenSms, onOpenAskAi,
   } = params;
-  const colCls = bothHeroesVisible ? 'min-w-[90vw] sm:min-w-[520px] lg:min-w-0 snap-center lg:col-span-6' : 'col-span-1';
   const showSafeToSpend = hasBudget || financeSummary.totalIncome > 0;
   const paceVisual = getFinancePaceVisual(isOverBudget, isAheadOfPace);
   const scaleX = Math.max(0, Math.min(1, (hasBudget ? budgetPct : 30) / 100));
   const paceLeft = Math.min(99, Math.max(1, financeSummary.dayOfMonthProgressPct));
 
   return (
-    <section className={`${colCls} surface-hero p-5 sm:p-6 flex flex-col justify-between gap-4`}>
+    <section className="surface-card flex min-w-0 flex-col justify-between gap-4 p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">

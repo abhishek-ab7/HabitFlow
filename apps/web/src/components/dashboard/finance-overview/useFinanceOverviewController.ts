@@ -15,17 +15,12 @@ export function useFinanceOverviewController() {
   const categories = useFinanceStore((s) => s.categories);
   const accounts = useFinanceStore((s) => s.accounts);
   const transactions = useFinanceStore((s) => s.transactions);
-  const emiTrackers = useFinanceStore((s) => s.emiTrackers);
-  const sipPlans = useFinanceStore((s) => s.sipPlans);
-  const recurringBills = useFinanceStore((s) => s.recurringBills);
-  const commitments = useFinanceStore((s) => s.commitments);
-  const creditCardStatements = useFinanceStore((s) => s.creditCardStatements);
-  const debtRecords = useFinanceStore((s) => s.debtRecords);
   const selectedMonth = useFinanceStore((s) => s.selectedMonth);
   const loadFinanceData = useFinanceStore((s) => s.loadFinanceData);
   const getMonthlySummary = useFinanceStore((s) => s.getMonthlySummary);
   const getNetWorthSummary = useFinanceStore((s) => s.getNetWorthSummary);
-  const getUpcomingFinancialObligations = useFinanceStore((s) => s.getUpcomingFinancialObligations);
+  const due5d = useFinanceStore((s) => s.getUpcomingFinancialObligations(5));
+  const rawDue14d = useFinanceStore((s) => s.getUpcomingFinancialObligations(14));
   const payRecurringBill = useFinanceStore((s) => s.payRecurringBill);
   const payMonthlyEmi = useFinanceStore((s) => s.payMonthlyEmi);
   const payMonthlySip = useFinanceStore((s) => s.payMonthlySip);
@@ -44,16 +39,8 @@ export function useFinanceOverviewController() {
   const summary = getMonthlySummary();
   const netWorth = getNetWorthSummary();
 
-  const due5d = useMemo(
-    () => getUpcomingFinancialObligations(5),
-    [getUpcomingFinancialObligations, transactions, emiTrackers, sipPlans, recurringBills, commitments, accounts, creditCardStatements, debtRecords]
-  );
   const totalDue5d = useMemo(() => due5d.reduce((acc, item) => acc + item.amount, 0), [due5d]);
 
-  const rawDue14d = useMemo(
-    () => getUpcomingFinancialObligations(14),
-    [getUpcomingFinancialObligations, transactions, emiTrackers, sipPlans, recurringBills, commitments, accounts, creditCardStatements, debtRecords]
-  );
   const due5dIds = useMemo(() => new Set(due5d.map((i) => i.id)), [due5d]);
   const due14d = useMemo(() => rawDue14d.filter((item) => !due5dIds.has(item.id)), [rawDue14d, due5dIds]);
   const dueTotal14d = useMemo(() => due14d.reduce((acc, item) => acc + item.amount, 0), [due14d]);

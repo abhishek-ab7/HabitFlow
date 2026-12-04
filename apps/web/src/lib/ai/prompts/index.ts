@@ -388,7 +388,7 @@ Return ONE primary quote with reasoning, plus 0-2 alternatives.`;
 
 // ========== Smart Habit Descriptions ==========
 export function buildHabitDescriptionPrompt(input: HabitDescriptionInput): string {
-  const { habit, userGoals, generateTips } = input;
+  const { habit, userGoals } = input;
   
   return `You are a Health & Productivity expert. Write a compelling, scientifically-backed description for this habit.
 

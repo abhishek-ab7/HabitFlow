@@ -1,5 +1,4 @@
 import { ISynchronizer, SyncReport } from './types';
-import { useSyncStatusStore } from '../stores/sync-status-store';
 import { logger } from '@/lib/logger';
 
 export class SyncCoordinator {
@@ -26,7 +25,6 @@ export class SyncCoordinator {
       return report;
     }
 
-    useSyncStatusStore.getState().setIsSyncing(true);
     let failedDomains = 0;
 
     // Parallel execution with isolation barriers (independent catch blocks)
@@ -68,16 +66,10 @@ export class SyncCoordinator {
     // Evaluate collective degradation metrics
     if (failedDomains === this.synchronizers.length) {
       report.globalStatus = 'failed';
-      useSyncStatusStore.getState().setSyncError('Global synchronization pipeline completely failed.');
     } else if (failedDomains > 0) {
       report.globalStatus = 'degraded';
-      useSyncStatusStore.getState().setSyncError(`Sync partially completed. Degraded domains: ${failedDomains}`);
-    } else {
-      useSyncStatusStore.getState().setLastSyncTime(new Date());
-      useSyncStatusStore.getState().setSyncError(null);
     }
 
-    useSyncStatusStore.getState().setIsSyncing(false);
     return report;
   }
 }

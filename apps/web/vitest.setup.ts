@@ -108,7 +108,7 @@ vi.mock('zustand', async (importOriginal) => {
   const actual = await importOriginal<typeof import('zustand')>();
   
   // Wrap actual.create
-  const createMock = <T>(stateCreator: any) => {
+  const createMock = (stateCreator: any) => {
     const store = actual.create(stateCreator);
     const initialState = store.getState();
     storeResetFns.add(() => {

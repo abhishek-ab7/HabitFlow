@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { db } from '@/lib/db';
 import { logger } from '@/lib/logger';
 import { getLocalIsoDate } from '@/lib/finance/credit-card-cycles';

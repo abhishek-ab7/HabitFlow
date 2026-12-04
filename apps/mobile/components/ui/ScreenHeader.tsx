@@ -56,7 +56,6 @@ export function ScreenHeader({
         {showBack ? (
           <Pressable
             onPress={handleBack}
-            hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Go back"
             android_ripple={{ color: tokens.accent, borderless: true }}
@@ -67,11 +66,11 @@ export function ScreenHeader({
         ) : null}
 
         <View style={styles.titleWrap}>
-          <Text style={[styles.title, { color: tokens.foreground }]} numberOfLines={1}>
+          <Text accessibilityRole="header" style={[styles.title, { color: tokens.foreground }]}>
             {title}
           </Text>
           {subtitle ? (
-            <Text style={[styles.subtitle, { color: tokens.mutedForeground }]} numberOfLines={1}>
+            <Text style={[styles.subtitle, { color: tokens.mutedForeground }]}>
               {subtitle}
             </Text>
           ) : null}
@@ -99,8 +98,8 @@ const styles = StyleSheet.create({
     gap: SPACING.md,
   },
   backBtn: {
-    width: 38,
-    height: 38,
+    width: 48,
+    height: 48,
     borderRadius: RADII.lg,
     borderWidth: 1,
     alignItems: 'center',
@@ -111,13 +110,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
-    fontSize: 20,
+    fontSize: 23,
     fontWeight: '800',
     letterSpacing: -0.3,
   },
   subtitle: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 18,
   },
   rightSlot: {
     flexShrink: 0,

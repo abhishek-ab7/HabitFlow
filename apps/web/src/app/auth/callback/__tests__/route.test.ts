@@ -1,12 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GET } from '../route';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import * as urlValidator from '@/lib/security/url-validator';
-import * as supabaseServer from '@/lib/supabase/server';
 
 // Mock dependencies
 vi.mock('@/lib/security/url-validator', () => ({
-  validateRedirectUrl: vi.fn((origin, path, fallback) => origin + path),
+  validateRedirectUrl: vi.fn((origin, path) => origin + path),
   getValidatedNextPath: vi.fn((params, fallback) => params.get('next') || fallback),
 }));
 

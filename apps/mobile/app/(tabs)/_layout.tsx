@@ -1,179 +1,126 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Tabs, usePathname, useRouter } from 'expo-router';
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  BarChart3,
-  CheckSquare,
-  Dumbbell,
-  LayoutDashboard,
-  LayoutGrid,
-  Plus,
-  Wallet,
-} from 'lucide-react-native';
+import { BarChart3, CheckSquare, Dumbbell, Grid2X2, House, Plus, Wallet } from 'lucide-react-native';
 import { usePlatform, useUserSettingsStore } from '@habitflow/controllers';
+import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { MoreSheet } from '../../components/MoreSheet';
 import { PomodoroFloatingHost } from '../../components/pomodoro';
-import { FloatingQuickActions } from '../../components/FloatingQuickActions';
-import { SwipeableTabShell } from '../../components/SwipeableTabShell';
+import { QuickActionsSheet } from '../../components/QuickActionsSheet';
 
 interface NavSlotProps {
   label: string;
-  active: boolean;
   icon: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
   onPress: () => void;
+  active?: boolean;
+  expanded?: boolean;
+  primary?: boolean;
 }
 
-function NavSlot({ label, active, icon: Icon, onPress }: NavSlotProps) {
+function NavSlot({ label, icon: Icon, onPress, active, expanded, primary }: NavSlotProps) {
   const { tokens } = useAppTheme();
   const color = active ? tokens.primary : tokens.mutedForeground;
   return (
-    <Pressable onPress={onPress} style={styles.slot} accessibilityRole="tab" accessibilityState={{ selected: active }}>
-      <View style={[styles.slotInner, active ? { backgroundColor: tokens.accent } : null]}>
-        <Icon size={20} color={color} strokeWidth={active ? 2.4 : 2} />
-        <Text style={[styles.slotLabel, { color }]} numberOfLines={1}>
-          {label}
-        </Text>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={active === undefined ? 'button' : 'tab'}
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active, expanded }}
+      android_ripple={{ color: tokens.accent }}
+      style={styles.slot}
+    >
+      <View
+        style={[
+          styles.indicator,
+          primary ? { backgroundColor: tokens.primary } : null,
+          active ? { backgroundColor: tokens.accent } : null,
+        ]}
+      >
+        <Icon
+          size={22}
+          color={primary ? tokens.primaryForeground : color}
+          strokeWidth={active || primary ? 2.4 : 2}
+        />
       </View>
+      <Text style={[styles.slotLabel, { color: primary ? tokens.foreground : color }]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
 export default function TabsLayout(): React.JSX.Element {
-  const router = useRouter();
-  const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const { tokens } = useAppTheme();
   const { sensory } = usePlatform();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [captureOpen, setCaptureOpen] = useState(false);
 
-  const settings = useUserSettingsStore((s) => s.settings);
-  const getModuleVisibility = useUserSettingsStore((s) => s.getModuleVisibility);
-  const vis = useMemo(() => getModuleVisibility(), [settings, getModuleVisibility]);
+  const settings = useUserSettingsStore((state) => state.settings);
+  const getModuleVisibility = useUserSettingsStore((state) => state.getModuleVisibility);
+  const visibility = useMemo(() => getModuleVisibility(), [settings, getModuleVisibility]);
+  const rail = width >= 768;
+  const extraTab = visibility.showFinance
+    ? { name: 'finance', label: 'Finance', icon: Wallet }
+    : visibility.showFitness
+      ? { name: 'fitness', label: 'Fitness', icon: Dumbbell }
+      : { name: 'analytics', label: 'Analytics', icon: BarChart3 };
 
-  const swipeRoutes = useMemo(() => {
-    const routes: string[] = ['/'];
-    if (vis.showFitness) routes.push('/fitness');
-    if (vis.showFinance) routes.push('/finance');
-    routes.push('/habits', '/analytics');
-    return routes;
-  }, [vis.showFitness, vis.showFinance]);
-
-  const currentTabRoute = pathname === '/index' ? '/' : pathname;
-
-  const handleSwipe = useCallback(
-    (delta: -1 | 1) => {
-      const idx = swipeRoutes.indexOf(currentTabRoute);
-      if (idx === -1) return;
-      const nextIdx = idx + delta;
-      if (nextIdx < 0 || nextIdx >= swipeRoutes.length) return;
-      sensory.trigger('tap');
-      const target = swipeRoutes[nextIdx];
-      router.replace((target === '/' ? '/(tabs)' : `/(tabs)${target}`) as never);
-    },
-    [currentTabRoute, router, sensory, swipeRoutes]
-  );
-
-  const isHome = pathname === '/' || pathname === '/index';
-  const isSlot2Active = vis.showFitness ? pathname === '/fitness' : pathname === '/habits';
-  const isSlot4Active = vis.showFinance ? pathname === '/finance' : pathname === '/analytics';
-  const isMoreActive =
-    (vis.showFitness && pathname === '/habits') ||
-    (vis.showFinance && pathname === '/analytics') ||
-    pathname === '/tasks' ||
-    pathname === '/goals' ||
-    pathname === '/settings' ||
-    pathname === '/sync-status';
+  const openSheet = (setOpen: (value: boolean) => void) => {
+    sensory.trigger('tap');
+    setOpen(true);
+  };
 
   return (
-    <SwipeableTabShell
-      onSwipeNext={() => handleSwipe(1)}
-      onSwipePrev={() => handleSwipe(-1)}
-    >
+    <>
       <Tabs
+        backBehavior="history"
         screenOptions={{
           headerShown: false,
+          tabBarPosition: rail ? 'left' : 'bottom',
           sceneStyle: { backgroundColor: tokens.background },
         }}
-        tabBar={() => (
-          <View
-            style={[
-              styles.barOuter,
-              {
-                backgroundColor: tokens.card,
-                borderTopColor: tokens.border,
-                paddingBottom: Math.max(insets.bottom, 8),
-              },
-            ]}
-          >
-            <View style={styles.barRow}>
-              <NavSlot
-                label="Home"
-                active={isHome}
-                icon={LayoutDashboard}
-                onPress={() => router.replace('/(tabs)')}
-              />
+        tabBar={({ state, navigation }) => {
+          const selected = state.routes[state.index]?.name;
+          const select = (name: string) => {
+            const route = state.routes.find((item) => item.name === name);
+            if (!route) return;
+            const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+            if (event.defaultPrevented || selected === name) return;
+            sensory.trigger('tap');
+            navigation.navigate(name);
+          };
 
-              {vis.showFitness ? (
-                <NavSlot
-                  label="Fitness"
-                  active={isSlot2Active}
-                  icon={Dumbbell}
-                  onPress={() => router.replace('/(tabs)/fitness')}
-                />
-              ) : (
-                <NavSlot
-                  label="Habits"
-                  active={isSlot2Active}
-                  icon={CheckSquare}
-                  onPress={() => router.replace('/(tabs)/habits')}
-                />
-              )}
-
-              <View style={styles.fabSlot}>
-                <Pressable
-                  onPress={() => router.push('/capture')}
-                  accessibilityRole="button"
-                  accessibilityLabel="Quick Capture"
-                  style={[
-                    styles.fab,
-                    {
-                      backgroundColor: tokens.primary,
-                      borderColor: tokens.background,
-                    },
-                  ]}
-                >
-                  <Plus size={26} color={tokens.primaryForeground} strokeWidth={2.6} />
-                </Pressable>
-                <Text style={[styles.fabLabel, { color: tokens.mutedForeground }]}>Capture</Text>
+          return (
+            <View
+              style={[
+                styles.bar,
+                rail ? styles.rail : styles.bottom,
+                {
+                  backgroundColor: tokens.card,
+                  borderColor: tokens.border,
+                  paddingTop: rail ? insets.top + SPACING.md : SPACING.xs,
+                  paddingBottom: Math.max(insets.bottom, SPACING.sm),
+                  paddingLeft: insets.left + SPACING.xs,
+                  paddingRight: rail ? SPACING.xs : insets.right + SPACING.xs,
+                },
+              ]}
+            >
+              {!rail ? <PomodoroFloatingHost /> : null}
+              <View style={rail ? styles.railItems : styles.barItems}>
+                <NavSlot label="Home" active={selected === 'index'} icon={House} onPress={() => select('index')} />
+                <NavSlot label="Habits" active={selected === 'habits'} icon={CheckSquare} onPress={() => select('habits')} />
+                <NavSlot label="Capture" primary expanded={captureOpen} icon={Plus} onPress={() => openSheet(setCaptureOpen)} />
+                <NavSlot label={extraTab.label} active={selected === extraTab.name} icon={extraTab.icon} onPress={() => select(extraTab.name)} />
+                <NavSlot label="More" expanded={moreOpen} icon={Grid2X2} onPress={() => openSheet(setMoreOpen)} />
               </View>
-
-              {vis.showFinance ? (
-                <NavSlot
-                  label="Finance"
-                  active={isSlot4Active}
-                  icon={Wallet}
-                  onPress={() => router.replace('/(tabs)/finance')}
-                />
-              ) : (
-                <NavSlot
-                  label="Analytics"
-                  active={isSlot4Active}
-                  icon={BarChart3}
-                  onPress={() => router.replace('/(tabs)/analytics')}
-                />
-              )}
-
-              <NavSlot
-                label="More"
-                active={isMoreActive}
-                icon={LayoutGrid}
-                onPress={() => setMoreOpen(true)}
-              />
+              {rail ? <PomodoroFloatingHost compact /> : null}
             </View>
-          </View>
-        )}
+          );
+        }}
       >
         <Tabs.Screen name="index" />
         <Tabs.Screen name="fitness" />
@@ -181,65 +128,62 @@ export default function TabsLayout(): React.JSX.Element {
         <Tabs.Screen name="habits" />
         <Tabs.Screen name="analytics" />
       </Tabs>
-
-      <PomodoroFloatingHost />
-      <FloatingQuickActions />
-      <MoreSheet visible={moreOpen} onClose={() => setMoreOpen(false)} />
-    </SwipeableTabShell>
+      <MoreSheet
+        visible={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        primaryDestination={extraTab.name}
+      />
+      <QuickActionsSheet
+        visible={captureOpen}
+        showFinance={visibility.showFinance}
+        onClose={() => setCaptureOpen(false)}
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  barOuter: {
-    borderTopWidth: 1,
-    paddingTop: 6,
-    elevation: 12,
+  bar: {
+    gap: SPACING.xs,
   },
-  barRow: {
+  bottom: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  rail: {
+    width: 112,
+    borderRightWidth: StyleSheet.hairlineWidth,
+  },
+  barItems: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-around',
-    height: 58,
-    paddingHorizontal: 6,
+    alignItems: 'stretch',
+  },
+  railItems: {
+    gap: SPACING.xs,
   },
   slot: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 0,
+    minHeight: 56,
+    minWidth: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    height: '100%',
+    gap: 2,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+    borderRadius: RADII.md,
+    overflow: 'hidden',
   },
-  slotInner: {
+  indicator: {
+    minWidth: 48,
+    minHeight: 32,
+    borderRadius: RADII.full,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    gap: 3,
   },
   slotLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
-  },
-  fabSlot: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    height: '100%',
-    paddingBottom: 2,
-  },
-  fab: {
-    position: 'absolute',
-    top: -18,
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-  },
-  fabLabel: {
-    fontSize: 10,
-    fontWeight: '700',
+    textAlign: 'center',
   },
 });

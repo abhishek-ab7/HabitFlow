@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 export function str(v: unknown, fallback = ''): string {
   return v ? String(v) : fallback;
 }

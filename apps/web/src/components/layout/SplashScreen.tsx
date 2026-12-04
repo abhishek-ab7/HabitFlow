@@ -2,11 +2,7 @@
 
 import { motion } from 'framer-motion';
 
-interface SplashScreenProps {
-  theme?: string;
-}
-
-export function SplashScreen({ theme }: SplashScreenProps) {
+export function SplashScreen() {
   return (
     <div
       className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-background transition-colors duration-300"

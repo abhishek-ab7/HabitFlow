@@ -67,3 +67,5 @@ export {
 export { FitnessSyncEngine, type FitnessSyncDeps } from './engines/fitness-sync';
 
 export { createSyncEngine, REALTIME_SUPABASE_TABLES } from './sync-engine';
+export * from './permanent-deletions';
+export * from './sync-pages';

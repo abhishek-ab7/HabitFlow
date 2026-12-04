@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 // =============================================
 // CONFLICT RESOLUTION UTILITY
 // =============================================

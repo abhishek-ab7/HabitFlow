@@ -236,15 +236,14 @@ function useThemeCallbacks() {
     [setAccentOverride]
   );
 
-  return { theme, setTheme, resolvedTheme, colorTheme, setColorTheme, accentOverride, setAccentOverride, resetAppearance, accent, setAccent };
+  return useMemo<ThemeContextType>(
+    () => ({ theme, setTheme, resolvedTheme, colorTheme, setColorTheme, accentOverride, setAccentOverride, resetAppearance, accent, setAccent }),
+    [theme, setTheme, resolvedTheme, colorTheme, setColorTheme, accentOverride, setAccentOverride, resetAppearance, accent, setAccent]
+  );
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const value = useThemeCallbacks();
-  const contextValue = useMemo<ThemeContextType>(() => value, [
-    value.theme, value.setTheme, value.resolvedTheme, value.colorTheme, value.setColorTheme,
-    value.accentOverride, value.setAccentOverride, value.resetAppearance, value.accent, value.setAccent,
-  ]);
+  const contextValue = useThemeCallbacks();
 
   return <ThemeContext.Provider value={contextValue}>{children}</ThemeContext.Provider>;
 }

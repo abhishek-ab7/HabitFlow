@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useSyncStatusStore } from '@/lib/stores/sync-status-store';
 import { FinanceSyncEngine } from '../engines/finance-sync';
 import { FitnessSyncEngine } from '../engines/fitness-sync';

@@ -1,12 +1,12 @@
 import React, { useCallback, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Check, ChevronRight, ListTodo } from 'lucide-react-native';
+import { ChevronRight } from 'lucide-react-native';
 import { getIstIsoDate, type Priority, type Task } from '@habitflow/core';
 import { usePlatform, useTaskStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { Button, Card, EmptyState, SectionHeader } from '../ui';
+import { Button, SectionHeader } from '../ui';
 
 const MAX_DASHBOARD_TASKS = 4;
 
@@ -39,21 +39,18 @@ export function TodayTasksCard({
   const toggleTask = useTaskStore((s) => s.toggleTask);
 
   const pendingTasks = useMemo(() => {
-    const open = tasks.filter((t) => t.status !== 'archived' && t.status !== 'done');
+    const open = tasks.filter((task) =>
+      task.status !== 'archived' && task.status !== 'done' &&
+      (!task.due_date || task.due_date.slice(0, 10) <= todayIso)
+    );
     return [...open]
       .sort((a, b) => {
         const aDue = a.due_date?.slice(0, 10) ?? '9999-12-31';
         const bDue = b.due_date?.slice(0, 10) ?? '9999-12-31';
         if (aDue !== bDue) return aDue.localeCompare(bDue);
         return PRIORITY_WEIGHT[a.priority] - PRIORITY_WEIGHT[b.priority];
-      })
-      .slice(0, MAX_DASHBOARD_TASKS);
-  }, [tasks]);
-
-  const totalOpen = useMemo(
-    () => tasks.filter((t) => t.status !== 'archived' && t.status !== 'done').length,
-    [tasks]
-  );
+      });
+  }, [tasks, todayIso]);
 
   const handleToggle = useCallback(
     async (taskId: string) => {
@@ -74,17 +71,18 @@ export function TodayTasksCard({
   };
 
   return (
-    <Card style={styles.card}>
+    <View style={styles.section}>
       <SectionHeader
         title="Today's Tasks"
         subtitle={
-          totalOpen > 0 ? `${totalOpen} pending task${totalOpen === 1 ? '' : 's'}` : 'All caught up'
+          pendingTasks.length > 0 ? `${pendingTasks.length} open` : undefined
         }
         action={
           <Button
-            label="See All"
+            label="All tasks"
             variant="ghost"
             size="sm"
+            style={styles.headerAction}
             rightIcon={<ChevronRight size={14} color={tokens.primary} />}
             textStyle={{ color: tokens.primary }}
             onPress={() => router.push('/tasks')}
@@ -93,25 +91,19 @@ export function TodayTasksCard({
       />
 
       {pendingTasks.length === 0 ? (
-        <EmptyState
-          icon={<ListTodo size={24} color={tokens.info} />}
-          title="No pending tasks"
-          subtitle="Capture a task or open your task board to plan your day."
-          ctaLabel="Open Tasks"
-          onCtaPress={() => router.push('/tasks')}
-          style={styles.empty}
-        />
+        <Text style={[styles.empty, { color: tokens.mutedForeground, borderColor: tokens.border }]}>
+          No tasks due today.
+        </Text>
       ) : (
         <View style={styles.list}>
-          {pendingTasks.map((task) => {
+          {pendingTasks.slice(0, MAX_DASHBOARD_TASKS).map((task) => {
             const dueBadge = getDueBadge(task, todayIso);
-            const isDone = task.status === 'done';
             return (
               <Pressable
                 key={task.id}
                 onPress={() => void handleToggle(task.id)}
                 accessibilityRole="checkbox"
-                accessibilityState={{ checked: isDone }}
+                accessibilityState={{ checked: false }}
                 accessibilityLabel={`Complete task ${task.title}`}
                 android_ripple={{ color: tokens.accent }}
                 style={[
@@ -124,17 +116,12 @@ export function TodayTasksCard({
                     styles.checkCircle,
                     {
                       borderColor: priorityColor(task.priority),
-                      backgroundColor: isDone ? tokens.primary : 'transparent',
                     },
                   ]}
-                >
-                  {isDone ? (
-                    <Check size={12} color={tokens.primaryForeground} strokeWidth={3} />
-                  ) : null}
-                </View>
+                />
 
                 <View style={styles.info}>
-                  <Text style={[styles.taskTitle, { color: tokens.foreground }]} numberOfLines={1}>
+                  <Text style={[styles.taskTitle, { color: tokens.foreground }]}>
                     {task.title}
                   </Text>
                 </View>
@@ -169,16 +156,19 @@ export function TodayTasksCard({
           })}
         </View>
       )}
-    </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    gap: SPACING.md,
+  section: {
+    gap: SPACING.xs,
   },
+  headerAction: { minHeight: 48, paddingHorizontal: SPACING.xs },
   empty: {
-    paddingVertical: SPACING.lg,
+    paddingBottom: SPACING.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    fontSize: 14,
   },
   list: {
     gap: SPACING.sm,
@@ -188,7 +178,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: SPACING.md,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm + 3,
+    paddingVertical: SPACING.sm,
+    minHeight: 48,
     borderRadius: RADII.lg,
     borderWidth: 1,
     overflow: 'hidden',

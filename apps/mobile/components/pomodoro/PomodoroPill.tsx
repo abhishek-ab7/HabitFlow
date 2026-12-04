@@ -1,6 +1,5 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Pause, Play, Sparkles, Timer } from 'lucide-react-native';
 import { formatPomodoroTime, type PomodoroMode } from '@habitflow/controllers';
@@ -45,6 +44,7 @@ export const ALL_POMODORO_MODES: PomodoroMode[] = [
 ];
 
 export interface PomodoroPillProps {
+  compact?: boolean;
   mode: PomodoroMode;
   timeLeft: number;
   isRunning: boolean;
@@ -55,6 +55,7 @@ export interface PomodoroPillProps {
 }
 
 export function PomodoroPill({
+  compact = false,
   mode,
   timeLeft,
   isRunning,
@@ -63,7 +64,6 @@ export function PomodoroPill({
   onOpenModal,
   onToggleRun,
 }: PomodoroPillProps): React.JSX.Element {
-  const insets = useSafeAreaInsets();
   const { tokens } = useAppTheme();
   const meta = getPomodoroModeMeta(mode, tokens);
 
@@ -79,24 +79,15 @@ export function PomodoroPill({
 
   return (
     <View
-      pointerEvents="box-none"
-      style={[styles.wrapper, { bottom: 84 + insets.bottom }]}
+      style={[styles.pill, compact ? styles.compact : null, { borderColor: tokens.border }]}
     >
       <Pressable
         onPress={handleOpen}
         accessibilityRole="button"
         accessibilityLabel={`Open timer modal, ${meta.label} ${formatPomodoroTime(timeLeft)}`}
         android_ripple={{ color: tokens.accent }}
-        style={[
-          styles.pill,
-          {
-            backgroundColor: tokens.cardElevated,
-            borderColor: meta.color,
-          },
-        ]}
+        style={[styles.openButton, compact ? styles.compactButton : null]}
       >
-        <View style={[styles.dot, { backgroundColor: meta.color }]} />
-
         <View style={styles.textCol}>
           <View style={styles.topRow}>
             {pendingUrgeReflection ? (
@@ -115,52 +106,46 @@ export function PomodoroPill({
             {activeLabel || meta.shortLabel}
           </Text>
         </View>
-
-        {!pendingUrgeReflection ? (
-          <Pressable
-            onPress={handleToggle}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={isRunning ? 'Pause timer' : 'Resume timer'}
-            android_ripple={{ color: 'rgba(255,255,255,0.2)', borderless: true }}
-            style={[styles.actionBtn, { backgroundColor: meta.color }]}
-          >
-            {isRunning ? (
-              <Pause size={14} color={tokens.primaryForeground} fill={tokens.primaryForeground} />
-            ) : (
-              <Play size={14} color={tokens.primaryForeground} fill={tokens.primaryForeground} />
-            )}
-          </Pressable>
-        ) : null}
       </Pressable>
+
+      {!compact && !pendingUrgeReflection ? (
+        <Pressable
+          onPress={handleToggle}
+          accessibilityRole="button"
+          accessibilityLabel={isRunning ? 'Pause timer' : 'Resume timer'}
+          android_ripple={{ color: tokens.accent }}
+          style={[styles.actionBtn, { backgroundColor: tokens.secondary }]}
+        >
+          {isRunning ? (
+            <Pause size={18} color={tokens.foreground} />
+          ) : (
+            <Play size={18} color={tokens.foreground} />
+          )}
+        </Pressable>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    position: 'absolute',
-    right: SPACING.pagePadding,
-    zIndex: 40,
-    elevation: 14,
-  },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.sm,
-    paddingVertical: 8,
-    paddingLeft: 12,
-    paddingRight: 8,
-    borderRadius: RADII.full,
-    borderWidth: 1.5,
-    maxWidth: 210,
-    elevation: 8,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  compact: { paddingHorizontal: 0, justifyContent: 'center' },
+  openButton: {
+    minHeight: 48,
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADII.md,
+    overflow: 'hidden',
   },
+  compactButton: { paddingHorizontal: SPACING.xs, alignItems: 'center' },
   textCol: {
     flexShrink: 1,
     gap: 1,
@@ -182,9 +167,9 @@ const styles = StyleSheet.create({
     maxWidth: 110,
   },
   actionBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 48,
+    height: 48,
+    borderRadius: RADII.full,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -590,7 +590,7 @@ describe('Split Credit Card Spends & Statement Reconciliation', () => {
     const store = useFinanceStore.getState();
 
     // Friend share entered as 150 for a 100 swipe
-    const result = await store.splitTransactionWithFriend({
+    await store.splitTransactionWithFriend({
       txData: {
         title: 'Overallocated split',
         amount: 100,

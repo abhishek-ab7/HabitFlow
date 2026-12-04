@@ -1,44 +1,19 @@
 'use client';
 
 import React from 'react';
-import { useSyncStatusStore, SyncEntityStatus } from '@/lib/stores/sync-status-store';
-import { Check, RefreshCw, AlertCircle, Clock } from 'lucide-react';
+import { useSyncStatusStore } from '@/lib/stores/sync-status-store';
+import { Check, RefreshCw, AlertCircle } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useSync } from '@/providers/sync-provider';
 
 export function SyncStatusPanel() {
-    const { isSyncing, lastSyncTime, syncError, entityStatus, pendingChanges } = useSyncStatusStore();
+    const { isSyncing, lastSyncTime, syncError, pendingChanges } = useSyncStatusStore();
     const { triggerSync } = useSync();
     const [mounted, setMounted] = React.useState(false);
 
     React.useEffect(() => {
         setMounted(true);
     }, []);
-
-    const getEntityIcon = (status: SyncEntityStatus) => {
-        switch (status) {
-            case 'synced':
-                return <Check className="w-4 h-4 text-green-500" />;
-            case 'syncing':
-                return <RefreshCw className="w-4 h-4 text-blue-500 animate-spin" />;
-            case 'error':
-                return <AlertCircle className="w-4 h-4 text-red-500" />;
-            case 'conflict':
-                return <AlertCircle className="w-4 h-4 text-yellow-500" />;
-            case 'pending':
-                return <Clock className="w-4 h-4 text-gray-500" />;
-        }
-    };
-
-    const getEntityLabel = (entity: string) => {
-        const labels: Record<string, string> = {
-            habits: 'Habits',
-            goals: 'Goals',
-            tasks: 'Tasks',
-            completions: 'Habit Completions',
-        };
-        return labels[entity] || entity;
-    };
 
     const getStatusBg = () => {
         if (syncError) return 'bg-destructive/15 text-destructive';

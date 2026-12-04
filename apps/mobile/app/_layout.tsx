@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { MobileAppProvider, useMobileApp } from '../services/bootstrap';
 import { ThemeProvider, useAppTheme } from '../theme/ThemeProvider';
 import { ToastBanner } from '../components/ToastBanner';
+import { FinanceVaultProvider } from '../components/security/FinanceVaultProvider';
 import { registerHabitFlowWidgets } from '../widgets';
 import {
   registerHabitFlowAutomationTasks,
@@ -74,14 +75,24 @@ function RootNavigator(): React.JSX.Element {
   );
 }
 
+function FinanceProtectedNavigator(): React.JSX.Element {
+  const { userId, isOfflineDemo } = useMobileApp();
+  const session = userId ?? (isOfflineDemo ? 'offline-demo' : 'signed-out');
+  return (
+    <FinanceVaultProvider key={session}>
+      <RootNavigator />
+      <ToastBanner />
+    </FinanceVaultProvider>
+  );
+}
+
 export default function RootLayout(): React.JSX.Element {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <ThemeProvider>
           <MobileAppProvider>
-            <RootNavigator />
-            <ToastBanner />
+            <FinanceProtectedNavigator />
           </MobileAppProvider>
         </ThemeProvider>
       </SafeAreaProvider>

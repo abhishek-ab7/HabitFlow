@@ -1,36 +1,25 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Flame, Settings } from 'lucide-react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Flame } from 'lucide-react-native';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Card, ProgressBar } from '../ui';
 import { SyncStatusBadge } from '../sync/SyncStatusBadge';
 
 export interface MomentumHeroProps {
-  displayName: string;
   completedHabits: number;
   totalHabits: number;
   completionRate: number;
   activeStreak: number;
   onPressSyncStatus: () => void;
-  onPressSettings: () => void;
-}
-
-function getTimeOfDayGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
 }
 
 export function MomentumHero({
-  displayName,
   completedHabits,
   totalHabits,
   completionRate,
   activeStreak,
   onPressSyncStatus,
-  onPressSettings,
 }: MomentumHeroProps): React.JSX.Element {
   const { tokens } = useAppTheme();
   const safeRate = Number.isFinite(completionRate)
@@ -38,35 +27,8 @@ export function MomentumHero({
     : 0;
 
   return (
-    <Card elevated style={styles.card}>
-      <View style={styles.topRow}>
-        <View style={styles.greetingWrap}>
-          <Text style={[styles.greeting, { color: tokens.mutedForeground }]}>
-            {getTimeOfDayGreeting()}
-          </Text>
-          <Text style={[styles.name, { color: tokens.foreground }]} numberOfLines={1}>
-            {displayName}
-          </Text>
-        </View>
-
-        <View style={styles.headerActions}>
-          <SyncStatusBadge onPress={onPressSyncStatus} />
-          <Pressable
-            onPress={onPressSettings}
-            accessibilityRole="button"
-            accessibilityLabel="Open Settings"
-            android_ripple={{ color: tokens.accent }}
-            style={[
-              styles.iconBtn,
-              { backgroundColor: tokens.card, borderColor: tokens.border },
-            ]}
-          >
-            <Settings size={18} color={tokens.foreground} />
-          </Pressable>
-        </View>
-      </View>
-
-      <View style={styles.badgesRow}>
+    <Card style={styles.card}>
+      <View style={styles.statusRow}>
         <View
           style={[
             styles.statPill,
@@ -78,6 +40,7 @@ export function MomentumHero({
             {activeStreak}d streak
           </Text>
         </View>
+        <SyncStatusBadge onPress={onPressSyncStatus} />
       </View>
 
       <View style={styles.progressWrap}>
@@ -98,42 +61,11 @@ const styles = StyleSheet.create({
   card: {
     gap: SPACING.md,
   },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: SPACING.sm,
-  },
-  greetingWrap: {
-    flex: 1,
-    gap: 2,
-  },
-  greeting: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  name: {
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-  },
-  iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  badgesRow: {
+  statusRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: SPACING.sm,
   },
   statPill: {
@@ -148,11 +80,6 @@ const styles = StyleSheet.create({
   statText: {
     fontSize: 12,
     fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  statSubText: {
-    fontSize: 11,
-    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   progressWrap: {
