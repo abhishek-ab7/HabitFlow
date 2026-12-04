@@ -104,6 +104,7 @@ export async function reconcileCreditCardStatementImpl(
 
   await db.creditCardStatements.put(statement);
   await state.loadFinanceData(card.userId);
+  await state.recordCurrentNetWorthSnapshot();
   notifyFinanceSync();
   return statement;
 }

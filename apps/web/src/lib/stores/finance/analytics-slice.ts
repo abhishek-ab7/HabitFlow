@@ -68,8 +68,11 @@ export const createAnalyticsSlice: FinanceSliceCreator<AnalyticsSlice> = (_set, 
 
     getNetWorthSummary: () => {
       const s = get();
-      return memoize('netWorthSummary', [s.accounts, s.sipPlans, s.debtRecords, s.emiTrackers], '', () =>
-        computeNetWorthSummary(s)
+      return memoize(
+        'netWorthSummary',
+        [s.accounts, s.transactions, s.creditCardStatements, s.sipPlans, s.debtRecords, s.emiTrackers],
+        getLocalIsoDate(),
+        () => computeNetWorthSummary(s)
       );
     },
 

@@ -8,7 +8,8 @@ function snapshotMatchesSummary(existing: FinanceNetWorthSnapshot, nw: NetWorthS
   return (
     Math.abs(existing.netWorth - nw.netWorth) < 1 &&
     Math.abs(existing.totalAssets - nw.totalAssets) < 1 &&
-    Math.abs(existing.totalLiabilities - nw.totalLiabilities) < 1
+    Math.abs(existing.totalLiabilities - nw.totalLiabilities) < 1 &&
+    Math.abs(existing.creditCardLiabilities - nw.creditCardLiabilities) < 1
   );
 }
 

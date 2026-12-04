@@ -1,3 +1,4 @@
+import { computeCreditCardSummary } from '@/lib/finance/credit-card-cycles';
 import type { FinanceAccount, NetWorthSummary } from '@/lib/types';
 import { getCurrentMonthKey, getPreviousMonthKey, type FinanceStore } from '../helpers';
 
@@ -40,7 +41,18 @@ export function computeNetWorthSummary(state: FinanceStore): NetWorthSummary {
   const investmentAssets = investmentAccountAssets + sipCorpus;
   const friendReceivables = debtSummary.totalLentRemaining;
   const friendPayables = debtSummary.totalBorrowedRemaining;
-  const creditCardLiabilities = sumAccountBalances(accounts, (a) => a.type === 'credit_card', true);
+  const creditCardLiabilities = accounts
+    .filter((a) => a.type === 'credit_card')
+    .reduce(
+      (sum, account) =>
+        sum +
+        computeCreditCardSummary({
+          account,
+          transactions: state.transactions,
+          persistedStatements: state.creditCardStatements,
+        }).totalOutstanding,
+      0
+    );
   const emiRemainingPrincipal = computeEmiRemainingPrincipal(state);
 
   const totalAssets = liquidAssets + investmentAssets + friendReceivables;

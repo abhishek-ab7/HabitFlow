@@ -1038,5 +1038,11 @@ describe('FlowFinance Store — Fresh Start, Offsets, Partial Debts & EMI Engine
     expect(summary2.currentBilledStatement).toBeNull(); // No unpaid billed statement remaining
     expect(summary2.totalOutstanding).toBe(20000); // Only unbilled spends remain
     expect(summary2.availableCredit).toBe(80000);
+
+    // Net Worth must reflect true card outstanding (₹20,000 unbilled), NOT Math.abs(+2,000) stale card balance!
+    const netWorth = useFinanceStore.getState().getNetWorthSummary();
+    expect(netWorth.liquidAssets).toBe(28000); // 50000 - 10000 - 12000
+    expect(netWorth.creditCardLiabilities).toBe(20000);
+    expect(netWorth.netWorth).toBe(8000);
   });
 });

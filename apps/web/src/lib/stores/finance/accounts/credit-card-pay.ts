@@ -125,6 +125,7 @@ export async function payCreditCardBillImpl(
     new Date().toISOString()
   );
   await state.syncCardStatements(cardAccountId);
+  await state.recordCurrentNetWorthSnapshot(txDate.slice(0, 7));
   notifyFinanceSync();
   return tx;
 }

@@ -76,9 +76,9 @@ async function finalizeTransactionAdd(
   data: FinanceTransactionFormData
 ): Promise<void> {
   await getState().loadFinanceData(tx.userId);
-  await getState().recordCurrentNetWorthSnapshot(tx.monthKey);
   await syncCardIfApplicable(getState(), data.accountId);
   if (data.type === 'transfer') await syncCardIfApplicable(getState(), data.toAccountId);
+  await getState().recordCurrentNetWorthSnapshot(tx.monthKey);
   notifyFinanceSync();
 
   const fresh = getState();
@@ -233,8 +233,8 @@ export const createTransactionsSlice: FinanceSliceCreator<TransactionsSlice> = (
     const updatedMonthKey = updatedDate.slice(0, 7);
 
     await get().loadFinanceData(existing.userId);
-    await get().recordCurrentNetWorthSnapshot(updatedMonthKey);
     await syncCardIfApplicable(get(), data.accountId || existing.accountId);
+    await get().recordCurrentNetWorthSnapshot(updatedMonthKey);
     notifyFinanceSync();
 
     if ((data.type || existing.type) === 'expense') {
@@ -269,8 +269,9 @@ export const createTransactionsSlice: FinanceSliceCreator<TransactionsSlice> = (
 
     await db.financeTransactions.update(id, { deletedAt: now, isDirty: true, updatedAt: now });
     await get().loadFinanceData(existing.userId);
-    await get().recordCurrentNetWorthSnapshot();
     await syncCardIfApplicable(get(), account?.id);
+    if (existing.type === 'transfer') await syncCardIfApplicable(get(), existing.toAccountId);
+    await get().recordCurrentNetWorthSnapshot();
     notifyFinanceSync();
 
     await cleanupBridgeMealsForDeletedTx(id);

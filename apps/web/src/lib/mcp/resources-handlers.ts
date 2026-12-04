@@ -244,6 +244,7 @@ export async function readFinanceSummaryResource(uri: URL) {
     'debt_installments',
     'finance_recurring_bills',
     'finance_sip_plans',
+    'credit_card_statements',
   ];
   const results = await Promise.all(
     tables.map((t) => supabase.from(t).select('*').eq('user_id', auth.userId).is('deleted_at', null))
@@ -260,10 +261,11 @@ export async function readFinanceSummaryResource(uri: URL) {
     debtInstallments: rows[7].map(mapDebtInstallmentFromRow),
     recurringBills: rows[8].map(mapFinanceRecurringBillFromRow),
     sipPlans: rows[9].map(mapFinanceSipPlanFromRow),
+    creditCardStatements: rows[10].map(mapCreditCardStatementFromRow),
   };
 
   const monthly = calculateMonthlySummary({ monthKey, ...data, referenceDate });
-  const netWorth = calculateNetWorthSummary(data);
+  const netWorth = calculateNetWorthSummary({ ...data, referenceDate });
 
   return resourceJson(uri, {
     monthKey,

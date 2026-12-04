@@ -12,6 +12,10 @@ export function useFinanceOverviewController(referenceDate = getIstIsoDate()) {
   const categories = useFinanceStore((s) => s.categories);
   const transactions = useFinanceStore((s) => s.transactions);
   const budgets = useFinanceStore((s) => s.budgets);
+  const creditCardStatements = useFinanceStore((s) => s.creditCardStatements);
+  const debtRecords = useFinanceStore((s) => s.debtRecords);
+  const emiTrackers = useFinanceStore((s) => s.emiTrackers);
+  const financeSipPlans = useFinanceStore((s) => s.financeSipPlans);
   const isLoading = useFinanceStore((s) => s.isLoading);
   const getMonthlySummary = useFinanceStore((s) => s.getMonthlySummary);
   const getSafeToSpend = useFinanceStore((s) => s.getSafeToSpend);
@@ -30,7 +34,7 @@ export function useFinanceOverviewController(referenceDate = getIstIsoDate()) {
 
   const netWorth = useMemo(
     () => getNetWorthSummary(),
-    [accounts, getNetWorthSummary]
+    [accounts, transactions, creditCardStatements, debtRecords, emiTrackers, financeSipPlans, getNetWorthSummary]
   );
 
   const upcomingObligations = useMemo(

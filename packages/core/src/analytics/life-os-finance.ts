@@ -241,7 +241,11 @@ function computeFinanceAnalyticsModules(
     withinDays: 7,
   });
   return {
-    netWorth: calculateNetWorthSummary(entities),
+    netWorth: calculateNetWorthSummary({
+      ...entities,
+      transactions: entities.allTransactions,
+      referenceDate: window.todayDateStr,
+    }),
     monthlySummary: calculateMonthlySummary({
       monthKey: window.monthKey,
       transactions: entities.allTransactions,

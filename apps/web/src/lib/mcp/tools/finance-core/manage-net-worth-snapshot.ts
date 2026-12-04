@@ -5,10 +5,12 @@ import { getSupabaseAdmin } from '../../supabase-admin';
 import { getIstIsoDate, getIstMonthKey } from '../../config';
 import { getInsertMetadata, getSoftDeleteMetadata, getUpdateMetadata } from '../../sync-helpers';
 import {
+  mapCreditCardStatementFromRow,
   mapDebtRecordFromRow,
   mapEmiTrackerFromRow,
   mapFinanceAccountFromRow,
   mapFinanceSipPlanFromRow,
+  mapFinanceTransactionFromRow,
 } from '../../mappers';
 import { calculateNetWorthSummary } from '@/lib/finance/shared-analytics';
 import {
@@ -90,11 +92,20 @@ async function captureNetWorthSnapshot(
   monthKey: MonthKey,
   snapshotDate: string
 ): Promise<{ payload: unknown }> {
-  const [{ data: accounts }, { data: sips }, { data: debts }, { data: emis }] = await Promise.all([
+  const [
+    { data: accounts },
+    { data: sips },
+    { data: debts },
+    { data: emis },
+    { data: transactions },
+    { data: statements },
+  ] = await Promise.all([
     supabase.from('finance_accounts').select('*').eq('user_id', userId).is('deleted_at', null),
     supabase.from('finance_sip_plans').select('*').eq('user_id', userId).is('deleted_at', null),
     supabase.from('debt_records').select('*').eq('user_id', userId).is('deleted_at', null),
     supabase.from('emi_trackers').select('*').eq('user_id', userId).is('deleted_at', null),
+    supabase.from('finance_transactions').select('*').eq('user_id', userId).is('deleted_at', null),
+    supabase.from('credit_card_statements').select('*').eq('user_id', userId).is('deleted_at', null),
   ]);
 
   const nw = calculateNetWorthSummary({
@@ -102,6 +113,9 @@ async function captureNetWorthSnapshot(
     sipPlans: (sips || []).map(mapFinanceSipPlanFromRow),
     debtRecords: (debts || []).map(mapDebtRecordFromRow),
     emiTrackers: (emis || []).map(mapEmiTrackerFromRow),
+    transactions: (transactions || []).map(mapFinanceTransactionFromRow),
+    creditCardStatements: (statements || []).map(mapCreditCardStatementFromRow),
+    referenceDate: snapshotDate,
   });
 
   const { data: existing } = await supabase

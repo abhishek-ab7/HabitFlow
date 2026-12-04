@@ -300,6 +300,8 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       sipPlans: s.financeSipPlans,
       debtRecords: s.debtRecords,
       emiTrackers: s.emiTrackers,
+      transactions: s.transactions,
+      creditCardStatements: s.creditCardStatements,
     });
   },
 

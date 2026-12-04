@@ -2,7 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Trash2 } from 'lucide-react-native';
-import type { FinanceAccount, FinanceAccountType } from '@habitflow/core';
+import {
+  computeCreditCardSummary,
+  getIstIsoDate,
+  type FinanceAccount,
+  type FinanceAccountType,
+} from '@habitflow/core';
 import { useFinanceStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
@@ -49,7 +54,17 @@ export function AccountFormSheet({
     if (editingAccount) {
       setName(editingAccount.name);
       setType(editingAccount.type);
-      setBalance(String(editingAccount.balance ?? 0));
+      const { transactions, creditCardStatements } = useFinanceStore.getState();
+      const displayBalance =
+        editingAccount.type === 'credit_card'
+          ? computeCreditCardSummary({
+              account: editingAccount,
+              transactions,
+              persistedStatements: creditCardStatements,
+              referenceDate: getIstIsoDate(),
+            }).totalOutstanding
+          : editingAccount.balance ?? 0;
+      setBalance(String(displayBalance));
       setCreditLimit(editingAccount.creditLimit ? String(editingAccount.creditLimit) : '');
       setBillingDay(String(editingAccount.billingDay ?? editingAccount.statementDay ?? 15));
       setDueDay(String(editingAccount.dueDay ?? 5));
@@ -70,6 +85,8 @@ export function AccountFormSheet({
     if (!cleanName) return;
 
     const numBalance = Number.parseFloat(balance) || 0;
+    const signedBalance =
+      type === 'credit_card' ? (numBalance === 0 ? 0 : -Math.abs(numBalance)) : numBalance;
     const numLimit = Math.max(0, Number.parseFloat(creditLimit) || 0);
     const numBilling = Math.min(31, Math.max(1, Number.parseInt(billingDay, 10) || 15));
     const numDue = Math.min(31, Math.max(1, Number.parseInt(dueDay, 10) || 5));
@@ -79,7 +96,7 @@ export function AccountFormSheet({
       const payload = {
         name: cleanName,
         type,
-        balance: numBalance,
+        balance: signedBalance,
         creditLimit: type === 'credit_card' ? numLimit : undefined,
         billingDay: type === 'credit_card' ? numBilling : undefined,
         statementDay: type === 'credit_card' ? numBilling : undefined,

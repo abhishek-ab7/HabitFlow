@@ -1,16 +1,22 @@
 import type {
+  CreditCardStatement,
   DebtRecord,
   EmiTracker,
   FinanceAccount,
   FinanceSipPlan,
+  FinanceTransaction,
   FriendLedgerGroup,
 } from '@/lib/types';
+import { computeCreditCardSummary } from '@/lib/finance/credit-card-cycles';
 
 export interface NetWorthInput {
   accounts: FinanceAccount[];
   sipPlans: FinanceSipPlan[];
   debtRecords: DebtRecord[];
   emiTrackers: EmiTracker[];
+  transactions?: FinanceTransaction[];
+  creditCardStatements?: CreditCardStatement[];
+  referenceDate?: string;
 }
 
 export interface NetWorthSummaryResult {
@@ -75,10 +81,36 @@ function computeApproxEmiPrincipalLeft(emiTrackers: EmiTracker[]): number {
     }, 0);
 }
 
+function computeCreditCardLiabilities(
+  activeAccounts: FinanceAccount[],
+  transactions?: FinanceTransaction[],
+  creditCardStatements?: CreditCardStatement[],
+  referenceDate?: string
+): number {
+  const cards = activeAccounts.filter((a) => a.type === 'credit_card');
+  if (transactions === undefined && creditCardStatements === undefined) {
+    // Negative card balances represent owed dues; positive balances are advance credit/overpayment.
+    return cards.reduce((sum, a) => sum + (a.balance < 0 ? Math.abs(a.balance) : 0), 0);
+  }
+  const txs = transactions ?? [];
+  const stmts = creditCardStatements ?? [];
+  return cards.reduce(
+    (sum, account) =>
+      sum +
+      computeCreditCardSummary({
+        account,
+        transactions: txs,
+        persistedStatements: stmts,
+        referenceDate,
+      }).totalOutstanding,
+    0
+  );
+}
+
 const LIQUID_ACCOUNT_TYPES = new Set(['bank', 'upi', 'cash', 'wallet']);
 
 export function calculateNetWorthSummary(input: NetWorthInput): NetWorthSummaryResult {
-  const { accounts, sipPlans, debtRecords, emiTrackers } = input;
+  const { accounts, sipPlans, debtRecords, emiTrackers, transactions, creditCardStatements, referenceDate } = input;
   const activeAccounts = accounts.filter(
     (a) => !a.archived && !a.deletedAt && a.includeInNetWorth !== false
   );
@@ -94,9 +126,12 @@ export function calculateNetWorthSummary(input: NetWorthInput): NetWorthSummaryR
   const friendReceivables = debtSummary.totalLentRemaining;
   const friendPayables = debtSummary.totalBorrowedRemaining;
 
-  const creditCardLiabilities = activeAccounts
-    .filter((a) => a.type === 'credit_card')
-    .reduce((sum, a) => sum + Math.abs(a.balance), 0);
+  const creditCardLiabilities = computeCreditCardLiabilities(
+    activeAccounts,
+    transactions,
+    creditCardStatements,
+    referenceDate
+  );
   const emiRemainingPrincipal = computeApproxEmiPrincipalLeft(emiTrackers);
 
   const totalAssets = liquidAssets + investmentAssets + friendReceivables;

@@ -45,6 +45,8 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
   const accounts = useFinanceStore((s) => s.accounts);
   const categories = useFinanceStore((s) => s.categories);
   const transactions = useFinanceStore((s) => s.transactions);
+  const creditCardStatements = useFinanceStore((s) => s.creditCardStatements);
+  const getCreditCardSummary = useFinanceStore((s) => s.getCreditCardSummary);
   const addAccount = useFinanceStore((s) => s.addAccount);
   const updateAccount = useFinanceStore((s) => s.updateAccount);
   const setDefaultAccount = useFinanceStore((s) => s.setDefaultAccount);
@@ -62,7 +64,7 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
   const netWorthHistory = useMemo(
     () => getNetWorthHistory(6),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [getNetWorthHistory, accounts, transactions]
+    [getNetWorthHistory, accounts, transactions, creditCardStatements, netWorth.netWorth]
   );
 
   const activeAccounts = accounts.filter((a) => !a.deletedAt && !a.archived);
@@ -74,6 +76,7 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
   const [isNewAccountOpen, setIsNewAccountOpen] = useState(false);
   const [accName, setAccName] = useState('');
   const [accBalance, setAccBalance] = useState('0');
+  const [initialAccBalance, setInitialAccBalance] = useState('0');
   const [accType, setAccType] = useState<FinanceAccountType>('upi');
   const [accCreditLimit, setAccCreditLimit] = useState('100000');
   const [accDueDay, setAccDueDay] = useState('15');
@@ -104,9 +107,15 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
   };
 
   const openEditAccount = (acc: FinanceAccount) => {
+    const ccSummary = acc.type === 'credit_card' ? getCreditCardSummary(acc.id) : null;
+    const displayBal =
+      acc.type === 'credit_card'
+        ? String(ccSummary ? ccSummary.totalOutstanding : Math.max(0, -acc.balance))
+        : String(acc.balance);
     setEditingAccount(acc);
     setAccName(acc.name);
-    setAccBalance(String(acc.type === 'credit_card' ? Math.abs(acc.balance) : acc.balance));
+    setAccBalance(displayBal);
+    setInitialAccBalance(displayBal);
     setAccType(acc.type);
     setAccCreditLimit(String(acc.creditLimit ?? 100000));
     setAccDueDay(String(acc.dueDay ?? 15));
@@ -115,8 +124,15 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
   };
 
   const openReconcileDialog = (acc: FinanceAccount) => {
+    const ccSummary = acc.type === 'credit_card' ? getCreditCardSummary(acc.id) : null;
     setReconcilingAccount(acc);
-    setReconcileTargetStr(String(acc.type === 'credit_card' ? Math.abs(acc.balance) : acc.balance));
+    setReconcileTargetStr(
+      String(
+        acc.type === 'credit_card'
+          ? (ccSummary ? ccSummary.totalOutstanding : Math.max(0, -acc.balance))
+          : acc.balance
+      )
+    );
     setReconcileMode('adjustment_tx');
   };
 
@@ -179,7 +195,9 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
       isDefault: accIsDefault,
       ...buildCreditCardFields(accType, accCreditLimit, accBillingDay, accDueDay),
     });
-    await maybeReconcileCardStatement(editingAccount.id, Math.abs(bal), 'Updated via Edit Account current dues');
+    if (accBalance !== initialAccBalance) {
+      await maybeReconcileCardStatement(editingAccount.id, Math.abs(bal), 'Updated via Edit Account current dues');
+    }
     toast.success(`Updated ${accName.trim()}`);
     setEditingAccount(null);
   };

@@ -94,6 +94,67 @@ describe('MCP Row Mappers & Bug Regression Suite', () => {
     expect(axisSummary.unbilledSpend).toBe(203);
   });
 
+  it('excludes positive/overpaid credit card balances from creditCardLiabilities and uses cycle outstanding when transactions exist', () => {
+    const accounts = [
+      mapFinanceAccountFromRow({ id: 'acc-upi', user_id: 'user-1', name: 'UPI', type: 'upi', balance: 3716, include_in_net_worth: true }),
+      mapFinanceAccountFromRow({ id: 'acc-slice', user_id: 'user-1', name: 'Slice', type: 'credit_card', balance: 20651, credit_limit: 50000, billing_day: 20, statement_day: 20, due_day: 5, include_in_net_worth: true }),
+      mapFinanceAccountFromRow({ id: 'acc-flex', user_id: 'user-1', name: 'Flex', type: 'credit_card', balance: -1803, credit_limit: 83000, billing_day: 15, statement_day: 15, due_day: 2, include_in_net_worth: true }),
+    ];
+    const statements = [
+      mapCreditCardStatementFromRow({
+        id: 'acc-slice_2026-11',
+        user_id: 'user-1',
+        account_id: 'acc-slice',
+        cycle_key: '2026-11',
+        period_start: '2026-10-21',
+        period_end: '2026-11-20',
+        due_date: '2026-12-05',
+        calculated_amount: 8823,
+        manual_adjustment: 12867,
+        total_due: 21690,
+        paid_amount: 21690,
+        remaining_due: 0,
+        status: 'paid',
+      }),
+      mapCreditCardStatementFromRow({
+        id: 'acc-flex_2026-11',
+        user_id: 'user-1',
+        account_id: 'acc-flex',
+        cycle_key: '2026-11',
+        period_start: '2026-10-16',
+        period_end: '2026-11-15',
+        due_date: '2026-12-02',
+        calculated_amount: 0,
+        manual_adjustment: 1,
+        total_due: 1,
+        paid_amount: 1,
+        remaining_due: 0,
+        status: 'paid',
+      }),
+    ];
+    const transactions = [
+      mapFinanceTransactionFromRow({ id: 'tx-billed-slice', user_id: 'user-1', title: 'Nov spend', amount: 8823, type: 'expense', category_id: 'cat-1', account_id: 'acc-slice', date: '2026-11-10', month_key: '2026-11' }),
+      mapFinanceTransactionFromRow({ id: 'tx-pay-slice', user_id: 'user-1', title: 'Payment: Slice', amount: 21690, type: 'transfer', category_id: 'cat-1', account_id: 'acc-upi', to_account_id: 'acc-slice', date: '2026-12-04', month_key: '2026-12', is_credit_card_payment: true, paid_statement_id: 'acc-slice_2026-11' }),
+      mapFinanceTransactionFromRow({ id: 'tx-unbilled-slice', user_id: 'user-1', title: 'Coffee', amount: 2628, type: 'expense', category_id: 'cat-1', account_id: 'acc-slice', date: '2026-12-04', month_key: '2026-12' }),
+      mapFinanceTransactionFromRow({ id: 'tx-unbilled-flex', user_id: 'user-1', title: 'Wifi', amount: 1974, type: 'expense', category_id: 'cat-1', account_id: 'acc-flex', date: '2026-12-04', month_key: '2026-12' }),
+    ];
+
+    const withCycles = calculateNetWorthSummary({
+      accounts,
+      sipPlans: [],
+      debtRecords: [],
+      emiTrackers: [],
+      transactions,
+      creditCardStatements: statements,
+      referenceDate: '2026-12-04',
+    });
+    expect(withCycles.creditCardLiabilities).toBe(4602); // 2628 + 1974
+    expect(withCycles.netWorth).toBe(-886); // 3716 - 4602
+
+    const accountsOnly = calculateNetWorthSummary({ accounts, sipPlans: [], debtRecords: [], emiTrackers: [] });
+    expect(accountsOnly.creditCardLiabilities).toBe(1803); // ignores positive +20651 balance
+  });
+
   it('maps debt_records safely for calculateFriendLedgerGroups without trim crashes', () => {
     const debts = [
       mapDebtRecordFromRow({

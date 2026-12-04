@@ -10,10 +10,12 @@ import { getLocalIsoDate } from '@/lib/finance/credit-card-cycles';
 import type { Habit, HabitCompletion } from '@/lib/types';
 
 function useFinanceDomainMetrics(isFinanceEnabled: boolean) {
+  const financeAccounts = useFinanceStore((s) => s.accounts);
   const financeCategories = useFinanceStore((s) => s.categories);
   const financeTransactions = useFinanceStore((s) => s.transactions);
   const financeBudgets = useFinanceStore((s) => s.budgets);
   const financeDebtRecords = useFinanceStore((s) => s.debtRecords);
+  const financeCreditCardStatements = useFinanceStore((s) => s.creditCardStatements);
   const getMonthlySummary = useFinanceStore((s) => s.getMonthlySummary);
   const getNetWorthSummary = useFinanceStore((s) => s.getNetWorthSummary);
   const getDailySpendingPace = useFinanceStore((s) => s.getDailySpendingPace);
@@ -28,7 +30,7 @@ function useFinanceDomainMetrics(isFinanceEnabled: boolean) {
   const netWorthSummary = useMemo(
     () => getNetWorthSummary(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [getNetWorthSummary, financeTransactions, financeCategories]
+    [getNetWorthSummary, financeAccounts, financeTransactions, financeCreditCardStatements, financeCategories]
   );
   const dailyPacePoints = useMemo(
     () => getDailySpendingPace(),
