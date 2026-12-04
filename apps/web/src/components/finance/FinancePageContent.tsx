@@ -54,7 +54,6 @@ const AskFinancesDrawer = dynamic(
   { ssr: false }
 );
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/ui/page-header';
 import { isFitnessModuleEnabled } from '@/lib/workspace-modules';
 import { useGamificationStore } from '@/lib/stores/gamification-store';
@@ -126,27 +125,36 @@ function applyFinanceDeepLinks(callbacks: {
   }
 }
 
-function FinanceTabBar({ needsReviewCount }: { needsReviewCount: number }) {
+function FinanceTabBar(props: {
+  activeTab: ActiveTab;
+  needsReviewCount: number;
+  onSelectTab: (tab: ActiveTab) => void;
+}) {
+  const { activeTab, needsReviewCount, onSelectTab } = props;
   return (
-    <TabsList aria-label="Finance sections" className="h-auto w-full max-w-xl justify-start gap-1 overflow-x-auto rounded-none border-b border-border bg-transparent p-1 tour-finance-tabs">
+    <div role="tablist" aria-label="Finance sections" className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-muted w-full max-w-xl tour-finance-tabs">
       {FINANCE_TABS.map((tab) => {
+        const isActive = activeTab === tab.id;
         const badge = tab.id === 'activity' ? needsReviewCount : 0;
         return (
-          <TabsTrigger
+          <button
             key={tab.id}
-            value={tab.id}
-            className={`relative h-auto min-h-11 flex-[1_0_auto] px-2 text-xs font-semibold text-muted-foreground after:absolute after:inset-x-2 after:bottom-0 after:border-b-2 after:border-transparent hover:text-foreground aria-selected:text-foreground aria-selected:after:border-primary data-[state=active]:shadow-none sm:px-3 sm:text-sm tour-finance-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            onClick={() => onSelectTab(tab.id)}
+            className={`min-h-[42px] px-2 sm:px-3 text-xs sm:text-sm font-semibold rounded-xl transition-all whitespace-nowrap flex items-center justify-center gap-1.5 tour-finance-${tab.id} ${
+              isActive ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+            }`}
           >
             <span>{tab.label}</span>
             {badge > 0 && (
-              <span className="rounded-full bg-warning/15 px-1.5 text-[10px] tabular-nums text-warning">
-                {badge}<span className="sr-only"> to review</span>
-              </span>
+              <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[10px] font-mono">{badge}</span>
             )}
-          </TabsTrigger>
+          </button>
         );
       })}
-    </TabsList>
+    </div>
   );
 }
 
@@ -224,7 +232,7 @@ function FinanceHeaderActions(props: {
 }
 
 function FinanceTabPanel(props: {
-  tab: ActiveTab;
+  activeTab: ActiveTab;
   isLoading: boolean;
   onEditTransaction: (tx: FinanceTransaction) => void;
   onOpenBudgetModal: (categoryId?: string) => void;
@@ -235,9 +243,9 @@ function FinanceTabPanel(props: {
   onLogOffsetExpense: (commitmentId: string) => void;
 }) {
   if (props.isLoading) return <TabSkeleton />;
-  switch (props.tab) {
-    case 'overview':
-      return (
+  return (
+    <div>
+      {props.activeTab === 'overview' && (
         <OverviewTab
           onEditTransaction={props.onEditTransaction}
           onOpenBudgetModal={props.onOpenBudgetModal}
@@ -246,20 +254,18 @@ function FinanceTabPanel(props: {
           onOpenAddTransaction={props.onOpenAddTransaction}
           onOpenAskAi={props.onOpenAskAi}
         />
-      );
-    case 'activity':
-      return (
+      )}
+      {props.activeTab === 'activity' && (
         <ActivityTab
           onEditTransaction={props.onEditTransaction}
           onOpenAddTransaction={props.onOpenAddTransaction}
           onOpenSmsImport={props.onOpenSmsImport}
         />
-      );
-    case 'trackers':
-      return <TrackersTab onLogOffsetExpense={props.onLogOffsetExpense} />;
-    case 'accounts':
-      return <AccountsTab onOpenBudgetModal={props.onOpenBudgetModal} />;
-  }
+      )}
+      {props.activeTab === 'trackers' && <TrackersTab onLogOffsetExpense={props.onLogOffsetExpense} />}
+      {props.activeTab === 'accounts' && <AccountsTab onOpenBudgetModal={props.onOpenBudgetModal} />}
+    </div>
+  );
 }
 
 function FinancePageModals(props: {
@@ -426,35 +432,26 @@ export function FinancePageContent() {
         }
       />
 
-      <Tabs
-        className="min-w-0 gap-5"
-        value={c.activeTab}
-        activationMode="manual"
-        onValueChange={(tab) => {
-          if (!VALID_FINANCE_TABS.has(tab as ActiveTab)) return;
+      <FinanceTabBar
+        activeTab={c.activeTab}
+        needsReviewCount={c.summary.needsReviewCount || 0}
+        onSelectTab={(tab) => {
           c.feedback.tap();
-          c.setActiveTab(tab as ActiveTab);
+          c.setActiveTab(tab);
         }}
-      >
-        <FinanceTabBar needsReviewCount={c.summary.needsReviewCount || 0} />
-        {FINANCE_TABS.map(({ id }) => (
-          <TabsContent key={id} value={id} className="min-w-0 rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
-            {c.activeTab === id && (
-              <FinanceTabPanel
-                tab={id}
-                isLoading={c.isLoading}
-                onEditTransaction={c.handleOpenEditTx}
-                onOpenBudgetModal={c.handleOpenBudgetModal}
-                onSelectTab={c.setActiveTab}
-                onOpenAddTransaction={c.handleOpenNewTx}
-                onOpenAskAi={() => c.setIsAskAiOpen(true)}
-                onOpenSmsImport={c.openSmsModal}
-                onLogOffsetExpense={c.handleOpenOffsetForCommitment}
-              />
-            )}
-          </TabsContent>
-        ))}
-      </Tabs>
+      />
+
+      <FinanceTabPanel
+        activeTab={c.activeTab}
+        isLoading={c.isLoading}
+        onEditTransaction={c.handleOpenEditTx}
+        onOpenBudgetModal={c.handleOpenBudgetModal}
+        onSelectTab={c.setActiveTab}
+        onOpenAddTransaction={c.handleOpenNewTx}
+        onOpenAskAi={() => c.setIsAskAiOpen(true)}
+        onOpenSmsImport={c.openSmsModal}
+        onLogOffsetExpense={c.handleOpenOffsetForCommitment}
+      />
 
       <FinancePageModals
         isAddTxModalOpen={c.isAddTxModalOpen}

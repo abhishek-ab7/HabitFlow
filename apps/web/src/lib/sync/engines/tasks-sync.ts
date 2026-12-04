@@ -1,5 +1,3 @@
-import { pullSyncPages, sameLocalRevision } from '@habitflow/sync-engine';
-import { browserSyncStorage } from '../engine-helpers/core-sync-storage';
 import { db } from '@/lib/db';
 import { getSupabaseClient } from '@/lib/supabase/client';
 import { logger } from '@/lib/logger';
@@ -72,6 +70,12 @@ function mapRemoteToLocalTask(remote: any, existingMetadata?: any, userIdOverrid
   };
 }
 
+function resolveTaskSinceTimestamp(latestLocalTask: any[]): string {
+  const lastTs = latestLocalTask.length > 0 ? latestLocalTask[latestLocalTask.length - 1].updated_at : null;
+  if (lastTs && lastTs !== 'undefined') return lastTs;
+  return new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+}
+
 export class TasksSyncEngine implements ISynchronizer {
   public domainName = 'tasks';
   private supabase = getSupabaseClient();
@@ -81,17 +85,10 @@ export class TasksSyncEngine implements ISynchronizer {
     const { error } = await upsertRowsWithColumnFallback(this.supabase, 'tasks', payload, { onConflict: 'id' });
     if (error) throw new Error(`[TasksSyncEngine Bulk Push Failure]: ${error.message}`);
 
-    let pushedCount = 0;
     await db.transaction('rw', db.tasks, async () => {
-      for (const sent of batch) {
-        const current = await db.tasks.get(sent.id);
-        if (sameLocalRevision(sent, current)) {
-          await db.tasks.update(sent.id, { isDirty: false });
-          pushedCount++;
-        }
-      }
+      await Promise.all(batch.map((b) => db.tasks.update(b.id, { isDirty: false })));
     });
-    return pushedCount;
+    return batch.length;
   }
 
   private async pushDirtyTasks(userId: string): Promise<number> {
@@ -124,8 +121,17 @@ export class TasksSyncEngine implements ISynchronizer {
   }
 
   private async pullRemoteTasks(userId: string): Promise<number> {
-    return pullSyncPages(this.supabase, browserSyncStorage, userId, 'tasks', (rows) =>
-      this.applyRemoteTasks(rows));
+    const latestLocalTask = await db.tasks.where('userId').equals(userId).sortBy('updated_at');
+    const since = resolveTaskSinceTimestamp(latestLocalTask);
+
+    const { data: remoteData, error: pullError } = await (this.supabase.from('tasks') as any)
+      .select('*')
+      .eq('user_id', userId)
+      .gt('updated_at', since);
+
+    if (pullError) throw new Error(`[TasksSyncEngine Pull Failure]: ${pullError.message}`);
+    if (!remoteData?.length) return 0;
+    return this.applyRemoteTasks(remoteData);
   }
 
   public async sync(userId: string): Promise<{ pushed: number; pulled: number; status: 'success' }> {

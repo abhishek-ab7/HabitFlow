@@ -1,5 +1,3 @@
-import { pullSyncPages, sameLocalRevision } from '@habitflow/sync-engine';
-import { browserSyncStorage } from '../engine-helpers/core-sync-storage';
 import { db } from '@/lib/db';
 import { getSupabaseClient } from '@/lib/supabase/client';
 import { logger } from '@/lib/logger';
@@ -13,6 +11,11 @@ import {
 } from './habits-sync-mappers';
 import type { Habit } from '@/lib/types';
 import type { ISynchronizer } from '../types';
+
+function resolveSinceTimestamp(latestTs: string | null | undefined): string {
+  if (latestTs && latestTs !== 'undefined') return latestTs;
+  return new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+}
 
 function isRemoteNewer(local: { generationCounter?: number } | undefined, remote: any): boolean {
   if (!local) return true;
@@ -41,10 +44,20 @@ async function pullRemoteRecords<T extends { id: string; generationCounter?: num
   remoteTable: string;
   dexieTable: any;
   userId: string;
+  label: string;
   mapRemote: (remote: any, local: T | undefined) => T;
 }): Promise<number> {
-  return pullSyncPages(params.supabase, browserSyncStorage, params.userId, params.remoteTable, (rows) =>
-    applyRemoteRecords(params.dexieTable, rows, params.mapRemote));
+  const latestLocal: T[] = await params.dexieTable.where('userId').equals(params.userId).sortBy('updatedAt');
+  const since = resolveSinceTimestamp(latestLocal.at(-1)?.updatedAt);
+
+  const { data: remoteData, error: pullError } = await (params.supabase.from(params.remoteTable) as any)
+    .select('*')
+    .eq('user_id', params.userId)
+    .gt('updated_at', since);
+
+  if (pullError) throw new Error(`[${params.label} Pull Failure]: ${pullError.message}`);
+  if (!remoteData?.length) return 0;
+  return applyRemoteRecords(params.dexieTable, remoteData, params.mapRemote);
 }
 
 async function runDomainSync<T extends { id: string; generationCounter?: number; updatedAt?: string }>(params: {
@@ -53,6 +66,7 @@ async function runDomainSync<T extends { id: string; generationCounter?: number;
   remoteTable: string;
   dexieTable: any;
   userId: string;
+  label: string;
   mapRemote: (remote: any, local: T | undefined) => T;
 }): Promise<{ pushed: number; pulled: number; status: 'success' }> {
   const pushed = await params.push();
@@ -65,6 +79,7 @@ abstract class BaseHabitSyncEngine<T extends { id: string; generationCounter?: n
   protected supabase = getSupabaseClient();
   protected abstract remoteTable: string;
   protected abstract dexieTable: any;
+  protected abstract label: string;
   protected abstract pushDirty(userId: string): Promise<number>;
   protected abstract mapRemote(remote: any, local: T | undefined): T;
 
@@ -75,6 +90,7 @@ abstract class BaseHabitSyncEngine<T extends { id: string; generationCounter?: n
       remoteTable: this.remoteTable,
       dexieTable: this.dexieTable,
       userId,
+      label: this.label,
       mapRemote: (r, l) => this.mapRemote(r, l as T | undefined),
     });
   }
@@ -84,6 +100,7 @@ export class HabitsSyncEngine extends BaseHabitSyncEngine<Habit> {
   public domainName = 'habits';
   protected remoteTable = 'habits';
   protected dexieTable = db.habits;
+  protected label = 'HabitsSyncEngine';
 
   protected mapRemote(remote: any, local: Habit | undefined) {
     return mapRemoteToLocalHabit(remote, local);
@@ -118,14 +135,9 @@ export class HabitsSyncEngine extends BaseHabitSyncEngine<Habit> {
       }
 
       await db.transaction('rw', db.habits, async () => {
-        for (const sent of batch) {
-          const current = await db.habits.get(sent.id);
-          if (sameLocalRevision(sent, current)) {
-            await db.habits.update(sent.id, { isDirty: false });
-            pushedCount++;
-          }
-        }
+        await Promise.all(batch.map((b) => db.habits.update(b.id, { isDirty: false })));
       });
+      pushedCount += batch.length;
     }
     return pushedCount;
   }
@@ -135,6 +147,7 @@ export class CompletionsSyncEngine extends BaseHabitSyncEngine<import('@/lib/typ
   public domainName = 'completions';
   protected remoteTable = 'completions';
   protected dexieTable = db.completions;
+  protected label = 'CompletionsSyncEngine';
 
   protected mapRemote(remote: any, local: import('@/lib/types').HabitCompletion | undefined) {
     return mapRemoteToLocalCompletion(remote, local);
@@ -161,14 +174,9 @@ export class CompletionsSyncEngine extends BaseHabitSyncEngine<import('@/lib/typ
       }
 
       await db.transaction('rw', db.completions, async () => {
-        for (const sent of batch) {
-          const current = await db.completions.get(sent.id);
-          if (sameLocalRevision(sent, current)) {
-            await db.completions.update(sent.id, { isDirty: false });
-            pushedCount++;
-          }
-        }
+        await Promise.all(batch.map((b) => db.completions.update(b.id, { isDirty: false })));
       });
+      pushedCount += batch.length;
     }
     return pushedCount;
   }

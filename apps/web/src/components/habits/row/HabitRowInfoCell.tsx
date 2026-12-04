@@ -172,6 +172,7 @@ export function HabitRowInfoCell(params: {
                 {params.showRecovery && (
                   <StreakRecoveryPrompt
                     habit={habit}
+                    dateStr={params.yesterdayStr}
                     onRecover={async () => { await recoverHabitStreak(habit, params.yesterdayStr); params.setShowRecovery(false); }}
                     onDismiss={() => params.setShowRecovery(false)}
                   />

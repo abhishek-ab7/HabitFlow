@@ -432,22 +432,30 @@ export function GuidedTour({
   const [currentStep, setCurrentStep] = useState(0);
   const [activeRect, setActiveRect] = useState<DOMRect | null>(null);
   const [audioEnabled, setAudioEnabled] = useState(true);
+  const [isDesktop, setIsDesktop] = useState(false);
 
   const cardRef = useRef<HTMLDivElement>(null);
   const isTransitioningRef = useRef(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const transitionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Initialize sound preferences and clean up the tour timers and audio.
+  // Initialize responsive state & sound preferences
   useEffect(() => {
+    setIsDesktop(window.innerWidth >= 768);
+    const handleResize = () => {
+      setIsDesktop(window.innerWidth >= 768);
+    };
+    window.addEventListener('resize', handleResize);
+
     try {
       const feedbackSettings = localStorage.getItem('feedback_settings');
       if (feedbackSettings) {
         setAudioEnabled(JSON.parse(feedbackSettings).sound !== false);
       }
-    } catch {}
+    } catch (e) {}
 
     return () => {
+      window.removeEventListener('resize', handleResize);
       if (transitionTimeoutRef.current) {
         clearTimeout(transitionTimeoutRef.current);
         transitionTimeoutRef.current = null;
@@ -519,19 +527,34 @@ export function GuidedTour({
     };
   }, [isOpen, showPrompt, currentStep, currentStepData]);
 
+  // Keyboard navigation
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return handleSkipOrClose();
+      if (showPrompt) return;
+      if (e.key === 'ArrowRight') handleNext();
+      else if (e.key === 'ArrowLeft' && currentStep > 0) handleBack();
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, showPrompt, currentStep, steps.length]);
+
   const handleStartTour = () => {
     playTourSound('pop');
     setShowPrompt(false);
   };
 
-  const handleSkipOrClose = useCallback(() => {
+  const handleSkipOrClose = () => {
     playTourSound('close');
     markTourCompleted(tourKey);
     onClose();
     if (onComplete) onComplete();
-  }, [onClose, onComplete, playTourSound, tourKey]);
+  };
 
-  const handleNext = useCallback(() => {
+  const handleNext = () => {
     if (currentStep < steps.length - 1) {
       playTourSound('pop');
       setCurrentStep((prev) => prev + 1);
@@ -541,29 +564,14 @@ export function GuidedTour({
       onClose();
       if (onComplete) onComplete();
     }
-  }, [currentStep, steps.length, onClose, onComplete, playTourSound, tourKey]);
+  };
 
-  const handleBack = useCallback(() => {
+  const handleBack = () => {
     if (currentStep > 0) {
       playTourSound('pop');
       setCurrentStep((prev) => prev - 1);
     }
-  }, [currentStep, playTourSound]);
-
-  // Keyboard navigation
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return handleSkipOrClose();
-      if (showPrompt) return;
-      if (e.key === 'ArrowRight') handleNext();
-      else if (e.key === 'ArrowLeft') handleBack();
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, showPrompt, handleBack, handleNext, handleSkipOrClose]);
+  };
 
   const toggleSoundPreference = () => {
     const nextVal = !audioEnabled;

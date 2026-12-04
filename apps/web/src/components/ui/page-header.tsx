@@ -34,11 +34,11 @@ export function PageHeader({
       className={cn(
         variant === 'surface'
           ? 'relative overflow-hidden surface-hero p-5 sm:p-6 md:p-7'
-          : 'w-full border-b border-border pb-4',
+          : 'w-full',
         className
       )}
     >
-      <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1">
           {(badgeText || badgeIcon) && (
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
@@ -46,7 +46,7 @@ export function PageHeader({
               {badgeText}
             </div>
           )}
-          <h1 className="break-words text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-3xl">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground leading-tight truncate">
             {title}
           </h1>
           {description && (
@@ -57,7 +57,7 @@ export function PageHeader({
         </div>
 
         {actions && (
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {actions}
           </div>
         )}

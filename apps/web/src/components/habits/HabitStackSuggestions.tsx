@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -182,7 +182,7 @@ export function HabitStackSuggestions() {
     setActivatingStack(stackIndex);
     try {
       // Save the stack to database
-      const { error: stackError } = await (supabase
+      const { data: savedStack, error: stackError } = await (supabase
         .from('habit_stacks') as any)
         .insert({
           user_id: user.id,

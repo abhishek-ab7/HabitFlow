@@ -1,5 +1,3 @@
-import { pullSyncPages, sameLocalRevision } from '@habitflow/sync-engine';
-import { browserSyncStorage } from '../engine-helpers/core-sync-storage';
 import { db } from '@/lib/db';
 import { getSupabaseClient } from '@/lib/supabase/client';
 import { logger } from '@/lib/logger';
@@ -63,6 +61,12 @@ function mapRemoteToLocalGoal(remote: any, local: Goal | undefined): Goal {
   };
 }
 
+function resolveGoalSinceTimestamp(latestLocalGoal: Goal[]): string {
+  const lastTs = latestLocalGoal.length > 0 ? latestLocalGoal[latestLocalGoal.length - 1].updatedAt : null;
+  if (lastTs && lastTs !== 'undefined') return lastTs;
+  return new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+}
+
 export class GoalsSyncEngine implements ISynchronizer {
   public domainName = 'goals';
   private supabase = getSupabaseClient();
@@ -72,17 +76,10 @@ export class GoalsSyncEngine implements ISynchronizer {
     const { error } = await upsertRowsWithColumnFallback(this.supabase, 'goals', payload, { onConflict: 'id' });
     if (error) throw new Error(`[GoalsSyncEngine Bulk Push Failure]: ${error.message}`);
 
-    let pushedCount = 0;
     await db.transaction('rw', db.goals, async () => {
-      for (const sent of batch) {
-        const current = await db.goals.get(sent.id);
-        if (sameLocalRevision(sent, current)) {
-          await db.goals.update(sent.id, { isDirty: false });
-          pushedCount++;
-        }
-      }
+      await Promise.all(batch.map((b) => db.goals.update(b.id, { isDirty: false })));
     });
-    return pushedCount;
+    return batch.length;
   }
 
   private async pushDirtyGoals(userId: string): Promise<number> {
@@ -115,8 +112,17 @@ export class GoalsSyncEngine implements ISynchronizer {
   }
 
   private async pullRemoteGoals(userId: string): Promise<number> {
-    return pullSyncPages(this.supabase, browserSyncStorage, userId, 'goals', (rows) =>
-      this.applyRemoteGoals(rows));
+    const latestLocalGoal = await db.goals.where('userId').equals(userId).sortBy('updatedAt');
+    const since = resolveGoalSinceTimestamp(latestLocalGoal);
+
+    const { data: remoteData, error: pullError } = await (this.supabase.from('goals') as any)
+      .select('*')
+      .eq('user_id', userId)
+      .gt('updated_at', since);
+
+    if (pullError) throw new Error(`[GoalsSyncEngine Pull Failure]: ${pullError.message}`);
+    if (!remoteData?.length) return 0;
+    return this.applyRemoteGoals(remoteData);
   }
 
   public async sync(userId: string): Promise<{ pushed: number; pulled: number; status: 'success' }> {

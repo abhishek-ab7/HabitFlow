@@ -15,7 +15,6 @@ import {
 import { useFinanceStore, formatINR } from '@/lib/stores/finance-store';
 import type { FinancialObligationItem } from '@/lib/types';
 import { useFeedback } from '@/hooks/use-feedback';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 
 const SubTabFallback = () => (
@@ -155,27 +154,39 @@ function UpcomingObligationsStrip({
   );
 }
 
-function TrackerSubTabBar() {
+function TrackerSubTabBar({
+  subTab,
+  onSelect,
+}: {
+  subTab: TrackerSubTab;
+  onSelect: (tab: TrackerSubTab) => void;
+}) {
   return (
-    <TabsList aria-label="Bills and debt sections" className="flex h-auto w-full justify-start gap-1 rounded-2xl p-1 overflow-x-auto">
+    <div role="tablist" aria-label="Bills and debt sections" className="flex items-center gap-1 p-1 rounded-2xl bg-muted overflow-x-auto">
       {TRACKER_SUB_TABS.map((tab) => {
         const Icon = tab.icon;
+        const active = subTab === tab.id;
         return (
-          <TabsTrigger
+          <button
             key={tab.id}
-            value={tab.id}
-            className="min-h-10 flex-none rounded-xl px-3.5 text-xs font-semibold text-muted-foreground hover:text-foreground data-[state=active]:text-foreground"
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onSelect(tab.id)}
+            className={`min-h-[40px] px-3.5 text-xs font-semibold rounded-xl transition-all whitespace-nowrap inline-flex items-center gap-1.5 shrink-0 ${
+              active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+            }`}
           >
             <Icon className="w-3.5 h-3.5" />
             <span>{tab.label}</span>
-          </TabsTrigger>
+          </button>
         );
       })}
-    </TabsList>
+    </div>
   );
 }
 
-function TrackerSubTabContent({ onLogOffsetExpense }: { onLogOffsetExpense: (id: string) => void }) {
+function TrackerSubTabContent({ subTab, onLogOffsetExpense }: { subTab: TrackerSubTab; onLogOffsetExpense: (id: string) => void }) {
   const views: Record<TrackerSubTab, React.ReactNode> = {
     calendar: <BillCalendarView />,
     commitments: <CommitmentsSection onLogOffsetExpense={onLogOffsetExpense} />,
@@ -184,14 +195,12 @@ function TrackerSubTabContent({ onLogOffsetExpense }: { onLogOffsetExpense: (id:
     friends: <FriendsDebtSection />,
     emis: <EmisPayoffSection />,
   };
-  return TRACKER_SUB_TABS.map((tab) => (
-    <TabsContent key={tab.id} value={tab.id}>{views[tab.id]}</TabsContent>
-  ));
+  return <div>{views[subTab]}</div>;
 }
 
 export function TrackersTab({ onLogOffsetExpense }: TrackersTabProps) {
   const selectedMonth = useFinanceStore((s) => s.selectedMonth);
-  const upcoming30d = useFinanceStore((s) => s.getUpcomingFinancialObligations(31));
+  const getUpcomingFinancialObligations = useFinanceStore((s) => s.getUpcomingFinancialObligations);
   const payRecurringBill = useFinanceStore((s) => s.payRecurringBill);
   const payMonthlyEmi = useFinanceStore((s) => s.payMonthlyEmi);
   const payMonthlySip = useFinanceStore((s) => s.payMonthlySip);
@@ -200,6 +209,7 @@ export function TrackersTab({ onLogOffsetExpense }: TrackersTabProps) {
   const [subTab, setSubTab] = useState<TrackerSubTab>('calendar');
   const feedback = useFeedback();
 
+  const upcoming30d = useMemo(() => getUpcomingFinancialObligations(31), [getUpcomingFinancialObligations, selectedMonth]);
   const totalUpcoming = useMemo(() => upcoming30d.reduce((s, item) => s + item.amount, 0), [upcoming30d]);
 
   const handleQuickPayObligation = async (item: FinancialObligationItem) => {
@@ -225,19 +235,14 @@ export function TrackersTab({ onLogOffsetExpense }: TrackersTabProps) {
   return (
     <div className="space-y-5">
       <UpcomingObligationsStrip upcoming30d={upcoming30d} totalUpcoming={totalUpcoming} onPay={handleQuickPayObligation} />
-      <Tabs
-        className="min-w-0 gap-5"
-        value={subTab}
-        onValueChange={(value) => {
-          const tab = TRACKER_SUB_TABS.find((item) => item.id === value);
-          if (!tab) return;
+      <TrackerSubTabBar
+        subTab={subTab}
+        onSelect={(tab) => {
           feedback.tap();
-          setSubTab(tab.id);
+          setSubTab(tab);
         }}
-      >
-        <TrackerSubTabBar />
-        <TrackerSubTabContent onLogOffsetExpense={onLogOffsetExpense} />
-      </Tabs>
+      />
+      <TrackerSubTabContent subTab={subTab} onLogOffsetExpense={onLogOffsetExpense} />
     </div>
   );
 }

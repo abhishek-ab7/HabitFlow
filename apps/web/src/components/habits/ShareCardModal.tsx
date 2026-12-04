@@ -1,8 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
-import { Share2, Download } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Share2, Download, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -38,7 +37,7 @@ export function ShareCardModal({ open, onOpenChange, habit, streak }: ShareCardM
 
   const colors = habit ? (CATEGORY_COLORS[habit.category] || CATEGORY_COLORS.default) : CATEGORY_COLORS.default;
 
-  const drawCard = useCallback(() => {
+  const drawCard = () => {
     if (!canvasRef.current || !habit) return;
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
@@ -82,6 +81,7 @@ export function ShareCardModal({ open, onOpenChange, habit, streak }: ShareCardM
     ctx.fillText('STREAK ACHIEVER', 430, 75);
 
     // 5. Large Category Icon / Badge in Center
+    const iconSize = 90;
     ctx.shadowColor = colors.primary;
     ctx.shadowBlur = 20;
     
@@ -160,14 +160,14 @@ export function ShareCardModal({ open, onOpenChange, habit, streak }: ShareCardM
     } catch (e) {
       console.error('Failed to generate preview url', e);
     }
-  }, [colors, displayName, habit, streak]);
+  };
 
   useEffect(() => {
-    if (!open || !habit) return;
-    // Draw canvas after render has settled.
-    const drawTimeout = setTimeout(drawCard, 200);
-    return () => clearTimeout(drawTimeout);
-  }, [open, habit, drawCard]);
+    if (open && habit) {
+      // Draw canvas after render has settled
+      setTimeout(drawCard, 200);
+    }
+  }, [open, habit, streak, displayName]);
 
   const handleDownload = () => {
     if (!previewUrl) return;
@@ -203,12 +203,9 @@ export function ShareCardModal({ open, onOpenChange, habit, streak }: ShareCardM
             {/* Premium visual preview card */}
             {previewUrl ? (
               <div className="relative border border-border/60 rounded-xl overflow-hidden shadow-2xl max-w-[280px] sm:max-w-[320px] aspect-[3/4] select-none hover:scale-[1.01] transition-transform duration-300">
-                <Image
+                <img
                   src={previewUrl}
                   alt="Shareable Streak Card Preview"
-                  width={600}
-                  height={800}
-                  unoptimized
                   className="w-full h-full object-cover"
                 />
               </div>

@@ -13,7 +13,6 @@ import {
 import { FinanceSyncEngine } from './engines/finance-sync';
 import { FitnessSyncEngine } from './engines/fitness-sync';
 import { createOutboxQueue } from './outbox-queue';
-import { applyPendingDeletions, createKvDeletionJournal, pullPermanentDeletions, pushPendingDeletions } from './permanent-deletions';
 import { SyncCoordinator } from './sync-coordinator';
 import {
   type ISynchronizer,
@@ -28,7 +27,6 @@ import {
 const DEFAULT_REALTIME_DEBOUNCE_MS = 1000;
 const DEFAULT_DOMAIN_TRIGGER_DEBOUNCE_MS = 400;
 const DEFAULT_RESUME_COOLDOWN_MS = 60_000;
-const CORE_SYNC_TABLES = new Set(['habits', 'completions', 'goals', 'milestones', 'tasks', 'mood_logs', 'user_settings']);
 
 function formatSyncFailureMessage(report: SyncReport): string {
   const failures = Object.entries(report.details)
@@ -56,11 +54,10 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
     config.domainTriggerDebounceMs ?? DEFAULT_DOMAIN_TRIGGER_DEBOUNCE_MS;
   const resumeSyncCooldownMs = config.resumeSyncCooldownMs ?? DEFAULT_RESUME_COOLDOWN_MS;
 
-  const deps = { db, kv, supabase, logger };
+  const deps = { db, supabase, logger };
   const financeSync = new FinanceSyncEngine(deps);
   const fitnessSync = new FitnessSyncEngine(deps);
   const outbox = createOutboxQueue(kv, supabase, logger);
-  const deletions = config.deletionJournal ?? createKvDeletionJournal(kv);
 
   const tableToSynchronizer: Record<SupabaseTableName, ISynchronizer> = {
     habits: new HabitsSyncEngine(deps),
@@ -96,7 +93,6 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
   let online = network.isOnline();
   let syncing = false;
   let inFlightSync: Promise<SyncReport | null> | null = null;
-  let syncRequested = false;
   let disposed = false;
   let lastResumeSyncAt = 0;
 
@@ -137,11 +133,6 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
       const tables = Array.from(pendingRealtimeTables);
       pendingRealtimeTables.clear();
 
-      if (tables.some((name) => CORE_SYNC_TABLES.has(name))) {
-        await syncAll();
-        return;
-      }
-
       const ran = new Set<ISynchronizer>();
       for (const tbl of tables) {
         const synchronizer = tableToSynchronizer[tbl];
@@ -155,6 +146,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
       }
 
       if (config.onRealtimeTablesSynced) await config.onRealtimeTablesSynced(tables);
+      notifyStatus({ type: 'success', message: 'Data updated', syncedAt: new Date() });
     }, realtimeDebounceMs);
   }
 
@@ -171,12 +163,6 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
       );
     }
 
-    channel = channel.on(
-      'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'sync_deletions', filter },
-      () => scheduleRealtimeSync('habits')
-    );
-
     realtimeChannel = channel.subscribe((status: string) => {
       logger.info(`[SyncEngine] Realtime subscription status: ${status}`);
     });
@@ -184,13 +170,12 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
 
   function handleUserChange(nextUserId: string | null): void {
     if (nextUserId === userId) return;
-    cleanupRealtime();
-    pendingRealtimeTables.clear();
     userId = nextUserId;
     if (userId) {
       setupRealtime();
       void syncAll();
     } else {
+      cleanupRealtime();
       void outbox.clear();
     }
   }
@@ -240,56 +225,44 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
     void syncAll();
   });
 
-  async function runSyncCycle(accountId: string): Promise<SyncReport | null> {
+  async function runSyncCycle(): Promise<SyncReport | null> {
     syncing = true;
     notifyStatus({ type: 'syncing', message: 'Starting sync...', progress: 0 });
 
     try {
-      const isCurrentUser = () => userId === accountId && !disposed;
-      await applyPendingDeletions(db, deletions, accountId);
-      await pushPendingDeletions(deletions, supabase, accountId, isCurrentUser);
-      await pullPermanentDeletions(db, supabase, kv, accountId);
-      if (!isCurrentUser()) return null;
-      await outbox.flush(accountId, online);
-      if (!isCurrentUser()) return null;
+      await outbox.flush(userId, online);
 
       const coordinator = new SyncCoordinator(
         [...createCoreSynchronizers(deps), financeSync, fitnessSync],
         { logger }
       );
-      const report = await coordinator.syncAll(accountId);
-      if (!isCurrentUser()) return null;
-      await pullPermanentDeletions(db, supabase, kv, accountId);
-      await applyPendingDeletions(db, deletions, accountId);
-      if (!isCurrentUser()) return null;
+      const report = await coordinator.syncAll(userId);
+      const syncedAt = new Date();
 
-      if (report.globalStatus !== 'healthy') {
+      await kv.setItem(`habit_sync_last_at_${userId}`, syncedAt.toISOString());
+      config.onSyncComplete?.(report);
+
+      if (report.globalStatus === 'failed') {
         notifyStatus({
           type: 'error',
           message: formatSyncFailureMessage(report),
           retryable: true,
         });
       } else {
-        const syncedAt = new Date();
-        await kv.setItem(`habit_sync_last_at_${accountId}`, syncedAt.toISOString());
+        if (report.globalStatus === 'degraded') {
+          logger.warn('[SyncEngine] Sync completed with partial domain errors', report.details);
+        }
         notifyStatus({ type: 'success', message: 'All data synced', syncedAt });
       }
-      config.onSyncComplete?.(report);
       return report;
     } catch (err) {
       logger.error('[SyncEngine] syncAll failed', err);
       const detail = err instanceof Error && err.message ? `: ${err.message}` : ' - will retry';
-      if (userId === accountId && !disposed) {
-        notifyStatus({ type: 'error', message: `Sync failed${detail}`, retryable: true });
-      }
+      notifyStatus({ type: 'error', message: `Sync failed${detail}`, retryable: true });
       return null;
     } finally {
       syncing = false;
       inFlightSync = null;
-      if (syncRequested && !disposed) {
-        syncRequested = false;
-        void syncAll();
-      }
     }
   }
 
@@ -300,11 +273,8 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
       notifyStatus({ type: 'idle', message: 'Offline - waiting for connection' });
       return null;
     }
-    if (inFlightSync) {
-      syncRequested = true;
-      return inFlightSync;
-    }
-    inFlightSync = runSyncCycle(userId);
+    if (inFlightSync) return inFlightSync;
+    inFlightSync = runSyncCycle();
     return inFlightSync;
   }
 

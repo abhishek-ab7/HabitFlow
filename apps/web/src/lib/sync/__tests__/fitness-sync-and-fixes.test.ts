@@ -45,16 +45,11 @@ function createMockQueryBuilder(cfg: RemoteTableBehavior) {
     data: cfg.selectError ? null : cfg.rows || [],
     error: cfg.selectError || null,
   };
-  const makeSelectBuilder = (after?: number) => {
-    const rows = after === undefined ? resultPayload.data : resultPayload.data
-      ?.map((row, index) => ({ ...row, sync_revision: row.sync_revision ?? index + 1 }))
-      .filter((row) => row.sync_revision > after);
-    const result = { data: rows, error: resultPayload.error };
-    const p: any = Promise.resolve(result);
-    p.eq = vi.fn(() => p);
-    p.gt = vi.fn((field: string, value: number) => field === 'sync_revision' ? makeSelectBuilder(value) : p);
-    p.order = vi.fn(() => p);
-    p.limit = vi.fn((count: number) => Promise.resolve({ ...result, data: rows?.slice(0, count) ?? null }));
+  const makeSelectBuilder = () => {
+    const p: any = Promise.resolve(resultPayload);
+    p.eq = vi.fn(() => makeSelectBuilder());
+    p.gt = vi.fn(() => makeSelectBuilder());
+    p.order = vi.fn(() => makeSelectBuilder());
     p.single = vi.fn(() =>
       Promise.resolve({ data: cfg.rows?.[0] ?? null, error: cfg.selectError || null })
     );

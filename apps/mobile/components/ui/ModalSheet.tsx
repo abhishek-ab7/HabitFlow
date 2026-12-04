@@ -90,7 +90,10 @@ export function ModalSheet({
               <View style={[styles.header, { borderBottomColor: tokens.border }]}>
                 <View style={styles.headerText}>
                   {title ? (
-                    <Text accessibilityRole="header" style={[styles.title, { color: tokens.foreground }]}>
+                    <Text
+                      style={[styles.title, { color: tokens.foreground }]}
+                      numberOfLines={1}
+                    >
                       {title}
                     </Text>
                   ) : null}
@@ -106,6 +109,7 @@ export function ModalSheet({
                 {showCloseButton ? (
                   <Pressable
                     onPress={onClose}
+                    hitSlop={8}
                     accessibilityRole="button"
                     accessibilityLabel="Close sheet"
                     android_ripple={{ color: tokens.accent, borderless: true }}
@@ -179,8 +183,8 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   closeBtn: {
-    width: 48,
-    height: 48,
+    width: 34,
+    height: 34,
     borderRadius: RADII.full,
     alignItems: 'center',
     justifyContent: 'center',

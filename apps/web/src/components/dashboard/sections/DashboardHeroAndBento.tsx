@@ -4,6 +4,7 @@ import React from 'react';
 import { isAIEnabled } from '@/lib/ai-features-flag';
 import { HabitOverview } from '../habit-overview';
 import { FocusGoal } from '../focus-goal';
+import { TodayTasksWidget } from '../TodayTasksWidget';
 import { AICoachWidget } from '../AICoachWidget';
 import { WeeklyReviewWidget } from '../WeeklyReviewWidget';
 import { FinanceOverviewWidget } from '../FinanceOverviewWidget';
@@ -17,7 +18,7 @@ function addCoreWidgets(
   widgets: Record<string, React.ReactNode>,
   vm: ReturnType<typeof useDashboardViewModel>
 ) {
-  const { workspaceLens, isFinanceEnabled, habitSlice } = vm;
+  const { workspaceLens, isFinanceEnabled, isTasksEnabled, habitSlice } = vm;
   const showHabits = workspaceLens === 'all' || workspaceLens === 'habits';
   const showFinance = workspaceLens === 'all' || workspaceLens === 'finance';
   if (showHabits) {
@@ -25,6 +26,9 @@ function addCoreWidgets(
   }
   if (isFinanceEnabled && showFinance) {
     widgets['finance-overview'] = <FinanceOverviewWidget />;
+  }
+  if (workspaceLens !== 'finance' && isTasksEnabled) {
+    widgets['today-tasks'] = <TodayTasksWidget isHydrated={true} />;
   }
 }
 
@@ -57,49 +61,15 @@ function computeBudgetPaceFlags(totalSpent: number, monthlyBudget: number, dayPr
   return { hasBudget, budgetPct, isOverBudget, isAheadOfPace };
 }
 
-export function DashboardHabits({ vm }: { vm: ReturnType<typeof useDashboardViewModel> }) {
-  const feedback = useFeedback();
-  return (
-    <DashboardMomentumHero
-      todayScore={vm.todayScore}
-      restingOrQuotaMetCount={vm.restingOrQuotaMetCount}
-      isTasksEnabled={vm.isTasksEnabled}
-      monthlyPct={vm.monthlyProgress.percentage}
-      monthlyTrend={vm.monthlyTrend}
-      isGoalsEnabled={vm.isGoalsEnabled}
-      activeGoalsCount={vm.activeGoalsCount}
-      upcomingDeadlinesCount={vm.upcomingDeadlines.length}
-      bestStreak={vm.currentMaxStreak}
-      nextUpHabits={vm.nextUpHabits}
-      onCompleteHabit={async (item) => {
-        try {
-          await vm.habitSlice.toggle(item.id, vm.todayIsoStr);
-          feedback.complete();
-        } catch {
-          toast.error('Could not complete the habit. Try again.');
-        }
-      }}
-      onRestHabit={async (item) => {
-        try {
-          await vm.habitSlice.markRestDay(item.id, vm.todayIsoStr);
-          feedback.tap();
-          toast.info(`Rest day recorded for ${item.name}`);
-        } catch {
-          toast.error('Could not record the rest day. Try again.');
-        }
-      }}
-    />
-  );
-}
-
-export function DashboardFinanceSection(params: {
+export function DashboardHeroRow(params: {
   vm: ReturnType<typeof useDashboardViewModel>;
+  todayStr: string;
   onOpenQuickExpense: () => void;
   onOpenSms: () => void;
   onOpenAskAi: () => void;
 }) {
-  const { vm, onOpenQuickExpense, onOpenSms, onOpenAskAi } = params;
-  if (!vm.isFinanceEnabled || (vm.workspaceLens !== 'all' && vm.workspaceLens !== 'finance')) return null;
+  const { vm, todayStr, onOpenQuickExpense, onOpenSms, onOpenAskAi } = params;
+  const feedback = useFeedback();
   const { hasBudget, budgetPct, isOverBudget, isAheadOfPace } = computeBudgetPaceFlags(
     vm.financeSummary.totalSpent,
     vm.financeSummary.monthlyBudget,
@@ -107,13 +77,36 @@ export function DashboardFinanceSection(params: {
   );
   const dueSoonTotal = vm.dueSoonObligations.reduce((s, o) => s + o.amount, 0);
 
+  const showHabitHero = vm.workspaceLens === 'all' || vm.workspaceLens === 'habits';
+  const showFinanceHero = vm.isFinanceEnabled && (vm.workspaceLens === 'all' || vm.workspaceLens === 'finance');
+  const bothHeroesVisible = showHabitHero && showFinanceHero;
+  const rowCls = bothHeroesVisible
+    ? 'flex overflow-x-auto snap-x snap-mandatory gap-4 pb-1 -mx-4 px-4 lg:mx-0 lg:px-0 lg:pb-0 lg:grid lg:grid-cols-12 lg:gap-5 items-stretch'
+    : 'grid grid-cols-1 gap-5';
+
   return (
+    <div className={rowCls}>
+      {showHabitHero && (
+        <DashboardMomentumHero
+          bothHeroesVisible={bothHeroesVisible} todayScore={vm.todayScore}
+          restingOrQuotaMetCount={vm.restingOrQuotaMetCount} isTasksEnabled={vm.isTasksEnabled}
+          monthlyPct={vm.monthlyProgress.percentage} monthlyTrend={vm.monthlyTrend}
+          isGoalsEnabled={vm.isGoalsEnabled} activeGoalsCount={vm.activeGoalsCount}
+          upcomingDeadlinesCount={vm.upcomingDeadlines.length} bestStreak={vm.currentMaxStreak}
+          nextUpHabits={vm.nextUpHabits}
+          onCompleteHabit={async (item) => { feedback.complete(); await vm.habitSlice.toggle(item.id, todayStr); toast.success(`Completed ${item.name}`); }}
+          onRestHabit={async (item) => { feedback.tap(); await vm.habitSlice.markRestDay(item.id, todayStr); toast.info(`Marked ${item.name} as Rest Day`); }}
+        />
+      )}
+      {showFinanceHero && (
         <DashboardFinanceHero
-          financeSummary={vm.financeSummary}
+          bothHeroesVisible={bothHeroesVisible} financeSummary={vm.financeSummary}
           netWorth={vm.netWorthSummary.netWorth} dailyPacePoints={vm.dailyPacePoints}
           dueSoonCount={vm.dueSoonObligations.length} dueSoonTotal={dueSoonTotal}
           hasBudget={hasBudget} budgetPct={budgetPct} isOverBudget={isOverBudget} isAheadOfPace={isAheadOfPace}
           onOpenQuickExpense={onOpenQuickExpense} onOpenSms={onOpenSms} onOpenAskAi={onOpenAskAi}
         />
+      )}
+    </div>
   );
 }

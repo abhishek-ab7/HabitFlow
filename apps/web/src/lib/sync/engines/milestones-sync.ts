@@ -1,7 +1,7 @@
-import { pullSyncPages, sameLocalRevision } from '@habitflow/sync-engine';
-import { browserSyncStorage } from '../engine-helpers/core-sync-storage';
 import { db } from '@/lib/db';
 import { getSupabaseClient } from '@/lib/supabase/client';
+import { logger } from '@/lib/logger';
+import type { Milestone } from '@/lib/types';
 import type { ISynchronizer } from '../types';
 
 function mapRemoteMilestone(remote: any) {
@@ -53,13 +53,7 @@ export class MilestonesSyncEngine implements ISynchronizer {
       if (error) throw new Error(`[MilestonesSyncEngine Bulk Push Failure]: ${error.message}`);
 
       await db.transaction('rw', db.milestones, async () => {
-        for (const sent of batch) {
-        const current = await db.milestones.get(sent.id);
-        if (sameLocalRevision(sent, current)) {
-          await db.milestones.update(sent.id, { isDirty: false });
-          pushedCount++;
-        }
-      }
+        await Promise.all(batch.map((b) => db.milestones.update(b.id, { isDirty: false })));
       });
       pushedCount += batch.length;
     }
@@ -81,8 +75,21 @@ export class MilestonesSyncEngine implements ISynchronizer {
   }
 
   private async pullRemoteMilestones(userId: string): Promise<number> {
-    return pullSyncPages(this.supabase, browserSyncStorage, userId, 'milestones', (rows) =>
-      this.applyRemoteMilestones(rows));
+    const latestLocalMilestone = await db.milestones.where('userId').equals(userId).sortBy('updatedAt');
+    const rawTimestamp = latestLocalMilestone.at(-1)?.updatedAt;
+    const lastPushedTimestamp =
+      !rawTimestamp || rawTimestamp === 'undefined'
+        ? new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString()
+        : rawTimestamp;
+
+    const { data: remoteData, error: pullError } = await (this.supabase.from('milestones') as any)
+      .select('*')
+      .eq('user_id', userId)
+      .gt('updated_at', lastPushedTimestamp);
+
+    if (pullError) throw new Error(`[MilestonesSyncEngine Pull Failure]: ${pullError.message}`);
+    if (!remoteData || remoteData.length === 0) return 0;
+    return this.applyRemoteMilestones(remoteData);
   }
 
   public async sync(userId: string): Promise<{ pushed: number; pulled: number; status: 'success' }> {

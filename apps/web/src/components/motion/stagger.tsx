@@ -1,7 +1,7 @@
 'use client';
 
 import { motion, HTMLMotionProps } from 'framer-motion';
-import { forwardRef } from 'react';
+import { Children, forwardRef } from 'react';
 
 interface StaggerContainerProps extends HTMLMotionProps<'div'> {
   staggerDelay?: number;

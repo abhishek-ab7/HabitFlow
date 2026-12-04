@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { useFinanceStore } from '@/lib/stores/finance-store';
 import { useFitnessStore } from '@/lib/stores/fitness';
@@ -248,6 +248,7 @@ export function useSmsImportController(params: {
     loadFinanceData, supplementInventory, isFitnessEnabled, fitnessHasLoaded, loadFitnessData,
   } = useSmsStoreDependencies();
 
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [rawText, setRawText] = useState('');
   const [parsedItems, setParsedItems] = useState<ParsedSmsExpense[]>([]);
   const [hasParsed, setHasParsed] = useState(false);
@@ -330,7 +331,7 @@ export function useSmsImportController(params: {
 
   return {
     categories, accounts, supplementInventory, isFitnessEnabled,
-    rawText, setRawText, parsedItems, setParsedItems,
+    fileInputRef, rawText, setRawText, parsedItems, setParsedItems,
     hasParsed, isParsing, isImporting, showAutomationGuide, setShowAutomationGuide,
     editingCategoryItemId, setEditingCategoryItemId, sendToReviewInbox, setSendToReviewInbox,
     bridgeByItemId, setBridgeByItemId, selectedItems,

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { FitnessDailyLog } from '@/lib/types';
 
 export function toNum(v: unknown, fallback = 0): number {

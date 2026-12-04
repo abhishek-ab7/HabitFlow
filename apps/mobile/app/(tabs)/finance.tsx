@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -7,8 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react-native';
 import type { FinanceTransaction } from '@habitflow/core';
@@ -16,8 +15,7 @@ import { useFinanceOverviewController, useFinanceStore } from '@habitflow/contro
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { Button, ScreenHeader } from '../../components/ui';
-import { WorkspaceTabs } from '../../components/ui/WorkspaceTabs';
+import { Chip, ScreenHeader } from '../../components/ui';
 import { BiometricFinanceGate } from '../../components/security/BiometricFinanceGate';
 import { SmsImportSheet } from '../../components/sms-capture/SmsImportSheet';
 import {
@@ -35,27 +33,15 @@ import {
 
 type FinanceHubTab = 'overview' | 'activity' | 'accounts' | 'trackers';
 
-const HUB_TABS: Array<{ id: FinanceHubTab; label: string }> = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'activity', label: 'Activity' },
-  { id: 'accounts', label: 'Accounts' },
-  { id: 'trackers', label: 'Trackers' },
+const HUB_TABS: Array<{ key: FinanceHubTab; label: string }> = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'activity', label: 'Activity' },
+  { key: 'accounts', label: 'Accounts' },
+  { key: 'trackers', label: 'Trackers' },
 ];
 
 export default function FinanceTabScreen(): React.JSX.Element {
-  const { tokens } = useAppTheme();
-  return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
-      <BiometricFinanceGate>
-        <FinanceWorkspace />
-      </BiometricFinanceGate>
-    </SafeAreaView>
-  );
-}
-
-function FinanceWorkspace(): React.JSX.Element {
-  const router = useRouter();
-  const { quickExpense } = useLocalSearchParams<{ quickExpense?: string }>();
+  const insets = useSafeAreaInsets();
   const { tokens } = useAppTheme();
   const { triggerSync } = useMobileApp();
   const overview = useFinanceOverviewController();
@@ -98,11 +84,7 @@ function FinanceWorkspace(): React.JSX.Element {
     setTxSheetVisible(true);
   }, []);
 
-  useEffect(() => {
-    if (quickExpense !== '1') return;
-    openNewTransaction();
-    router.setParams({ quickExpense: undefined });
-  }, [openNewTransaction, quickExpense, router]);
+  const bottomPadding = Math.max(insets.bottom, 16) + 84;
 
   const refreshControl = (
     <RefreshControl
@@ -114,49 +96,63 @@ function FinanceWorkspace(): React.JSX.Element {
   );
 
   return (
-    <>
+    <BiometricFinanceGate>
+      <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
         <ScreenHeader
           title="Finance"
           subtitle={`${overview.accounts.length} accounts · INR Ledger`}
           bordered={false}
           rightAction={
-            <Button
-              label="Add"
-              accessibilityLabel="Add transaction"
-              leftIcon={<Plus size={18} color={tokens.primaryForeground} />}
-              onPress={openNewTransaction}
-              style={styles.addBtn}
-            />
+            <View style={styles.headerActions}>
+              <View style={[styles.monthPill, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
+                <Pressable
+                  onPress={() => overview.changeMonth(shiftMonthKey(overview.selectedMonthKey, -1))}
+                  hitSlop={6}
+                  accessibilityLabel="Previous month"
+                >
+                  <ChevronLeft size={16} color={tokens.foreground} />
+                </Pressable>
+                <Text style={[styles.monthText, { color: tokens.foreground }]}>
+                  {formatMonthLabel(overview.selectedMonthKey)}
+                </Text>
+                <Pressable
+                  onPress={() => overview.changeMonth(shiftMonthKey(overview.selectedMonthKey, 1))}
+                  hitSlop={6}
+                  accessibilityLabel="Next month"
+                >
+                  <ChevronRight size={16} color={tokens.foreground} />
+                </Pressable>
+              </View>
+
+              <Pressable
+                onPress={openNewTransaction}
+                accessibilityRole="button"
+                accessibilityLabel="Add transaction"
+                android_ripple={{ color: 'rgba(255,255,255,0.2)', borderless: true }}
+                style={[styles.addBtn, { backgroundColor: tokens.primary }]}
+              >
+                <Plus size={18} color={tokens.primaryForeground} />
+              </Pressable>
+            </View>
           }
         />
 
-        <View style={styles.periodWrap}>
-          <View style={[styles.monthPill, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-            <Pressable
-              onPress={() => overview.changeMonth(shiftMonthKey(overview.selectedMonthKey, -1))}
-              accessibilityRole="button"
-              accessibilityLabel="Previous month"
-              android_ripple={{ color: tokens.accent }}
-              style={styles.monthArrow}
-            >
-              <ChevronLeft size={20} color={tokens.foreground} />
-            </Pressable>
-            <Text accessibilityLiveRegion="polite" style={[styles.monthText, { color: tokens.foreground }]}>
-              {formatMonthLabel(overview.selectedMonthKey)}
-            </Text>
-            <Pressable
-              onPress={() => overview.changeMonth(shiftMonthKey(overview.selectedMonthKey, 1))}
-              accessibilityRole="button"
-              accessibilityLabel="Next month"
-              android_ripple={{ color: tokens.accent }}
-              style={styles.monthArrow}
-            >
-              <ChevronRight size={20} color={tokens.foreground} />
-            </Pressable>
-          </View>
+        <View style={[styles.tabBar, { borderBottomColor: tokens.border }]}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.tabRow}
+          >
+            {HUB_TABS.map((tab) => (
+              <Chip
+                key={tab.key}
+                label={tab.label}
+                selected={activeTab === tab.key}
+                onPress={() => setActiveTab(tab.key)}
+              />
+            ))}
+          </ScrollView>
         </View>
-
-        <WorkspaceTabs label="Finance sections" items={HUB_TABS} selected={activeTab} onChange={setActiveTab} />
 
         {activeTab === 'activity' ? (
           <View style={styles.activityWrap}>
@@ -168,12 +164,12 @@ function FinanceWorkspace(): React.JSX.Element {
               onSelectTransaction={openEditTransaction}
               onAddTransaction={openNewTransaction}
               refreshControl={refreshControl}
-              bottomPadding={SPACING['2xl']}
+              bottomPadding={bottomPadding}
             />
           </View>
         ) : (
           <ScrollView
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
             showsVerticalScrollIndicator={false}
             refreshControl={refreshControl}
           >
@@ -249,24 +245,39 @@ function FinanceWorkspace(): React.JSX.Element {
           visible={smsSheetVisible}
           onClose={() => setSmsSheetVisible(false)}
         />
-    </>
+      </SafeAreaView>
+    </BiometricFinanceGate>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  periodWrap: { paddingHorizontal: SPACING.pagePadding, paddingBottom: SPACING.sm },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   monthPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     borderWidth: 1,
-    borderRadius: RADII.lg,
-    overflow: 'hidden',
+    borderRadius: RADII.full,
+    paddingHorizontal: 10,
+    height: 36,
   },
-  monthArrow: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  monthText: { flex: 1, textAlign: 'center', fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  addBtn: { minHeight: 48 },
+  monthText: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  addBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: RADII.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabBar: {
+    borderBottomWidth: 1,
+    paddingBottom: SPACING.sm,
+  },
+  tabRow: {
+    paddingHorizontal: SPACING.pagePadding,
+    gap: SPACING.xs + 2,
+  },
   activityWrap: {
     flex: 1,
     paddingHorizontal: SPACING.pagePadding,
@@ -275,6 +286,5 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: SPACING.pagePadding,
     paddingTop: SPACING.md,
-    paddingBottom: SPACING['2xl'],
   },
 });

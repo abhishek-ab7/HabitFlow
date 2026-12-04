@@ -1,7 +1,6 @@
 import type { KeyValueStorageAdapter, NetworkLifecycleAdapter } from '@habitflow/core';
 import type { LocalDatabaseAdapter, SupabaseTableName } from '@habitflow/storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DeletionJournal } from './permanent-deletions';
 
 export type SyncDomainStatus = 'success' | 'partial_failure';
 
@@ -52,7 +51,6 @@ export interface SyncLogger {
 }
 
 export type SupabaseClientLike = Pick<SupabaseClient, 'from' | 'channel' | 'removeChannel'> & {
-  rpc?: SupabaseClient['rpc'];
   auth?: {
     getSession: () => Promise<{ data: { session: { user: { id: string } } | null } }>;
     onAuthStateChange?: (
@@ -66,7 +64,6 @@ export interface SyncEngineConfig {
   kv: KeyValueStorageAdapter;
   network: NetworkLifecycleAdapter;
   supabase: SupabaseClientLike;
-  deletionJournal?: DeletionJournal;
   logger?: SyncLogger;
   userId?: string | null;
   realtimeDebounceMs?: number;

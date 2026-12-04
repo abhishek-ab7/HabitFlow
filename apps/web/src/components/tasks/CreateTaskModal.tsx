@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { getSupabaseClient } from "@/lib/supabase/client"
+import { createClient } from "@/lib/supabase/client"
 import { isAIEnabled } from "@/lib/ai-features-flag"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -274,13 +274,25 @@ export function CreateTaskModal({ onTaskCreated, defaultDate, open: controlledOp
 
     const [goals, setGoals] = useState<Goal[]>([])
 
+    const supabase = createClient()
+
+    const fetchGoals = async () => {
+        const { data } = await supabase
+            .from("goals")
+            .select("*")
+            // Supabase query uses 'is_archived' (snake_case database column name), not the local model's 'archived' attribute
+            .eq("is_archived", false)
+            .order("title")
+
+        if (data) {
+            setGoals(data)
+        }
+    }
+
     useEffect(() => {
-        if (!open) return
-        let active = true
-        void getSupabaseClient().from("goals").select("*").eq("is_archived", false).order("title").then(({ data }) => {
-            if (active && data) setGoals(data)
-        })
-        return () => { active = false }
+        if (open) {
+            fetchGoals()
+        }
     }, [open])
 
     const handleGenerateSubtasks = async () => {

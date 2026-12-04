@@ -1,7 +1,17 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Server, Copy, Check, Shield, Trash2, RefreshCw } from 'lucide-react';
+import {
+  Server,
+  Copy,
+  Check,
+  ExternalLink,
+  Shield,
+  Trash2,
+  RefreshCw,
+  Terminal,
+  Cpu,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 

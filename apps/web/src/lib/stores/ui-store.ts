@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ModalState, DashboardWidgetConfig } from '../types';
+import type { Category, ModalState, DashboardWidgetConfig } from '../types';
 
 interface UIState {
   // Theme

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { CloudOff, RefreshCw, AlertCircle, Check } from 'lucide-react';
+import { Cloud, CloudOff, RefreshCw, AlertCircle, Check } from 'lucide-react';
 import { useSyncStatusStore } from '@/lib/stores/sync-status-store';
 import { formatDistanceToNow } from 'date-fns';
 

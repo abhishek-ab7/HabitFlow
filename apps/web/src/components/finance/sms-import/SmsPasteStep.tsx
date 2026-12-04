@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import React from 'react';
 import { Button } from '@/components/ui/button';
 import {
   ChevronDown,
@@ -55,8 +55,6 @@ export function SmsAutomationGuide({
 }
 
 export function SmsInputControls({ c }: { c: ReturnType<typeof useSmsImportController> }) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
   return (
     <>
       <div className="grid grid-cols-2 gap-2.5">
@@ -64,11 +62,11 @@ export function SmsInputControls({ c }: { c: ReturnType<typeof useSmsImportContr
           <ClipboardPaste className="w-4 h-4 text-primary" />
           Read Clipboard
         </Button>
-        <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()} className="h-11 rounded-xl gap-2 text-xs font-semibold">
+        <Button type="button" variant="outline" onClick={() => c.fileInputRef.current?.click()} className="h-11 rounded-xl gap-2 text-xs font-semibold">
           <Upload className="w-4 h-4 text-primary" />
           Upload SMS Log
         </Button>
-        <input ref={fileInputRef} type="file" accept=".txt,.csv,.json,text/plain,application/json" onChange={c.handleFileUpload} className="hidden" />
+        <input ref={c.fileInputRef} type="file" accept=".txt,.csv,.json,text/plain,application/json" onChange={c.handleFileUpload} className="hidden" />
       </div>
 
       <div className="space-y-2">

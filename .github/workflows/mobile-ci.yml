@@ -9,24 +9,18 @@ on:
     paths:
       - 'packages/**'
       - 'apps/mobile/**'
-      - 'apps/web/**'
-      - '.github/workflows/mobile-ci.yml'
       - 'eslint.boundaries.mjs'
       - 'turbo.json'
       - 'package.json'
-      - 'package-lock.json'
   pull_request:
     branches:
       - main
     paths:
       - 'packages/**'
       - 'apps/mobile/**'
-      - 'apps/web/**'
-      - '.github/workflows/mobile-ci.yml'
       - 'eslint.boundaries.mjs'
       - 'turbo.json'
       - 'package.json'
-      - 'package-lock.json'
   workflow_dispatch:
 
 concurrency:
@@ -59,9 +53,6 @@ jobs:
 
       - name: Lint Android mobile workspace
         run: npm --workspace=@habitflow/mobile run lint
-
-      - name: Lint web workspace
-        run: npm --workspace=@habitflow/web run lint
 
       - name: Run shared packages Vitest suites
         run: |

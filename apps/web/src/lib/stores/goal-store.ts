@@ -5,6 +5,7 @@ import {
   updateGoal,
   deleteGoal,
   setFocusGoal,
+  getMilestones,
   createMilestone,
   updateMilestone,
   deleteMilestone,
@@ -12,7 +13,7 @@ import {
   db,
 } from '../db';
 import { getSupabaseClient } from '../supabase/client';
-import type { Goal, Milestone, GoalFormData, MilestoneFormData, GoalStatus, AreaOfLife } from '../types';
+import type { Goal, Milestone, GoalFormData, MilestoneFormData, GoalStatus, AreaOfLife, Priority } from '../types';
 import { calculateGoalStats, getDeadlineStatus } from '../calculations';
 import { getSyncEngine } from '../sync';
 import {
@@ -180,7 +181,7 @@ export const useGoalStore = create<GoalState>((set, get) => ({
     // Sync to cloud
     try {
       const syncEngine = getSyncEngine();
-      await syncEngine.syncAll();
+      await syncEngine.deleteGoal(id);
     } catch (error) {
       console.error('Failed to sync goal deletion:', error);
     }

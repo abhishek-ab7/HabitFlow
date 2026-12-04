@@ -1,15 +1,14 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Flame, Mic, Plus, Settings, Target } from 'lucide-react-native';
+import { Flame, Mic, Plus, Target } from 'lucide-react-native';
 import { useDashboardViewModel, useHabitStore, usePlatform, useUserSettingsStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { resolveProfileDisplayName } from '../../components/settings/account-profile-helpers';
-import { Card, ScreenHeader } from '../../components/ui';
-import { useFinanceVault } from '../../components/security/FinanceVaultProvider';
+import { Card } from '../../components/ui';
 import {
   AiCoachCard,
   FinanceOverviewCard,
@@ -21,11 +20,11 @@ import {
 
 export default function HomeDashboardScreen(): React.JSX.Element {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { tokens } = useAppTheme();
   const { userEmail, isOfflineDemo, triggerSync } = useMobileApp();
   const { sensory } = usePlatform();
   const vm = useDashboardViewModel();
-  const { canViewFinance } = useFinanceVault();
 
   const habits = useHabitStore((s) => s.habits);
   const completions = useHabitStore((s) => s.completions);
@@ -74,23 +73,11 @@ export default function HomeDashboardScreen(): React.JSX.Element {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
-      <ScreenHeader
-        title="Today"
-        subtitle={displayName}
-        rightAction={
-          <Pressable
-            onPress={() => router.push('/settings')}
-            accessibilityRole="button"
-            accessibilityLabel="Open Settings"
-            android_ripple={{ color: tokens.accent }}
-            style={[styles.settingsButton, { backgroundColor: tokens.card, borderColor: tokens.border }]}
-          >
-            <Settings size={22} color={tokens.foreground} />
-          </Pressable>
-        }
-      />
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, 16) + 84 },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -101,13 +88,20 @@ export default function HomeDashboardScreen(): React.JSX.Element {
           />
         }
       >
-        <TodayHabitsCard todayIso={vm.todayIso} />
-        {vm.modules.showTasks ? <TodayTasksCard todayIso={vm.todayIso} /> : null}
+        <MomentumHero
+          displayName={displayName}
+          completedHabits={vm.todayHabits.completedCount}
+          totalHabits={vm.todayHabits.totalActive}
+          completionRate={vm.todayHabits.completionRate}
+          activeStreak={activeStreak}
+          onPressSyncStatus={() => router.push('/sync-status')}
+          onPressSettings={() => router.push('/settings')}
+        />
 
         <Pressable
           onPress={openCapture}
           accessibilityRole="button"
-          accessibilityLabel="Open quick capture"
+          accessibilityLabel="Open 10-Second Universal Capture"
           android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
           style={({ pressed }) => [
             styles.captureBanner,
@@ -122,7 +116,7 @@ export default function HomeDashboardScreen(): React.JSX.Element {
               </Text>
             </View>
             <Text style={[styles.captureSub, { color: tokens.primaryForeground }]}>
-              Log an expense, meal, workout, or task.
+              Speak or type expenses, meals, water, workouts &amp; tasks
             </Text>
           </View>
           <View style={styles.captureIcon}>
@@ -132,15 +126,11 @@ export default function HomeDashboardScreen(): React.JSX.Element {
 
         <MoodCheckInCard todayIso={vm.todayIso} />
 
-        <MomentumHero
-          completedHabits={vm.todayHabits.completedCount}
-          totalHabits={vm.todayHabits.totalActive}
-          completionRate={vm.todayHabits.completionRate}
-          activeStreak={activeStreak}
-          onPressSyncStatus={() => router.push('/sync-status')}
-        />
+        <TodayHabitsCard todayIso={vm.todayIso} />
 
-        {vm.modules.showFinance && canViewFinance ? <FinanceOverviewCard todayIso={vm.todayIso} /> : null}
+        {vm.modules.showTasks ? <TodayTasksCard todayIso={vm.todayIso} /> : null}
+
+        {vm.modules.showFinance ? <FinanceOverviewCard todayIso={vm.todayIso} /> : null}
 
         <AiCoachCard
           todayIso={vm.todayIso}
@@ -194,17 +184,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: SPACING.pagePadding,
-    paddingBottom: SPACING['2xl'],
-    gap: SPACING.lg,
-  },
-  settingsButton: {
-    width: 48,
-    height: 48,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
+    gap: SPACING.md + 2,
   },
   captureBanner: {
     borderRadius: RADII.xl,
@@ -225,12 +205,12 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   captureTitle: {
-    flex: 1,
     fontSize: 15,
     fontWeight: '800',
   },
   captureSub: {
-    fontSize: 13,
+    fontSize: 12,
+    opacity: 0.92,
   },
   captureIcon: {
     width: 38,

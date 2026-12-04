@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Goal, Habit, HabitCompletion } from '@/lib/types';
 import { upsertRowsWithColumnFallback } from '../engines/column-fallback';
 

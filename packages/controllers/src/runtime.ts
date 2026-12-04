@@ -23,7 +23,6 @@ export interface ControllersRuntime {
   kv: KeyValueStorageAdapter;
   getUserId: () => string | null;
   triggerSync?: (domain?: SyncTriggerDomain) => void;
-  recordPermanentDeletion?: (table: 'habits' | 'tasks' | 'goals', ids: string[]) => Promise<void>;
   onPomodoroComplete?: (info: PomodoroCompleteInfo) => void;
   onPomodoroOpen?: () => void;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useHabitStore } from '@/lib/stores/habit-store';
 import { useGoalStore } from '@/lib/stores/goal-store';
 import { useTaskStore } from '@/lib/stores/task-store';
@@ -12,7 +12,7 @@ import {
 import {
   buildCoreWrappedSlides,
   buildDomainWrappedSlides,
-  SUMMARY_SLIDE,
+  buildScorecardSlide,
   type WrappedSlide,
 } from './YearInReviewSlides';
 import { toast } from 'sonner';
@@ -173,6 +173,7 @@ export function useYearInReviewController(params: {
   const { habits, completions } = useHabitStore();
   const { goals } = useGoalStore();
   const { tasks } = useTaskStore();
+  const cardRef = useRef<HTMLDivElement>(null);
 
   const stats2026 = useMemo(
     () => compute2026Stats({ habits, completions, goals, tasks }),
@@ -187,11 +188,12 @@ export function useYearInReviewController(params: {
 
   const playback = useYearInReviewPlayback(totalSlides);
 
-  const handleShare = async (element: HTMLDivElement | null) => {
+  const handleShare = async () => {
     const wasPlaying = playback.isPlaying;
     playback.setIsPlaying(false);
     const text = `I completed ${stats2026.totalCompletions} habits in 2026 with a ${stats2026.bestStreak} day streak on HabitFlow! 🚀 Check out your 2026 scorecard at habitflow.tech #HabitFlowWrapped`;
 
+    const element = cardRef.current;
     if (!element) {
       toast.error('Card element not found.');
       if (wasPlaying) playback.setIsPlaying(true);
@@ -220,13 +222,19 @@ export function useYearInReviewController(params: {
 
   const slides: WrappedSlide[] = [
     ...buildCoreWrappedSlides(stats2026),
-    SUMMARY_SLIDE,
+    buildScorecardSlide({
+      stats2026,
+      financeSummary,
+      fitnessSummary,
+      onReplay: playback.handleReplay,
+      onShare: handleShare,
+    }),
     ...domainSlides,
   ];
 
   return {
-    stats2026,
-    handleShare,
+    cardRef,
+    slides,
     activeSlide: slides[playback.currentSlide],
     totalSlides,
     ...playback,

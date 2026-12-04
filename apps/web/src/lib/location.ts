@@ -53,7 +53,7 @@ export function parseCoordinates(value: string): Coordinates | null {
             return { latitude: lat, longitude: lng };
         }
         return null;
-    } catch {
+    } catch (e) {
         return null;
     }
 }

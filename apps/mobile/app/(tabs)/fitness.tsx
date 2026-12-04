@@ -1,26 +1,26 @@
 import React, { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Dumbbell, Flame, Pill, Repeat, SlidersHorizontal } from 'lucide-react-native';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { ScreenHeader } from '../../components/ui';
-import { WorkspaceTabs } from '../../components/ui/WorkspaceTabs';
 import { FuelTab, GymTab, RoutineQuitTab, SupplementsTab } from '../../components/fitness';
 import { FitnessProfileSheet } from '../../components/fitness/FitnessProfileSheet';
 
 type FitnessSubTab = 'fuel' | 'gym' | 'supps' | 'routine';
 
-const TABS = [
-  { id: 'fuel', label: 'Fuel', icon: Flame },
-  { id: 'gym', label: 'Gym', icon: Dumbbell },
-  { id: 'supps', label: 'Supps', icon: Pill },
-  { id: 'routine', label: 'Routine', icon: Repeat },
-] as const;
+const TABS: { id: FitnessSubTab; label: string }[] = [
+  { id: 'fuel', label: 'Fuel' },
+  { id: 'gym', label: 'Gym' },
+  { id: 'supps', label: 'Supps' },
+  { id: 'routine', label: 'Routine' },
+];
 
 export default function FitnessTabScreen(): React.JSX.Element {
+  const insets = useSafeAreaInsets();
   const { tokens } = useAppTheme();
   const { triggerSync } = useMobileApp();
 
@@ -44,29 +44,79 @@ export default function FitnessTabScreen(): React.JSX.Element {
     setActiveTab(tab);
   };
 
+  const renderTabIcon = (id: FitnessSubTab, active: boolean) => {
+    const color = active ? tokens.primaryForeground : tokens.mutedForeground;
+    switch (id) {
+      case 'fuel':
+        return <Flame size={14} color={color} />;
+      case 'gym':
+        return <Dumbbell size={14} color={color} />;
+      case 'supps':
+        return <Pill size={14} color={color} />;
+      case 'routine':
+        return <Repeat size={14} color={color} />;
+    }
+  };
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
       <ScreenHeader
         title="Fitness Hub"
-        subtitle="Meals, training, and routines"
+        subtitle="Fuel, workouts, supplement ROI & anchor routines"
         bordered={false}
         rightAction={
           <Pressable
             onPress={() => setProfileOpen(true)}
-            accessibilityRole="button"
             accessibilityLabel="Fitness Targets"
-            android_ripple={{ color: tokens.accent }}
-            style={[styles.profileButton, { borderColor: tokens.border, backgroundColor: tokens.card }]}
+            style={{ padding: 8, borderRadius: 10, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.card }}
           >
-            <SlidersHorizontal size={20} color={tokens.foreground} />
+            <SlidersHorizontal size={17} color={tokens.foreground} />
           </Pressable>
         }
       />
 
-      <WorkspaceTabs label="Fitness sections" items={TABS} selected={activeTab} onChange={handleTabChange} />
+      <View style={styles.segmentWrap}>
+        <View
+          style={[
+            styles.segmentBar,
+            { backgroundColor: tokens.card, borderColor: tokens.border },
+          ]}
+        >
+          {TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <Pressable
+                key={tab.id}
+                onPress={() => handleTabChange(tab.id)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                android_ripple={{ color: tokens.accent }}
+                style={[
+                  styles.segmentBtn,
+                  active ? { backgroundColor: tokens.primary } : undefined,
+                ]}
+              >
+                {renderTabIcon(tab.id, active)}
+                <Text
+                  style={[
+                    styles.segmentLabel,
+                    { color: active ? tokens.primaryForeground : tokens.mutedForeground },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tab.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, 16) + 84 },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -91,18 +141,33 @@ export default function FitnessTabScreen(): React.JSX.Element {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  profileButton: {
-    width: 48,
-    height: 48,
-    borderRadius: RADII.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+  segmentWrap: {
+    paddingHorizontal: SPACING.pagePadding,
+    paddingBottom: SPACING.md,
+  },
+  segmentBar: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: RADII.xl,
+    borderWidth: 1,
+    gap: 4,
+  },
+  segmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 9,
+    borderRadius: RADII.lg,
     overflow: 'hidden',
+  },
+  segmentLabel: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   content: {
     paddingHorizontal: SPACING.pagePadding,
-    paddingTop: SPACING.md,
-    paddingBottom: SPACING['2xl'],
+    paddingTop: 2,
   },
 });

@@ -148,6 +148,7 @@ export function HabitDailyCard({
             accessibilityRole="checkbox"
             accessibilityState={{ checked: isCompleted }}
             accessibilityLabel={`Toggle ${habit.name}`}
+            hitSlop={8}
             android_ripple={{ color: tokens.accent, borderless: true }}
             style={[styles.checkbox, { backgroundColor: checkBg, borderColor: checkBorder }]}
           >
@@ -258,6 +259,7 @@ export function HabitDailyCard({
             testID="habit-actions-btn"
             accessibilityRole="button"
             accessibilityLabel={`Actions for ${habit.name}`}
+            hitSlop={8}
             android_ripple={{ color: tokens.accent, borderless: true }}
             style={[styles.moreBtn, { backgroundColor: tokens.muted }]}
           >
@@ -293,8 +295,8 @@ const styles = StyleSheet.create({
   card: { padding: SPACING.md + 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   checkbox: {
-    width: 48,
-    height: 48,
+    width: 28,
+    height: 28,
     borderRadius: RADII.sm,
     borderWidth: 2,
     alignItems: 'center',
@@ -324,10 +326,10 @@ const styles = StyleSheet.create({
     borderRadius: RADII.full,
   },
   pillText: { fontSize: 11, fontWeight: '600' },
-  stepperRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACING.sm, marginTop: 2 },
+  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginTop: 2 },
   stepBtn: {
-    width: 48,
-    height: 48,
+    width: 28,
+    height: 28,
     borderRadius: RADII.sm,
     borderWidth: 1,
     alignItems: 'center',
@@ -335,8 +337,8 @@ const styles = StyleSheet.create({
   },
   quantText: { fontSize: 13, fontWeight: '700', minWidth: 64, textAlign: 'center' },
   moreBtn: {
-    width: 48,
-    height: 48,
+    width: 34,
+    height: 34,
     borderRadius: RADII.full,
     alignItems: 'center',
     justifyContent: 'center',

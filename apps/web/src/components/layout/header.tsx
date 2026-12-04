@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from '@/providers/theme-provider';
 import { useAuth } from '@/providers/auth-provider';
@@ -9,6 +10,7 @@ import {
   getVisibleNavItems,
   HeaderBrandLogo,
   HeaderDesktopNav,
+  HeaderMobileNav,
   HeaderRightActions,
 } from './HeaderParts';
 
@@ -19,6 +21,7 @@ export function Header() {
   const router = useRouter();
   const { setTheme, resolvedTheme } = useTheme();
   const { isAuthenticated } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const feedback = useFeedback();
   const settings = useGamificationStore((s) => s.settings);
 
@@ -43,21 +46,32 @@ export function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-border bg-background">
-      <a href="#main-content" className="sr-only z-50 rounded-md bg-background px-4 py-2 text-foreground focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus-visible:outline-2 focus-visible:outline-ring">Skip to content</a>
-      <div className="mx-auto grid min-h-14 w-full max-w-[1600px] grid-cols-[1fr_auto] items-center gap-x-4 px-4 md:px-6 xl:min-h-16 xl:grid-cols-[auto_1fr_auto]">
+    <header className="sticky top-0 z-50 w-full border-b bg-background/98 dark:bg-card/98 md:surface-chrome">
+      <div className="w-full flex h-14 md:h-16 items-center px-4 md:px-6">
         <HeaderBrandLogo isAuthenticated={isAuthenticated} />
         <HeaderDesktopNav items={visibleNavItems} pathname={pathname} onTap={() => feedback.tap()} />
+        <div className="flex-grow md:hidden" />
         <HeaderRightActions
           isAuthenticated={isAuthenticated}
           resolvedTheme={resolvedTheme}
-          showCapture={pathname !== '/dashboard'}
+          mobileMenuOpen={mobileMenuOpen}
           onSignOut={handleSignOut}
           onSignIn={() => router.push('/login')}
           onToggleTheme={toggleTheme}
+          onToggleMobileMenu={() => setMobileMenuOpen((p) => !p)}
         />
       </div>
 
+      {mobileMenuOpen && (
+        <HeaderMobileNav
+          items={visibleNavItems}
+          pathname={pathname}
+          onNavigate={() => {
+            feedback.tap();
+            setMobileMenuOpen(false);
+          }}
+        />
+      )}
     </header>
   );
 }

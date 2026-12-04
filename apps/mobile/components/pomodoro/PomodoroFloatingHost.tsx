@@ -17,7 +17,7 @@ import {
 import { PomodoroPill } from './PomodoroPill';
 import { PomodoroModal } from './PomodoroModal';
 
-export function PomodoroFloatingHost({ compact = false }: { compact?: boolean }): React.JSX.Element | null {
+export function PomodoroFloatingHost(): React.JSX.Element | null {
   const { notifier } = usePlatform();
   const [modalOpen, setModalOpen] = useState(false);
   const restoredRef = useRef(false);
@@ -139,7 +139,6 @@ export function PomodoroFloatingHost({ compact = false }: { compact?: boolean })
   return (
     <>
       <PomodoroPill
-        compact={compact}
         mode={mode}
         timeLeft={timeLeft}
         isRunning={isRunning}

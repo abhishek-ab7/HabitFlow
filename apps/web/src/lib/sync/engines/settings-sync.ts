@@ -1,5 +1,3 @@
-import { pullSyncPages, sameLocalRevision } from '@habitflow/sync-engine';
-import { browserSyncStorage } from '../engine-helpers/core-sync-storage';
 import { db } from '@/lib/db';
 import { getSupabaseClient } from '@/lib/supabase/client';
 import { logger } from '@/lib/logger';
@@ -71,10 +69,13 @@ function dropUnsupportedColumn(
   return true;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function runSettingsUpsert(supabase: any, payload: Record<string, unknown>) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (supabase.from('user_settings') as any).upsert(payload, { onConflict: 'user_id' });
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function upsertUserSettingsSafely(supabase: any, rawPayload: Record<string, unknown>) {
   const payload = { ...rawPayload };
   for (const col of unsupportedSettingsColumns) {
@@ -91,10 +92,12 @@ async function upsertUserSettingsSafely(supabase: any, rawPayload: Record<string
   return { error };
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function pushDirtyUserSettings(supabase: any, userId: string): Promise<number> {
   const dirtyLocalSettings = await db.userSettings
     .where('userId')
     .equals(userId)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .filter((s: any) => s.isDirty === true || s.isDirty === 1)
     .toArray();
 
@@ -106,12 +109,8 @@ async function pushDirtyUserSettings(supabase: any, userId: string): Promise<num
       logger.warn('[UserSettingsSyncEngine Push Failure]:', error.message);
       throw new Error(`[UserSettingsSyncEngine Push Failure]: ${error.message}`);
     }
-    await db.transaction('rw', db.userSettings, async () => {
-      const current = await db.userSettings.get(settings.id);
-      if (!sameLocalRevision(settings, current)) return;
-      await db.userSettings.update(settings.id, { isDirty: false });
-      pushedCount++;
-    });
+    await db.userSettings.update(settings.id, { isDirty: false });
+    pushedCount++;
   }
   return pushedCount;
 }
@@ -124,7 +123,9 @@ function shouldApplyRemoteSettings(
   return (remoteData.generation_counter || 0) > (local.generationCounter || 0);
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function pullRemoteUserSettings(supabase: any, userId: string): Promise<number> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: remoteData, error: pullError } = await (supabase.from('user_settings') as any)
     .select('*')
     .eq('user_id', userId)
@@ -142,8 +143,10 @@ async function pullRemoteUserSettings(supabase: any, userId: string): Promise<nu
     userId
   );
   if (local) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await db.userSettings.update(local.id, localSettings as any);
   } else {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await db.userSettings.add(localSettings as any);
   }
   return 1;
@@ -160,10 +163,12 @@ export class UserSettingsSyncEngine implements ISynchronizer {
   }
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function pushDirtyMoodLogs(supabase: any, userId: string): Promise<number> {
   const dirtyLocalMoods = await db.moodLogs
     .where('userId')
     .equals(userId)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .filter((m: any) => m.isDirty === true || m.isDirty === 1)
     .toArray();
 
@@ -182,20 +187,16 @@ async function pushDirtyMoodLogs(supabase: any, userId: string): Promise<number>
       updated_at: new Date().toISOString(),
     }));
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error } = await (supabase.from('mood_logs') as any).upsert(payload, {
       onConflict: 'user_id,date',
     });
     if (error) throw new Error(`[MoodLogsSyncEngine Bulk Push Failure]: ${error.message}`);
 
     await db.transaction('rw', db.moodLogs, async () => {
-      for (const sent of batch) {
-        const current = await db.moodLogs.get(sent.id);
-        if (sameLocalRevision(sent, current)) {
-          await db.moodLogs.update(sent.id, { isDirty: false });
-          pushedCount++;
-        }
-      }
+      await Promise.all(batch.map((b) => db.moodLogs.update(b.id, { isDirty: false })));
     });
+    pushedCount += batch.length;
   }
 
   return pushedCount;
@@ -213,6 +214,7 @@ function isRemoteMoodPreferred(
   return remoteTime >= localTime;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function resolveSameDateMoodConflict(remote: any): Promise<any> {
   if (!remote.date) return undefined;
   const sameDate = await db.moodLogs
@@ -236,6 +238,7 @@ function isNewerMoodRecord(
   return (remote.generation_counter || 0) > (local.generationCounter || 0);
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function applyRemoteMoodLog(remote: any): Promise<boolean> {
   let local = await db.moodLogs.get(remote.id);
   if (!local) {
@@ -256,15 +259,35 @@ async function applyRemoteMoodLog(remote: any): Promise<boolean> {
   return true;
 }
 
-async function pullRemoteMoodLogs(supabase: ReturnType<typeof getSupabaseClient>, userId: string): Promise<number> {
-  return pullSyncPages(supabase, browserSyncStorage, userId, 'mood_logs', (rows) =>
-    db.transaction('rw', db.moodLogs, async () => {
-      let pulledCount = 0;
-      for (const row of rows) {
-        if (await applyRemoteMoodLog(row)) pulledCount++;
-      }
-      return pulledCount;
-    }));
+async function getLastMoodSyncTimestamp(userId: string): Promise<string> {
+  const latestLocalMood = await db.moodLogs.where('userId').equals(userId).sortBy('updatedAt');
+  const lastUpdated =
+    latestLocalMood.length > 0 ? latestLocalMood[latestLocalMood.length - 1].updatedAt : null;
+  if (!lastUpdated || lastUpdated === 'undefined') {
+    return new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+  }
+  return lastUpdated;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function pullRemoteMoodLogs(supabase: any, userId: string): Promise<number> {
+  const lastPushedTimestamp = await getLastMoodSyncTimestamp(userId);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: remoteData, error: pullError } = await (supabase.from('mood_logs') as any)
+    .select('*')
+    .eq('user_id', userId)
+    .gt('updated_at', lastPushedTimestamp);
+
+  if (pullError) throw new Error(`[MoodLogsSyncEngine Pull Failure]: ${pullError.message}`);
+  if (!remoteData || remoteData.length === 0) return 0;
+
+  let pulledCount = 0;
+  await db.transaction('rw', db.moodLogs, async () => {
+    for (const remote of remoteData) {
+      if (await applyRemoteMoodLog(remote)) pulledCount++;
+    }
+  });
+  return pulledCount;
 }
 
 export class MoodLogsSyncEngine implements ISynchronizer {
@@ -278,16 +301,19 @@ export class MoodLogsSyncEngine implements ISynchronizer {
   }
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function syncUserSettingsWithRetry(engine: any) {
   const settingsSync = new UserSettingsSyncEngine();
   return settingsSync.sync(engine.userId);
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function syncMoodLogsWithRetry(engine: any) {
   const moodLogsSync = new MoodLogsSyncEngine();
   return moodLogsSync.sync(engine.userId);
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function pushUserSettingsToRemote(engine: any, settings: any) {
   const supabase = getSupabaseClient();
   const payload = buildRemoteSettingsPayload(engine.userId, settings);

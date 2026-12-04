@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { middleware } from '../middleware';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import * as rateLimit from '@/lib/security/rate-limit';
 
 const mockGetSession = vi.hoisted(() => vi.fn());

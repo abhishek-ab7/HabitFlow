@@ -5,7 +5,7 @@ import * as urlValidator from '@/lib/security/url-validator';
 
 // Mock validateRedirectUrl
 vi.mock('@/lib/security/url-validator', () => ({
-  validateRedirectUrl: vi.fn((origin, path) => origin + path),
+  validateRedirectUrl: vi.fn((origin, path, fallback) => origin + path),
 }));
 
 vi.mock('@/lib/supabase/mock-client', () => ({
@@ -14,6 +14,7 @@ vi.mock('@/lib/supabase/mock-client', () => ({
 
 // Mock @supabase/ssr
 const mockSignOut = vi.fn().mockResolvedValue({ error: null });
+const mockCookiesSet = vi.fn();
 
 vi.mock('@supabase/ssr', () => ({
   createServerClient: vi.fn(() => ({

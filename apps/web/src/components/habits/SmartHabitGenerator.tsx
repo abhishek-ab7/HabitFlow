@@ -159,7 +159,7 @@ export function SmartHabitGenerator({ open, onOpenChange }: SmartHabitGeneratorP
 
       setAddedHabits((prev) => ({ ...prev, [rec.habitName]: true }));
       toast.success(`Habit "${rec.habitName}" added successfully!`);
-    } catch {
+    } catch (err) {
       toast.error('Failed to add habit');
     }
   };

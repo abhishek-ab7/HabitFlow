@@ -21,7 +21,7 @@ export function VoiceOrbButton({ onTranscriptReady }: VoiceOrbButtonProps) {
   const isTranscribing = status === 'transcribing';
 
   return (
-    <div className="pointer-events-none fixed bottom-20 right-6 z-40 hidden flex-col items-end gap-2 lg:flex">
+    <div className="fixed bottom-[188px] right-4 md:bottom-20 md:right-6 z-40 flex flex-col items-end gap-2 pointer-events-none">
       {(isListening || isTranscribing) && (
         <div
           data-testid="voice-orb-preview"

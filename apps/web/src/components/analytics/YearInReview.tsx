@@ -1,14 +1,12 @@
 'use client';
 
 import { motion, AnimatePresence } from 'framer-motion';
-import { useRef } from 'react';
 import { Card } from '@/components/ui/card';
 import type {
   YearInReviewFinanceProps,
   YearInReviewFitnessProps,
 } from '@/lib/analytics/year-in-review-metrics';
 import { useYearInReviewController } from './year-in-review/useYearInReviewController';
-import { ScorecardSlideContent } from './year-in-review/YearInReviewSlides';
 import {
   WrappedSlideFooter,
   WrappedSlideHeader,
@@ -24,11 +22,10 @@ interface YearInReviewProps {
 }
 
 export function YearInReview({ financeSummary, fitnessSummary }: YearInReviewProps = {}) {
-  const cardRef = useRef<HTMLDivElement>(null);
   const c = useYearInReviewController({ financeSummary, fitnessSummary });
 
   return (
-    <Card ref={cardRef} className="border border-border/60 bg-card rounded-2xl shadow-xl overflow-hidden max-w-md mx-auto relative h-[520px]">
+    <Card ref={c.cardRef} className="border border-border/60 bg-card rounded-2xl shadow-xl overflow-hidden max-w-md mx-auto relative h-[520px]">
       <div className={cn('absolute inset-0 bg-gradient-to-b transition-all duration-1000 ease-in-out opacity-90', c.activeSlide.gradient)} />
       <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.015)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.015)_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none" />
 
@@ -57,15 +54,7 @@ export function YearInReview({ financeSummary, fitnessSummary }: YearInReviewPro
             transition={{ duration: 0.3 }}
             className="h-full w-full"
           >
-            {c.activeSlide.id === 'summary' ? (
-              <ScorecardSlideContent
-                stats2026={c.stats2026}
-                financeSummary={financeSummary}
-                fitnessSummary={fitnessSummary}
-                onReplay={c.handleReplay}
-                onShare={() => c.handleShare(cardRef.current)}
-              />
-            ) : c.activeSlide.content}
+            {c.activeSlide.content}
           </motion.div>
         </AnimatePresence>
       </div>

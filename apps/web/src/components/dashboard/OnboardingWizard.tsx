@@ -1,9 +1,19 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Compass, Check, Sparkles, ArrowRight, ArrowLeft } from 'lucide-react';
+import { 
+  Compass, 
+  Check, 
+  Sparkles, 
+  ArrowRight, 
+  ArrowLeft, 
+  Target, 
+  Flame, 
+  BookOpen, 
+  Heart,
+  Briefcase
+} from 'lucide-react';
 import { useHabitStore } from '@/lib/stores/habit-store';
 import { useGoalStore } from '@/lib/stores/goal-store';
 import { useUserStore } from '@/lib/stores/user-store';
@@ -94,6 +104,21 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const slideVariants = {
+    enter: (direction: number) => ({
+      x: direction > 0 ? 500 : -500,
+      opacity: 0
+    }),
+    center: {
+      x: 0,
+      opacity: 1
+    },
+    exit: (direction: number) => ({
+      x: direction < 0 ? 500 : -500,
+      opacity: 0
+    })
   };
 
   return (
@@ -290,7 +315,7 @@ function OnboardingStepProfile({
                   )}
                 >
                   <div className={cn('w-10 h-10 rounded-full flex items-center justify-center text-xl shadow-inner bg-gradient-to-br transition-transform group-hover:scale-105', avatar.bgGradient)}>
-                    <Image src={avatar.src} alt={avatar.name} width={32} height={32} className="w-8 h-8 object-contain drop-shadow-sm" />
+                    <img src={avatar.src} alt={avatar.name} className="w-8 h-8 object-contain drop-shadow-sm" />
                   </div>
                   <span className="text-[9px] font-medium text-muted-foreground group-hover:text-foreground mt-1 truncate max-w-full">
                     {avatar.name.split(' ').pop()}

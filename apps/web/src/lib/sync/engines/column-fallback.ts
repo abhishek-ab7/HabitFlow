@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { logger } from '@/lib/logger';
 
 const missingColumnsByTable = new Map<string, Set<string>>();

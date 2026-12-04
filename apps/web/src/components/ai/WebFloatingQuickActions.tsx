@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { AudioLines, Plus, ReceiptIndianRupee, Sparkles } from 'lucide-react';
 import { useFeedback } from '@/hooks/use-feedback';
@@ -24,20 +24,9 @@ export function WebFloatingQuickActions(): React.JSX.Element {
   const [liveOpen, setLiveOpen] = useState(false);
   const [expenseOpen, setExpenseOpen] = useState(false);
 
-  useEffect(() => {
-    const openLive = () => setLiveOpen(true);
-    const openExpense = () => setExpenseOpen(true);
-    window.addEventListener('habitflow-open-live-voice', openLive);
-    window.addEventListener('habitflow-add-expense', openExpense);
-    return () => {
-      window.removeEventListener('habitflow-open-live-voice', openLive);
-      window.removeEventListener('habitflow-add-expense', openExpense);
-    };
-  }, []);
-
   return (
     <>
-      <div className="pointer-events-none fixed bottom-[140px] right-6 z-40 hidden flex-col items-center gap-2.5 lg:flex">
+      <div className="fixed bottom-[76px] right-4 md:bottom-[140px] md:right-6 z-40 flex flex-col items-center gap-2.5 pointer-events-none">
         <button
           type="button"
           onClick={() => {

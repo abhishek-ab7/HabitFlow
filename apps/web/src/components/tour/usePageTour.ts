@@ -30,7 +30,7 @@ export function usePageTour(tourKey: string, options: UsePageTourOptions = {}) {
         }, delayMs);
         return () => clearTimeout(timer);
       }
-    } catch {
+    } catch (e) {
       // Graceful fallback if localStorage is disabled
     }
   }, [tourKey, autoPrompt, delayMs]);
@@ -49,7 +49,7 @@ export function usePageTour(tourKey: string, options: UsePageTourOptions = {}) {
       if (tourKey === 'dashboard') {
         localStorage.setItem('habitflow_dashboard_tutorial_completed', 'true');
       }
-    } catch {}
+    } catch (e) {}
     setIsOpen(false);
   }, [tourKey]);
 

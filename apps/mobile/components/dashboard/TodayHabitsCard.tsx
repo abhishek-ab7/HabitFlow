@@ -1,12 +1,12 @@
 import React, { useCallback, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Check, ChevronRight } from 'lucide-react-native';
-import { getIstIsoDate, isHabitAutoRestOnDate } from '@habitflow/core';
+import { Check, CheckSquare, ChevronRight } from 'lucide-react-native';
+import { getIstIsoDate } from '@habitflow/core';
 import { useHabitStore, usePlatform } from '@habitflow/controllers';
 import { CATEGORY_HEX, RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { Button, SectionHeader } from '../ui';
+import { Button, Card, EmptyState, SectionHeader } from '../ui';
 
 const MAX_DASHBOARD_HABITS = 5;
 
@@ -28,30 +28,27 @@ export function TodayHabitsCard({
   const completedSet = useMemo(() => {
     const set = new Set<string>();
     for (const c of completions) {
-      if (c.date === todayIso && c.completed && !c.skipped && c.status !== 'rest' && c.status !== 'frozen') {
+      if (c.date === todayIso && c.completed) {
         set.add(c.habitId);
       }
     }
     return set;
   }, [completions, todayIso]);
 
-  const todayHabits = useMemo(() => {
-    const settled = new Set(
-      completions.filter((c) => c.date === todayIso && (c.skipped || c.status === 'frozen' || c.status === 'rest'))
-        .map((c) => c.habitId)
-    );
-    return habits.filter((habit) =>
-      !habit.archived && !settled.has(habit.id) &&
-      (completedSet.has(habit.id) || !isHabitAutoRestOnDate(habit, completions, todayIso))
-    )
+  const activeHabits = useMemo(() => {
+    const active = habits.filter((h) => !h.archived);
+    // Show pending habits first so the user can check them off quickly
+    return [...active]
       .sort((a, b) => {
         const aDone = completedSet.has(a.id) ? 1 : 0;
         const bDone = completedSet.has(b.id) ? 1 : 0;
         if (aDone !== bDone) return aDone - bDone;
         return (a.order ?? 0) - (b.order ?? 0);
-      });
-  }, [habits, completions, completedSet, todayIso]);
-  const completedCount = todayHabits.filter((habit) => completedSet.has(habit.id)).length;
+      })
+      .slice(0, MAX_DASHBOARD_HABITS);
+  }, [habits, completedSet]);
+
+  const totalActive = useMemo(() => habits.filter((h) => !h.archived).length, [habits]);
 
   const handleToggle = useCallback(
     async (habitId: string, wasCompleted: boolean) => {
@@ -66,18 +63,19 @@ export function TodayHabitsCard({
   );
 
   return (
-    <View style={styles.section}>
+    <Card style={styles.card}>
       <SectionHeader
         title="Today's Habits"
         subtitle={
-          todayHabits.length ? `${completedCount} of ${todayHabits.length} completed` : undefined
+          totalActive > 0
+            ? `${completedSet.size} of ${totalActive} completed`
+            : 'Build daily consistency'
         }
         action={
           <Button
-            label="All habits"
+            label="See All"
             variant="ghost"
             size="sm"
-            style={styles.headerAction}
             rightIcon={<ChevronRight size={14} color={tokens.primary} />}
             textStyle={{ color: tokens.primary }}
             onPress={() => router.push('/(tabs)/habits')}
@@ -85,13 +83,18 @@ export function TodayHabitsCard({
         }
       />
 
-      {todayHabits.length === 0 ? (
-        <Text style={[styles.empty, { color: tokens.mutedForeground, borderColor: tokens.border }]}>
-          {habits.some((habit) => !habit.archived) ? 'No habits to check off today.' : 'Open Habits to add your first habit.'}
-        </Text>
+      {activeHabits.length === 0 ? (
+        <EmptyState
+          icon={<CheckSquare size={24} color={tokens.primary} />}
+          title="No active habits yet"
+          subtitle="Create your first habit to start building daily momentum."
+          ctaLabel="Open Habits"
+          onCtaPress={() => router.push('/(tabs)/habits')}
+          style={styles.empty}
+        />
       ) : (
         <View style={styles.list}>
-          {todayHabits.slice(0, MAX_DASHBOARD_HABITS).map((habit) => {
+          {activeHabits.map((habit) => {
             const done = completedSet.has(habit.id);
             const categoryColor = CATEGORY_HEX[habit.category] ?? tokens.primary;
             return (
@@ -133,6 +136,7 @@ export function TodayHabitsCard({
                         textDecorationLine: done ? 'line-through' : 'none',
                       },
                     ]}
+                    numberOfLines={1}
                   >
                     {habit.icon ? `${habit.icon} ` : ''}
                     {habit.name}
@@ -145,19 +149,16 @@ export function TodayHabitsCard({
           })}
         </View>
       )}
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  section: {
-    gap: SPACING.xs,
+  card: {
+    gap: SPACING.md,
   },
-  headerAction: { minHeight: 48, paddingHorizontal: SPACING.xs },
   empty: {
-    paddingBottom: SPACING.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    fontSize: 14,
+    paddingVertical: SPACING.lg,
   },
   list: {
     gap: SPACING.sm,
@@ -167,8 +168,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: SPACING.md,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    minHeight: 48,
+    paddingVertical: SPACING.sm + 3,
     borderRadius: RADII.lg,
     borderWidth: 1,
     overflow: 'hidden',

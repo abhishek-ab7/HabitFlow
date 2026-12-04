@@ -276,25 +276,25 @@ function GoalsGridOrEmpty(props: {
 }
 
 function useGoalsViewModel(params: {
+  goals: Goal[];
   milestones: ReturnType<typeof useGoalStore.getState>['milestones'];
+  statusFilter: GoalStatus[];
+  areaFilter: AreaOfLife[];
   searchQuery: string;
   sortBy: SortOption;
   getFilteredGoals: () => Goal[];
   getGoalStats: (id: string) => ReturnType<ReturnType<typeof useGoalStore.getState>['getGoalStats']>;
 }) {
-  const { milestones, searchQuery, sortBy, getFilteredGoals, getGoalStats } = params;
+  const { goals, milestones, statusFilter, areaFilter, searchQuery, sortBy, getFilteredGoals, getGoalStats } = params;
 
-  const q = searchQuery.toLowerCase();
-  const filteredGoals = getFilteredGoals().filter((goal) => {
-    if (!q) return true;
-    return goal.title.toLowerCase().includes(q) || Boolean(goal.description?.toLowerCase().includes(q));
-  });
-  const goalStatsById = new Map(filteredGoals.map((goal) => [goal.id, getGoalStats(goal.id)]));
-  const displayGoals = sortAndPrioritizeGoals(
-    filteredGoals,
-    sortBy,
-    (goalId) => goalStatsById.get(goalId) ?? getGoalStats(goalId)
-  );
+  const displayGoals = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    const filteredGoals = getFilteredGoals().filter((goal) => {
+      if (!q) return true;
+      return goal.title.toLowerCase().includes(q) || Boolean(goal.description?.toLowerCase().includes(q));
+    });
+    return sortAndPrioritizeGoals(filteredGoals, sortBy, getGoalStats);
+  }, [getFilteredGoals, goals, milestones, statusFilter, areaFilter, searchQuery, sortBy, getGoalStats]);
 
   const milestonesByGoalId = useMemo(() => {
     const map = new Map<string, typeof milestones>();
@@ -306,6 +306,12 @@ function useGoalsViewModel(params: {
     for (const arr of map.values()) arr.sort((a, b) => a.order - b.order);
     return map;
   }, [milestones]);
+
+  const goalStatsById = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof getGoalStats>>();
+    for (const g of displayGoals) map.set(g.id, getGoalStats(g.id));
+    return map;
+  }, [displayGoals, getGoalStats, milestones]);
 
   return { displayGoals, milestonesByGoalId, goalStatsById };
 }
@@ -450,7 +456,6 @@ function isFocusGoalLimitReached(goal: Goal, goals: Goal[]): boolean {
 }
 
 function useGoalsModalAndActions(store: ReturnType<typeof useGoalsStoreBindings>) {
-  const { goals, editGoal, setFocus } = store;
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<Goal | undefined>();
 
@@ -465,20 +470,20 @@ function useGoalsModalAndActions(store: ReturnType<typeof useGoalsStoreBindings>
   }, []);
 
   const handleArchiveGoal = useCallback(async (goalId: string) => {
-    await editGoal(goalId, { archived: true });
-  }, [editGoal]);
+    await store.editGoal(goalId, { archived: true });
+  }, [store.editGoal]);
 
   const handleAddMilestonePrompt = useCallback((goalId: string) => {
-    const found = goals.find((g) => g.id === goalId);
+    const found = store.goals.find((g) => g.id === goalId);
     if (found) handleOpenEditModal(found);
-  }, [goals, handleOpenEditModal]);
+  }, [store.goals, handleOpenEditModal]);
 
   const handleEditGoal = async (data: GoalFormData) => {
     if (!editingGoal) return;
     await submitEditedGoal({
       editingGoal,
       data,
-      editGoal,
+      editGoal: store.editGoal,
       getGoalMilestones: store.getGoalMilestones,
       addMilestone: store.addMilestone,
       loadAllMilestones: store.loadAllMilestones,
@@ -486,14 +491,14 @@ function useGoalsModalAndActions(store: ReturnType<typeof useGoalsStoreBindings>
   };
 
   const handleSetFocus = useCallback(async (goalId: string) => {
-    const goal = goals.find((g) => g.id === goalId);
+    const goal = store.goals.find((g) => g.id === goalId);
     if (!goal) return;
-    if (isFocusGoalLimitReached(goal, goals)) {
+    if (isFocusGoalLimitReached(goal, store.goals)) {
       toast.error('Maximum of 2 focus goals allowed');
       return;
     }
-    await setFocus(goalId);
-  }, [goals, setFocus]);
+    await store.setFocus(goalId);
+  }, [store.goals, store.setFocus]);
 
   return {
     formModalOpen,
@@ -534,7 +539,10 @@ function GoalsPageContent() {
   });
 
   const { displayGoals, milestonesByGoalId, goalStatsById } = useGoalsViewModel({
+    goals: store.goals,
     milestones: store.milestones,
+    statusFilter: store.statusFilter,
+    areaFilter: store.areaFilter,
     searchQuery: filters.searchQuery,
     sortBy: filters.sortBy,
     getFilteredGoals: store.getFilteredGoals,

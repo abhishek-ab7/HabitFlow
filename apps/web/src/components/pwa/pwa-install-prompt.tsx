@@ -2,13 +2,14 @@
 
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Download, X, Share, Plus, ArrowRight } from 'lucide-react';
+import { Download, X, Share, Plus, HelpCircle, ArrowRight, Menu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export function PWAInstallPrompt() {
   const [isVisible, setIsVisible] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isIOS, setIsIOS] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
 
   useEffect(() => {
@@ -26,9 +27,15 @@ export function PWAInstallPrompt() {
     const isPermanentlyDismissed = localStorage.getItem('habitflow_pwa_dismissed') === 'true';
 
     // 1. Check if user already installed the app (cached or current standalone mode)
-    const standalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (navigator as any).standalone === true;
+    const checkStandalone = () => {
+      const isStandaloneMode = 
+        window.matchMedia('(display-mode: standalone)').matches || 
+        (navigator as any).standalone === true;
+      setIsStandalone(isStandaloneMode);
+      return isStandaloneMode;
+    };
+
+    const standalone = checkStandalone();
 
     if (isAlreadyInstalled) {
       return;
@@ -43,10 +50,11 @@ export function PWAInstallPrompt() {
       return;
     }
 
-    // 2. Detect iOS
+    // 2. Detect iOS Safari
     const detectIOS = () => {
       const userAgent = window.navigator.userAgent.toLowerCase();
       const ios = /iphone|ipad|ipod/.test(userAgent);
+      const isSafari = userAgent.includes('safari') && !userAgent.includes('crios') && !userAgent.includes('fxios');
       setIsIOS(ios);
       return ios;
     };
@@ -70,6 +78,7 @@ export function PWAInstallPrompt() {
       // 4. Listen to appinstalled event to clean up UI when installed
       handleAppInstalledListener = () => {
         setIsVisible(false);
+        setIsStandalone(true);
         setDeferredPrompt(null);
         localStorage.setItem('habitflow_pwa_installed', 'true');
       };

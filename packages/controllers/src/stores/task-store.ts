@@ -169,10 +169,9 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   },
 
   deleteTask: async (id) => {
-    const { db, recordPermanentDeletion } = getControllersRuntime();
+    const { db } = getControllersRuntime();
     const idsToDelete = collectDescendantIds(get().tasks, id);
     const idSet = new Set(idsToDelete);
-    await recordPermanentDeletion?.('tasks', idsToDelete);
     await db.getTable<Task>('tasks').bulkDelete(idsToDelete);
     set((s) => ({ tasks: s.tasks.filter((t) => !idSet.has(t.id)) }));
     notifyRuntimeSync('all');

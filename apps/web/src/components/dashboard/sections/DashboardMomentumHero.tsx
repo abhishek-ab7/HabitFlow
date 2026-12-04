@@ -1,10 +1,9 @@
-﻿'use client';
+'use client';
 
-import { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, Check, Moon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
+import { Check, Moon, Sparkles } from 'lucide-react';
+import { ProgressRing } from '@/components/motion';
 
 export interface NextUpHabitItem {
   id: string;
@@ -14,7 +13,100 @@ export interface NextUpHabitItem {
   restRemaining: number;
 }
 
-interface MomentumProps {
+function NextUpHabitsStrip(params: {
+  nextUpHabits: NextUpHabitItem[];
+  onCompleteHabit: (item: NextUpHabitItem) => void;
+  onRestHabit: (item: NextUpHabitItem) => void;
+}) {
+  const { nextUpHabits, onCompleteHabit, onRestHabit } = params;
+  if (nextUpHabits.length === 0) {
+    return (
+      <div className="pt-3 border-t border-border/60 flex items-center justify-between text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+        <span className="flex items-center gap-1.5">
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>All scheduled habits for today are handled!</span>
+        </span>
+        <Link href="/habits" className="hover:underline font-semibold">Open Grid →</Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pt-3 border-t border-border/60 space-y-2">
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span className="font-semibold text-foreground">Up Next Today</span>
+        <Link href="/habits" className="text-primary hover:underline font-medium">All Habits →</Link>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        {nextUpHabits.map((item) => (
+          <div key={item.id} className="surface-subtle px-2.5 py-2 flex items-center justify-between gap-1.5">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-foreground truncate">{item.name}</p>
+              <p className="text-[10px] font-mono text-muted-foreground">{item.weekDone}/{item.weekTarget} wk</p>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => onCompleteHabit(item)}
+                title="Mark Done"
+                aria-label={`Complete ${item.name}`}
+                className="w-8 h-8 rounded-lg bg-success/15 text-success hover:bg-success/25 flex items-center justify-center transition-colors"
+              >
+                <Check className="w-4 h-4" />
+              </button>
+              {item.restRemaining > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onRestHabit(item)}
+                  title={`Take Rest Day (${item.restRemaining} left)`}
+                  aria-label={`Rest day for ${item.name}`}
+                  className="w-8 h-8 rounded-lg bg-rest/15 text-rest hover:bg-rest/25 flex items-center justify-center transition-colors"
+                >
+                  <Moon className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MomentumMetricsRow(params: {
+  todayScore: { todayCompleted: number; todayTotal: number; completedTasks: number; totalTasks: number };
+  isTasksEnabled: boolean;
+  monthlyPct: number;
+  monthlyTrend: 'up' | 'down' | 'stable';
+  isGoalsEnabled: boolean;
+  activeGoalsCount: number;
+  upcomingDeadlinesCount: number;
+  bestStreak: number;
+}) {
+  const { todayScore, isTasksEnabled, monthlyPct, monthlyTrend, isGoalsEnabled, activeGoalsCount, upcomingDeadlinesCount, bestStreak } = params;
+  const trendCls = monthlyTrend === 'up' ? 'text-emerald-600 dark:text-emerald-400 ml-1' : 'text-rose-600 dark:text-rose-400 ml-1';
+
+  return (
+    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2.5 gap-y-1 text-xs font-mono tabular-nums text-muted-foreground pt-1">
+      <span>Habits <strong className="text-foreground">{todayScore.todayCompleted}/{todayScore.todayTotal}</strong></span>
+      {isTasksEnabled && <span>· Tasks <strong className="text-foreground">{todayScore.completedTasks}/{todayScore.totalTasks}</strong></span>}
+      <span>
+        · Month <strong className="text-foreground">{monthlyPct}%</strong>
+        {monthlyTrend !== 'stable' && <span className={trendCls}>{monthlyTrend === 'up' ? '↑' : '↓'}</span>}
+      </span>
+      {isGoalsEnabled && (
+        <span>
+          · Goals <strong className="text-foreground">{activeGoalsCount}</strong>
+          {upcomingDeadlinesCount > 0 && <span className="text-amber-600 dark:text-amber-400 ml-1">({upcomingDeadlinesCount} due)</span>}
+        </span>
+      )}
+      {bestStreak > 0 && <span>· Best <strong className="text-foreground">{bestStreak}d</strong></span>}
+    </div>
+  );
+}
+
+export function DashboardMomentumHero(params: {
+  bothHeroesVisible: boolean;
   todayScore: { score: number; todayCompleted: number; todayTotal: number; completedTasks: number; totalTasks: number };
   restingOrQuotaMetCount: number;
   isTasksEnabled: boolean;
@@ -25,116 +117,50 @@ interface MomentumProps {
   upcomingDeadlinesCount: number;
   bestStreak: number;
   nextUpHabits: NextUpHabitItem[];
-  onCompleteHabit: (item: NextUpHabitItem) => Promise<void>;
-  onRestHabit: (item: NextUpHabitItem) => Promise<void>;
-}
-
-function TodayProgress({
-  todayScore, restingOrQuotaMetCount, isTasksEnabled, monthlyPct, monthlyTrend,
-  isGoalsEnabled, activeGoalsCount, upcomingDeadlinesCount, bestStreak,
-}: Omit<MomentumProps, 'nextUpHabits' | 'onCompleteHabit' | 'onRestHabit'>) {
-  return (
-    <div className="border-t border-border pt-4 md:border-l md:border-t-0 md:pl-5 md:pt-0">
-      <h3 className="text-sm font-semibold">Daily progress</h3>
-      <Progress
-        aria-label="Daily progress score"
-        className="mt-3 bg-muted"
-        indicatorClassName="motion-reduce:transition-none"
-        value={todayScore.score}
-        max={100}
-      />
-      <dl className="mt-3 grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-1.5 text-sm tabular-nums">
-        <dt className="text-muted-foreground">Habits complete</dt>
-        <dd>{todayScore.todayCompleted}/{todayScore.todayTotal}</dd>
-        {isTasksEnabled && (
-          <>
-            <dt className="text-muted-foreground">Tasks complete</dt>
-            <dd>{todayScore.completedTasks}/{todayScore.totalTasks}</dd>
-          </>
-        )}
-        <dt className="text-muted-foreground">This month</dt>
-        <dd>{monthlyPct}%{monthlyTrend !== 'stable' && <span className="sr-only">, {monthlyTrend === 'up' ? 'trending up' : 'trending down'}</span>}</dd>
-        {isGoalsEnabled && (
-          <>
-            <dt className="text-muted-foreground">Active goals</dt>
-            <dd>{activeGoalsCount}{upcomingDeadlinesCount > 0 ? ` (${upcomingDeadlinesCount} due)` : ''}</dd>
-          </>
-        )}
-        {bestStreak > 0 && <>
-          <dt className="text-muted-foreground">Best streak</dt>
-          <dd>{bestStreak} days</dd>
-        </>}
-        {restingOrQuotaMetCount > 0 && <>
-          <dt className="text-muted-foreground">Rest or quota met</dt>
-          <dd>{restingOrQuotaMetCount}</dd>
-        </>}
-      </dl>
-    </div>
-  );
-}
-
-export function DashboardMomentumHero({ nextUpHabits, onCompleteHabit, onRestHabit, ...progress }: MomentumProps) {
-  const [pending, setPending] = useState<string | null>(null);
-
-  async function applyHabitAction(item: NextUpHabitItem, action: (item: NextUpHabitItem) => Promise<void>) {
-    if (pending) return;
-    setPending(item.id);
-    try {
-      await action(item);
-    } finally {
-      setPending(null);
-    }
-  }
+  onCompleteHabit: (item: NextUpHabitItem) => void;
+  onRestHabit: (item: NextUpHabitItem) => void;
+}) {
+  const {
+    bothHeroesVisible, todayScore, restingOrQuotaMetCount, isTasksEnabled,
+    monthlyPct, monthlyTrend, isGoalsEnabled, activeGoalsCount, upcomingDeadlinesCount,
+    bestStreak, nextUpHabits, onCompleteHabit, onRestHabit,
+  } = params;
+  const colCls = bothHeroesVisible ? 'min-w-[90vw] sm:min-w-[520px] lg:min-w-0 snap-center lg:col-span-6' : 'col-span-1';
 
   return (
-    <section aria-label="Today's habits and progress" className="surface-card tour-momentum-card grid gap-4 p-4 sm:p-5 md:grid-cols-[minmax(0,2fr)_minmax(12rem,1fr)] md:gap-5">
-      <div className="min-w-0">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2">
-          <h2 className="text-lg font-semibold tracking-tight">Today&apos;s habits</h2>
-          <Button variant="ghost" size="sm" asChild>
-            <Link href="/habits">All habits <ArrowRight aria-hidden="true" /></Link>
-          </Button>
-        </div>
-        {nextUpHabits.length > 0 ? (
-          <ul className="divide-y divide-border border-t border-border">
-            {nextUpHabits.map((item) => (
-              <li key={item.id} className="flex min-w-0 items-center justify-between gap-2 py-2">
-                <div className="min-w-0">
-                  <p className="break-words text-sm font-medium">{item.name}</p>
-                  <p className="text-sm tabular-nums text-muted-foreground">{item.weekDone}/{item.weekTarget} this week</p>
-                </div>
-                <div className="flex shrink-0 gap-1">
-                  {item.restRemaining > 0 && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Rest day for ${item.name}`}
-                      disabled={pending !== null}
-                      onClick={() => void applyHabitAction(item, onRestHabit)}
-                    >
-                      <Moon aria-hidden="true" />
-                    </Button>
-                  )}
-                  <Button
-                    variant="secondary"
-                    size="icon"
-                    aria-label={`Complete ${item.name}`}
-                    disabled={pending !== null}
-                    onClick={() => void applyHabitAction(item, onCompleteHabit)}
-                  >
-                    <Check aria-hidden="true" />
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="border-t border-border py-3 text-sm text-muted-foreground">
-            {progress.todayScore.todayTotal > 0 ? 'You’ve handled all your scheduled habits for today.' : 'No habits are scheduled for today.'}
+    <section className={`${colCls} surface-hero p-5 sm:p-6 flex flex-col justify-between gap-4 tour-momentum-card`}>
+      <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5">
+        <ProgressRing progress={todayScore.score} size={88} strokeWidth={8} className="shrink-0">
+          <div className="flex flex-col items-center justify-center">
+            <span className="text-2xl font-black font-mono tabular-nums text-foreground tracking-tight">{todayScore.score}</span>
+            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Score</span>
+          </div>
+        </ProgressRing>
+
+        <div className="flex-1 text-center sm:text-left space-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-0.5">
+            <h2 className="text-base sm:text-lg font-bold text-foreground">Today&apos;s Momentum</h2>
+            {restingOrQuotaMetCount > 0 && <span className="text-xs font-medium text-rest font-mono">· {restingOrQuotaMetCount} resting</span>}
+          </div>
+          <p className="text-xs sm:text-sm text-muted-foreground leading-snug">
+            {todayScore.score === 100
+              ? 'Every active scheduled habit and due task for today is complete.'
+              : `${todayScore.todayCompleted} of ${todayScore.todayTotal} scheduled habits complete. Rest & quota-met days protect your streak.`}
           </p>
-        )}
+          <MomentumMetricsRow
+            todayScore={todayScore}
+            isTasksEnabled={isTasksEnabled}
+            monthlyPct={monthlyPct}
+            monthlyTrend={monthlyTrend}
+            isGoalsEnabled={isGoalsEnabled}
+            activeGoalsCount={activeGoalsCount}
+            upcomingDeadlinesCount={upcomingDeadlinesCount}
+            bestStreak={bestStreak}
+          />
+        </div>
       </div>
-      <TodayProgress {...progress} />
+
+      <NextUpHabitsStrip nextUpHabits={nextUpHabits} onCompleteHabit={onCompleteHabit} onRestHabit={onRestHabit} />
     </section>
   );
 }

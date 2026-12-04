@@ -1,16 +1,17 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { getSupabaseClient } from "@/lib/supabase/client"
+import { createClient } from "@/lib/supabase/client"
 import { isAIEnabled } from "@/lib/ai-features-flag"
 import { TaskCard } from "@/components/tasks/TaskCard"
 import { CreateTaskModal } from "@/components/tasks/CreateTaskModal"
 import { MilestoneGenerator } from "@/components/goals"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
-import { ArrowLeft, Calendar, Flag, Target, Loader2, Trophy } from "lucide-react"
+import { ArrowLeft, Calendar, Flag, Target, Loader2, Plus, Trophy } from "lucide-react"
 import { format } from "date-fns"
+import { motion } from "framer-motion"
 import { toast } from "sonner"
 import type { Database } from "@/lib/supabase/types"
 import type { GeneratedMilestone } from "@/lib/ai/types"
@@ -23,14 +24,14 @@ type Milestone = Database['public']['Tables']['milestones']['Row']
 export default function GoalDetailsPage() {
     const { id } = useParams()
     const router = useRouter()
-    const supabase = getSupabaseClient()
+    const supabase = createClient()
 
     const [goal, setGoal] = useState<Goal | null>(null)
     const [tasks, setTasks] = useState<Task[]>([])
     const [milestones, setMilestones] = useState<Milestone[]>([])
     const [loading, setLoading] = useState(true)
 
-    const fetchData = useCallback(async () => {
+    const fetchData = async () => {
         setLoading(true)
         try {
             const goalId = id as string
@@ -82,13 +83,13 @@ export default function GoalDetailsPage() {
         } finally {
             setLoading(false)
         }
-    }, [id, supabase])
+    }
 
     useEffect(() => {
         if (id) {
             fetchData()
         }
-    }, [id, fetchData])
+    }, [id])
 
     const handleTaskComplete = async (taskId: string) => {
         setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status: 'done' } : t))

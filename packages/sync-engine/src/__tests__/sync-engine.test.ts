@@ -237,7 +237,6 @@ describe('@habitflow/sync-engine', () => {
       id: 'h-fallback',
       user_id: USER_ID,
       name: 'Read',
-      sync_revision: expect.any(Number),
     });
   });
 
@@ -262,7 +261,7 @@ describe('@habitflow/sync-engine', () => {
     expect(failed.globalStatus).toBe('failed');
   });
 
-  it('createSyncEngine subscribes to entity tables and deletion markers', async () => {
+  it('createSyncEngine manages outbox queue, 27-table realtime channel, syncAll, and dispose', async () => {
     const db = createMemoryDatabaseAdapter();
     const kv = createMemoryKv();
     const network = createMockNetwork(false);
@@ -281,7 +280,8 @@ describe('@habitflow/sync-engine', () => {
 
     await engine.authReady;
     expect(engine.getUserId()).toBe(USER_ID);
-    expect(realtimeHandlers.map(({ table }) => table)).toEqual([...REALTIME_SUPABASE_TABLES, 'sync_deletions']);
+    expect(realtimeHandlers).toHaveLength(REALTIME_SUPABASE_TABLES.length);
+    expect(REALTIME_SUPABASE_TABLES).toHaveLength(27);
 
     // Queue operation while offline -> persisted in kv
     await engine.queueOperation({
@@ -331,7 +331,8 @@ describe('@habitflow/sync-engine', () => {
     });
 
     await engine.authReady;
-    await engine.syncAll();
+    const report = await engine.syncAll();
+    expect(report?.globalStatus).toBe('failed');
     expect(statuses.some((msg) => msg.includes('no such savepoint: hf_tx_1'))).toBe(true);
 
     client.from = originalFrom;
