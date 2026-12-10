@@ -19,6 +19,7 @@ import type {
   MonthlyCommitment,
   CommitmentLedgerSummary,
   CommitmentContributionType,
+  DebtBucketType,
   DebtRecord,
   DebtInstallment,
   DebtPaymentMethod,
@@ -344,12 +345,33 @@ export interface FinanceStore {
     updates: Partial<Pick<FinanceTransaction, 'categoryId' | 'needsReview' | 'tags'>>
   ) => Promise<void>;
   bulkDeleteTransactions: (ids: FinanceUserId[]) => Promise<void>;
-  splitTransactionWithFriend: (params: {
-    txData: FinanceTransactionFormData;
-    friendName: FinanceUserId;
-    friendShareAmount: number;
-    existingDebtId?: FinanceUserId;
-  }) => Promise<{ transaction: FinanceTransaction; debt: DebtRecord }>;
+  splitTransactionWithFriend: (
+    params:
+      | {
+          txData: FinanceTransactionFormData;
+          friendName: FinanceUserId;
+          friendShareAmount: number;
+          existingDebtId?: FinanceUserId;
+          splits?: never;
+        }
+      | {
+          txData: FinanceTransactionFormData;
+          splits: Array<{
+            friendName: FinanceUserId;
+            friendShareAmount: number;
+            existingDebtId?: FinanceUserId;
+            bucketType?: DebtBucketType;
+          }>;
+          existingDebtId?: FinanceUserId;
+          friendName?: never;
+          friendShareAmount?: never;
+        }
+  ) => Promise<{
+    transaction: FinanceTransaction;
+    debt: DebtRecord;
+    debts: DebtRecord[];
+    transactions: FinanceTransaction[];
+  }>;
   importTransactionsCsv: (
     csvText: FinanceUserId,
     defaultAccountId?: FinanceUserId

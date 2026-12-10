@@ -90,7 +90,7 @@ export function registerManageTransactionTool(server: McpServer) {
     {
       title: 'Manage Transaction',
       description:
-        'Create, update, delete (soft-delete), restore, resolve review flag, or split an expense transaction with a friend. Automatically updates affected account balances and credit card cycles.',
+        'Create, update, delete (soft-delete), restore, resolve review flag, or split an expense transaction with one or multiple friends. Automatically updates affected account balances and credit card cycles.',
       inputSchema: {
         action: z
           .enum(['create', 'update', 'delete', 'restore', 'split_with_friend', 'resolve_review'])
@@ -117,9 +117,20 @@ export function registerManageTransactionTool(server: McpServer) {
         linkedSipId: z.string().uuid().nullable().optional(),
         isCreditCardPayment: z.boolean().optional(),
         paidStatementId: z.string().nullable().optional(),
-        friendName: z.string().optional().describe('Friend name for split'),
-        friendShareAmount: z.number().positive().optional().describe('Amount friend owes for their share'),
+        friendName: z.string().optional().describe('Friend name for single-friend split'),
+        friendShareAmount: z.number().positive().optional().describe('Amount friend owes for single-friend split'),
         friendBucketType: z.enum(['everyday_split', 'long_term_loan']).optional().default('everyday_split'),
+        splits: z
+          .array(
+            z.object({
+              friendName: z.string().min(1).describe('Friend name for this split share'),
+              friendShareAmount: z.number().positive().describe('Amount this friend owes for their share'),
+              friendBucketType: z.enum(['everyday_split', 'long_term_loan']).optional().default('everyday_split'),
+            })
+          )
+          .min(1)
+          .optional()
+          .describe('Multiple friends and their shares when splitting an expense with more than one friend'),
         confirm: z.boolean().optional().describe('Confirmation flag required for destructive actions like delete'),
       },
       annotations: {

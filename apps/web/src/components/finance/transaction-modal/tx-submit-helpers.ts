@@ -7,7 +7,8 @@ import type {
 } from '@/lib/types';
 import { executeFinanceFitnessBridge, type FinanceBridgeKind } from '@/lib/fitness/finance-bridge';
 import { toast } from 'sonner';
-import type { SplitRow } from './tx-modal-types';
+import type { FriendSplitRow, SplitRow } from './tx-modal-types';
+import { analyzeFriendSplitRows } from './tx-split-helpers';
 import { runPostSaveFitnessSync } from './tx-capture-service';
 
 export interface TxSubmitContext {
@@ -33,8 +34,7 @@ export interface TxSubmitContext {
   splitRows: SplitRow[];
   splitRemaining: number;
   isSplitEnabled: boolean;
-  splitFriendName: string;
-  splitFriendShareStr: string;
+  friendSplitRows: FriendSplitRow[];
   bridgeKind: FinanceBridgeKind;
   userId?: string;
   alsoLogToDiet: boolean;
@@ -106,6 +106,7 @@ async function submitCategorySplitFlow(ctx: TxSubmitContext) {
     const dir = ctx.splitRemaining > 0 ? 'remaining' : 'over';
     return void toast.error(`Split amounts must equal ${formatINR(ctx.numericAmount)} (${formatINR(Math.abs(ctx.splitRemaining))} ${dir})`);
   }
+  await maybeCreateRecurringBill(ctx);
   await ctx.addSplitTransactions({
     base: { title: ctx.autoTitle, type: 'expense', accountId: ctx.resolvedAccountId, date: ctx.date, ...buildOptionalFields(ctx) },
     splits: validRows.map((r) => ({
@@ -119,26 +120,41 @@ async function submitCategorySplitFlow(ctx: TxSubmitContext) {
 }
 
 async function submitFriendSplitFlow(ctx: TxSubmitContext) {
-  const parsedShare = parseFloat(ctx.splitFriendShareStr);
-  const hasCustomShare = !Number.isNaN(parsedShare) && ctx.splitFriendShareStr.trim() !== '';
-  const friendShare = hasCustomShare ? Math.max(0, parsedShare) : Math.round(ctx.numericAmount / 2);
-  const myShare = Math.max(0, ctx.numericAmount - friendShare);
+  const analysis = analyzeFriendSplitRows(ctx.friendSplitRows, ctx.numericAmount);
+  if (!analysis.isValidToSubmit) {
+    return void toast.error(analysis.validationError || 'Please review the friend split amounts');
+  }
 
-  await ctx.splitTransactionWithFriend({
-    txData: {
-      title: ctx.autoTitle,
-      amount: ctx.numericAmount,
-      type: 'expense',
-      categoryId: ctx.resolvedCategoryId,
-      accountId: ctx.resolvedAccountId,
-      date: ctx.date,
-      ...buildOptionalFields(ctx),
-    },
-    friendName: ctx.splitFriendName.trim(),
-    friendShareAmount: friendShare,
-    existingDebtId: ctx.linkedDebtId !== 'none' ? ctx.linkedDebtId : undefined,
-  });
-  toast.success(`Logged your share (${formatINR(myShare)}) & added ${formatINR(friendShare)} to ${ctx.splitFriendName.trim()}'s Friends Ledger`);
+  try {
+    await ctx.splitTransactionWithFriend({
+      txData: {
+        title: ctx.autoTitle,
+        amount: ctx.numericAmount,
+        type: 'expense',
+        categoryId: ctx.resolvedCategoryId,
+        accountId: ctx.resolvedAccountId,
+        date: ctx.date,
+        ...buildOptionalFields(ctx),
+      },
+      splits: analysis.validEntries,
+      existingDebtId: ctx.linkedDebtId !== 'none' ? ctx.linkedDebtId : undefined,
+    });
+    await maybeCreateRecurringBill(ctx);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to save friend split';
+    return void toast.error(msg);
+  }
+
+  if (analysis.validEntries.length === 1) {
+    const only = analysis.validEntries[0];
+    toast.success(
+      `Logged your share (${formatINR(analysis.myShare)}) & added ${formatINR(only.friendShareAmount)} to ${only.friendName}'s Friends Ledger`
+    );
+  } else {
+    toast.success(
+      `Logged your share (${formatINR(analysis.myShare)}) & split ${formatINR(analysis.totalFriendsShare)} across ${analysis.validEntries.length} friends`
+    );
+  }
   ctx.closeModal();
 }
 
@@ -195,9 +211,9 @@ async function saveStandardTransaction(ctx: TxSubmitContext) {
 export async function executeTransactionSubmit(ctx: TxSubmitContext) {
   const isNewExpense = !ctx.editingTransaction && ctx.type === 'expense';
   if (isNewExpense) {
-    await maybeCreateRecurringBill(ctx);
     if (ctx.isCategorySplitEnabled) return submitCategorySplitFlow(ctx);
-    if (ctx.isSplitEnabled && ctx.splitFriendName.trim()) return submitFriendSplitFlow(ctx);
+    if (ctx.isSplitEnabled) return submitFriendSplitFlow(ctx);
+    await maybeCreateRecurringBill(ctx);
   }
   return saveStandardTransaction(ctx);
 }

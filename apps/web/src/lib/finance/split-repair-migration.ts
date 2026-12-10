@@ -7,6 +7,15 @@ export interface SplitRepairResult {
 }
 
 const repairedUsers = new Set<string>();
+const inFlightSplitGroups = new Set<string>();
+
+export function registerInFlightSplitGroup(splitGroupId: string): void {
+  if (splitGroupId) inFlightSplitGroups.add(splitGroupId);
+}
+
+export function unregisterInFlightSplitGroup(splitGroupId: string): void {
+  if (splitGroupId) inFlightSplitGroups.delete(splitGroupId);
+}
 
 export function resetSplitRepairMigration(userId?: string) {
   if (userId) {
@@ -134,7 +143,8 @@ async function softDeleteDuplicateRepairedLegs(params: {
 function isEligibleLegacySingleSplit(singleTx: FinanceTransaction): boolean {
   if (singleTx.deletedAt || singleTx.type !== 'expense') return false;
   if (singleTx.tags?.includes('multi-split') || singleTx.tags?.includes('friend-share')) return false;
-  return !singleTx.notes?.includes('(repaired)');
+  if (singleTx.notes?.includes('(repaired)')) return false;
+  return (singleTx.notes?.match(/\bowes:/gi) || []).length <= 1;
 }
 
 function findMatchingEverydayDebt(singleTx: FinanceTransaction, userDebts: DebtRecord[]): DebtRecord | undefined {
@@ -247,6 +257,7 @@ async function processSingleSplitGroup(params: {
   now: string;
 }): Promise<{ repaired: boolean; cardAccountId?: string }> {
   const { splitGroupId, groupTxs, userAccounts, userDebts, fallbackDebtCatId, now } = params;
+  if (inFlightSplitGroups.has(splitGroupId)) return { repaired: false };
   await softDeleteDuplicateRepairedLegs({ splitGroupId, groupTxs, now });
   if (groupTxs.length !== 1) return { repaired: false };
 

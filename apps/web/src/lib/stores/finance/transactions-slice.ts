@@ -298,7 +298,7 @@ export const createTransactionsSlice: FinanceSliceCreator<TransactionsSlice> = (
     }
   },
 
-  splitTransactionWithFriend: (params) => splitTransactionWithFriendImpl(get(), params),
+  splitTransactionWithFriend: (params) => splitTransactionWithFriendImpl(get, params),
 
   importTransactionsCsv: (csvText, defaultAccountId) =>
     importTransactionsCsvImpl(get(), csvText, defaultAccountId),

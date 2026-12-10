@@ -586,29 +586,27 @@ describe('Split Credit Card Spends & Statement Reconciliation', () => {
     });
   });
 
-  test('13. Clamps friend share exceeding total swipe and handles floating decimal division cleanly', async () => {
+  test('13. Rejects friend share exceeding total swipe and handles floating decimal division cleanly', async () => {
     const store = useFinanceStore.getState();
 
-    // Friend share entered as 150 for a 100 swipe
-    const result = await store.splitTransactionWithFriend({
-      txData: {
-        title: 'Overallocated split',
-        amount: 100,
-        type: 'expense',
-        categoryId: foodCategory.id,
-        accountId: sliceCard.id,
-        date: txDate,
-      },
-      friendName: 'Rohan',
-      friendShareAmount: 150,
-    });
+    // Friend share entered as 150 for a 100 swipe must be rejected instead of silently clamped
+    await expect(
+      store.splitTransactionWithFriend({
+        txData: {
+          title: 'Overallocated split',
+          amount: 100,
+          type: 'expense',
+          categoryId: foodCategory.id,
+          accountId: sliceCard.id,
+          date: txDate,
+        },
+        friendName: 'Rohan',
+        friendShareAmount: 150,
+      })
+    ).rejects.toThrow(/exceed total amount/i);
 
-    const state = useFinanceStore.getState();
-    const cardTxs = state.transactions.filter((t) => t.accountId === sliceCard.id);
-    const rohanTx = cardTxs.find((t) => t.tags?.includes('rohan'));
-    expect(rohanTx).toBeDefined();
-    // Clamped to 100 (cannot exceed total outflow)
-    expect(rohanTx!.amount).toBe(100);
+    const stateAfterReject = useFinanceStore.getState();
+    expect(stateAfterReject.transactions.filter((t) => t.accountId === sliceCard.id)).toHaveLength(0);
 
     // Floating decimal split
     await store.splitTransactionWithFriend({
@@ -632,5 +630,197 @@ describe('Split Credit Card Spends & Statement Reconciliation', () => {
     expect(kavitaFriendLeg!.amount).toBe(50.27);
     expect(kavitaUserLeg!.amount).toBe(50.28);
     expect(Math.round((kavitaFriendLeg!.amount + kavitaUserLeg!.amount) * 100) / 100).toBe(100.55);
+  });
+
+  test('14. Multi-friend split creates per-friend legs sharing splitGroupId, preserves card swipe total, and updates each friend ledger', async () => {
+    const store = useFinanceStore.getState();
+
+    const result = await store.splitTransactionWithFriend({
+      txData: {
+        title: 'Team Lunch',
+        amount: 300,
+        type: 'expense',
+        categoryId: foodCategory.id,
+        accountId: sliceCard.id,
+        date: txDate,
+      },
+      splits: [
+        { friendName: 'Aadi', friendShareAmount: 100 },
+        { friendName: 'Rahul', friendShareAmount: 100 },
+      ],
+    });
+
+    expect(result.transactions).toHaveLength(3);
+    expect(result.debts).toHaveLength(2);
+
+    const state = useFinanceStore.getState();
+    const cardTxs = state.transactions.filter((t) => t.accountId === sliceCard.id);
+    expect(cardTxs).toHaveLength(3);
+
+    const groupId = cardTxs[0].splitGroupId;
+    expect(groupId).toBeTruthy();
+    expect(cardTxs.every((t) => t.splitGroupId === groupId)).toBe(true);
+
+    const userLeg = cardTxs.find((t) => t.categoryId === foodCategory.id);
+    const aadiLeg = cardTxs.find((t) => t.tags?.includes('aadi') && t.subcategory === 'Friend Split');
+    const rahulLeg = cardTxs.find((t) => t.tags?.includes('rahul') && t.subcategory === 'Friend Split');
+    expect(userLeg?.amount).toBe(100);
+    expect(aadiLeg?.amount).toBe(100);
+    expect(rahulLeg?.amount).toBe(100);
+
+    const summary = state.getCreditCardSummary(sliceCard.id, txDate);
+    expect(summary!.unbilledSpend).toBe(300);
+    expect(state.accounts.find((a) => a.id === sliceCard.id)!.balance).toBe(-300);
+
+    const aadiDebt = state.debtRecords.find((d) => d.personName === 'Aadi' && d.bucketType === 'everyday_split');
+    const rahulDebt = state.debtRecords.find((d) => d.personName === 'Rahul' && d.bucketType === 'everyday_split');
+    expect(aadiDebt?.remainingAmount).toBe(100);
+    expect(rahulDebt?.remainingAmount).toBe(100);
+
+    // Repair migration must ignore multi-friend splits cleanly
+    const repairResult = await repairLegacySplitTransactions(state.currentUserId || testUserId);
+    expect(repairResult.repairedCount).toBe(0);
+  });
+
+  test('15. Multi-friend split with ₹0 personal share omits user leg and allocates 100% to friends', async () => {
+    const store = useFinanceStore.getState();
+
+    const result = await store.splitTransactionWithFriend({
+      txData: {
+        title: 'Cab for Friends',
+        amount: 200,
+        type: 'expense',
+        categoryId: foodCategory.id,
+        accountId: sliceCard.id,
+        date: txDate,
+      },
+      splits: [
+        { friendName: 'Aadi', friendShareAmount: 120 },
+        { friendName: 'Rahul', friendShareAmount: 80 },
+      ],
+    });
+
+    expect(result.transactions).toHaveLength(2);
+    const state = useFinanceStore.getState();
+    const cardTxs = state.transactions.filter((t) => t.accountId === sliceCard.id);
+    expect(cardTxs).toHaveLength(2);
+    expect(cardTxs.every((t) => t.subcategory === 'Friend Split')).toBe(true);
+    expect(state.getCreditCardSummary(sliceCard.id, txDate)!.unbilledSpend).toBe(200);
+  });
+
+  test('16. Multi-friend split rejects duplicate friends and overallocation without mutating state', async () => {
+    const store = useFinanceStore.getState();
+
+    await expect(
+      store.splitTransactionWithFriend({
+        txData: {
+          title: 'Duplicate Friends',
+          amount: 200,
+          type: 'expense',
+          categoryId: foodCategory.id,
+          accountId: sliceCard.id,
+          date: txDate,
+        },
+        splits: [
+          { friendName: 'Aadi', friendShareAmount: 60 },
+          { friendName: 'aadi', friendShareAmount: 60 },
+        ],
+      })
+    ).rejects.toThrow(/duplicate friend/i);
+
+    await expect(
+      store.splitTransactionWithFriend({
+        txData: {
+          title: 'Over Split',
+          amount: 100,
+          type: 'expense',
+          categoryId: foodCategory.id,
+          accountId: sliceCard.id,
+          date: txDate,
+        },
+        splits: [
+          { friendName: 'Aadi', friendShareAmount: 60 },
+          { friendName: 'Rahul', friendShareAmount: 50 },
+        ],
+      })
+    ).rejects.toThrow(/exceed total amount/i);
+
+    const state = useFinanceStore.getState();
+    expect(state.transactions.filter((t) => t.accountId === sliceCard.id)).toHaveLength(0);
+    expect(state.debtRecords).toHaveLength(0);
+  });
+
+  test('17. Multi-friend split handles borrowed debt offset plus excess lent cleanly alongside another friend', async () => {
+    const store = useFinanceStore.getState();
+
+    const borrowedAadi = await store.addDebtRecord({
+      personName: 'Aadi',
+      direction: 'borrowed',
+      title: 'Owed for Snacks',
+      principalAmount: 40,
+      startDate: txDate,
+      repaymentSchedule: 'flexible',
+      bucketType: 'everyday_split',
+      color: '#f43f5e',
+    });
+
+    await store.splitTransactionWithFriend({
+      txData: {
+        title: 'Dinner & Movie',
+        amount: 150,
+        type: 'expense',
+        categoryId: foodCategory.id,
+        accountId: sliceCard.id,
+        date: txDate,
+      },
+      splits: [
+        { friendName: 'Aadi', friendShareAmount: 70 },
+        { friendName: 'Rahul', friendShareAmount: 50 },
+      ],
+    });
+
+    const state = useFinanceStore.getState();
+    const updatedBorrowed = state.debtRecords.find((d) => d.id === borrowedAadi.id)!;
+    expect(updatedBorrowed.remainingAmount).toBe(0);
+    expect(updatedBorrowed.status).toBe('settled');
+
+    const aadiLent = state.debtRecords.find(
+      (d) => d.personName === 'Aadi' && d.direction === 'lent' && d.bucketType === 'everyday_split'
+    );
+    expect(aadiLent?.remainingAmount).toBe(30);
+
+    const rahulLent = state.debtRecords.find(
+      (d) => d.personName === 'Rahul' && d.direction === 'lent' && d.bucketType === 'everyday_split'
+    );
+    expect(rahulLent?.remainingAmount).toBe(50);
+
+    const cardTxs = state.transactions.filter((t) => t.accountId === sliceCard.id);
+    const totalSwipe = cardTxs.reduce((sum, t) => sum + t.amount, 0);
+    expect(totalSwipe).toBe(150);
+    expect(state.getCreditCardSummary(sliceCard.id, txDate)!.unbilledSpend).toBe(150);
+  });
+
+  test('18. Split creation never triggers mid-flight repair migration or duplicates legs when repair tracker is unprimed', async () => {
+    const store = useFinanceStore.getState();
+    resetSplitRepairMigration();
+
+    await store.splitTransactionWithFriend({
+      txData: {
+        title: 'Fresh Login Multi Split',
+        amount: 300,
+        type: 'expense',
+        categoryId: foodCategory.id,
+        accountId: sliceCard.id,
+        date: txDate,
+      },
+      splits: [
+        { friendName: 'Aadi', friendShareAmount: 100 },
+        { friendName: 'Rahul', friendShareAmount: 100 },
+      ],
+    });
+
+    const cardTxs = useFinanceStore.getState().transactions.filter((t) => t.accountId === sliceCard.id);
+    expect(cardTxs).toHaveLength(3);
+    expect(cardTxs.some((t) => t.notes?.includes('(repaired)'))).toBe(false);
   });
 });

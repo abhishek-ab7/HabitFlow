@@ -30,7 +30,11 @@ function resolveSubmitLabel(vm: ReturnType<typeof useAddTransactionForm>, isEdit
   if (vm.isSaving) return 'Saving...';
   if (isEditing) return 'Update Entry';
   if (vm.isCategorySplitEnabled) return `Save ${vm.splitRows.length}-Way Category Split`;
-  if (vm.isSplitEnabled && vm.splitFriendName.trim()) return 'Save & Split with Friend';
+  if (vm.isSplitEnabled) {
+    const namedCount = vm.friendSplitRows.filter((r) => r.friendName.trim()).length;
+    if (namedCount > 1) return `Save & Split (${namedCount} Friends)`;
+    if (namedCount === 1) return 'Save & Split with Friend';
+  }
   if (vm.isRecurringEnabled) return 'Save Entry & Recurring Bill';
   return 'Save Entry';
 }
@@ -92,19 +96,17 @@ function AddTransactionFormBody({ vm, isEditing }: { vm: ReturnType<typeof useAd
         <TxSplitAndRecurringSection
           isCategorySplitEnabled={vm.isCategorySplitEnabled} onToggleCategorySplit={vm.toggleCategorySplit}
           isSplitEnabled={vm.isSplitEnabled}
-          onToggleFriendSplit={() => {
-            const next = !vm.isSplitEnabled;
-            vm.setIsSplitEnabled(next);
-            if (next) {
-              vm.setIsCategorySplitEnabled(false);
-              vm.setSplitRows([]);
-              if (vm.numericAmount > 0 && !vm.splitFriendShareStr) vm.setSplitFriendShareStr(String(Math.round(vm.numericAmount / 2)));
-            }
-          }}
+          onToggleFriendSplit={vm.toggleFriendSplit}
           isRecurringEnabled={vm.isRecurringEnabled} setIsRecurringEnabled={vm.setIsRecurringEnabled}
           splitRows={vm.splitRows} setSplitRows={vm.setSplitRows} splitRemaining={vm.splitRemaining} activeCategories={vm.activeCategories}
-          splitFriendName={vm.splitFriendName} setSplitFriendName={vm.setSplitFriendName}
-          splitFriendShareStr={vm.splitFriendShareStr} setSplitFriendShareStr={vm.setSplitFriendShareStr}
+          friendSplitRows={vm.friendSplitRows}
+          friendSplitIncludeMe={vm.friendSplitIncludeMe}
+          onAddFriendRow={vm.addFriendSplitRow}
+          onUpdateFriendName={vm.updateFriendSplitName}
+          onUpdateFriendAmount={vm.updateFriendSplitAmount}
+          onRemoveFriendRow={vm.removeFriendSplitRow}
+          onDistributeEqually={vm.distributeFriendSplitsEqually}
+          onToggleIncludeMe={vm.toggleFriendSplitIncludeMe}
           activeDebts={vm.activeDebts} numericAmount={vm.numericAmount} categoryName={vm.selectedCategory?.name || 'Category'}
           selectedAccount={vm.activeAccounts.find((a) => a.id === vm.accountId)}
           recurringCadence={vm.recurringCadence} setRecurringCadence={vm.setRecurringCadence}

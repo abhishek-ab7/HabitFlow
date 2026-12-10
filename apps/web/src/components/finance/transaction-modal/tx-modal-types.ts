@@ -7,6 +7,12 @@ export interface SplitRow {
   note: string;
 }
 
+export interface FriendSplitRow {
+  id: string;
+  friendName: string;
+  amountStr: string;
+}
+
 export interface ScannedDraftItem {
   id: string;
   selected: boolean;
