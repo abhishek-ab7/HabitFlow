@@ -69,6 +69,8 @@ export {
   useFinanceStore,
   type SafeToSpendSnapshot,
   type FinanceStoreState,
+  type SplitTransactionWithFriendParams,
+  type SplitTransactionWithFriendResult,
 } from './stores/finance-store';
 
 export {

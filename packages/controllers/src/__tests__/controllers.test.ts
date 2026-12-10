@@ -327,4 +327,139 @@ describe('@habitflow/controllers stores', () => {
     await useMoodStore.getState().setMood('happy', '2026-12-01');
     expect(useMoodStore.getState().getMoodForDate('2026-12-01')?.mood).toBe('happy');
   });
+
+  it('useFinanceStore splitTransactionWithFriend supports multi-friend splits, ₹0 personal share, borrowed offsets, and reloads from storage', async () => {
+    const card = await useFinanceStore.getState().createAccount({
+      name: 'Slice Card',
+      type: 'credit_card',
+      balance: 0,
+      creditLimit: 50000,
+      billingDay: 15,
+      dueDay: 2,
+      currency: 'INR',
+      color: '#0ea5e9',
+      icon: 'CreditCard',
+      isDefault: true,
+      archived: false,
+    });
+    const foodCat = await useFinanceStore.getState().createCategory({
+      name: 'Food & Dining',
+      slug: 'food-dining',
+      type: 'expense',
+      icon: 'Utensils',
+      color: '#f97316',
+      monthlyBudgetLimit: 5000,
+      subcategories: [],
+      order: 0,
+      isSystem: true,
+      archived: false,
+    });
+    const debtCat = await useFinanceStore.getState().createCategory({
+      name: 'EMIs & Repayments',
+      slug: 'emis-debt-repayment',
+      type: 'expense',
+      icon: 'Landmark',
+      color: '#10b981',
+      monthlyBudgetLimit: 0,
+      subcategories: [],
+      order: 1,
+      isSystem: true,
+      archived: false,
+    });
+
+    // Existing borrowed debt of ₹40 owed to Aadi
+    await useFinanceStore.getState().createDebtRecord({
+      personName: 'Aadi',
+      direction: 'borrowed',
+      title: 'Snacks',
+      principalAmount: 40,
+      totalRepaidAmount: 0,
+      remainingAmount: 40,
+      startDate: '2026-12-09',
+      repaymentSchedule: 'flexible',
+      status: 'active',
+      bucketType: 'everyday_split',
+      color: '#ef4444',
+    });
+
+    const result = await useFinanceStore.getState().splitTransactionWithFriend({
+      txData: {
+        title: 'Team Dinner',
+        amount: 200,
+        type: 'expense',
+        categoryId: foodCat.id,
+        accountId: card.id,
+        date: '2026-12-10',
+      },
+      splits: [
+        { friendName: 'Aadi', friendShareAmount: 70 },
+        { friendName: 'Rahul', friendShareAmount: 80 },
+      ],
+    });
+
+    expect(result.transaction.amount).toBe(50);
+    expect(result.debts).toHaveLength(2);
+
+    const state = useFinanceStore.getState();
+    const totalCardTxs = state.transactions
+      .filter((t) => t.accountId === card.id)
+      .reduce((sum, t) => sum + t.amount, 0);
+    expect(totalCardTxs).toBe(200);
+
+    const groupId = result.transaction.splitGroupId;
+    expect(groupId).toBeTruthy();
+    expect(state.transactions.every((t) => t.splitGroupId === groupId)).toBe(true);
+
+    // Borrowed ₹40 to Aadi settled, excess ₹30 recorded as lent; Rahul owes ₹80
+    const aadiLent = state.debtRecords.find(
+      (d) => d.personName === 'Aadi' && d.direction === 'lent' && d.bucketType === 'everyday_split'
+    );
+    const rahulLent = state.debtRecords.find(
+      (d) => d.personName === 'Rahul' && d.direction === 'lent' && d.bucketType === 'everyday_split'
+    );
+    expect(aadiLent?.remainingAmount).toBe(30);
+    expect(rahulLent?.remainingAmount).toBe(80);
+    expect(state.transactions.some((t) => t.categoryId === debtCat.id && t.amount === 30)).toBe(true);
+
+    // Reject overallocation and duplicate friends
+    await expect(
+      useFinanceStore.getState().splitTransactionWithFriend({
+        txData: {
+          title: 'Over Split',
+          amount: 100,
+          type: 'expense',
+          categoryId: foodCat.id,
+          accountId: card.id,
+          date: '2026-12-10',
+        },
+        splits: [
+          { friendName: 'Aadi', friendShareAmount: 60 },
+          { friendName: 'Rahul', friendShareAmount: 60 },
+        ],
+      })
+    ).rejects.toThrow(/exceed total amount/i);
+
+    // ₹0 personal share creates only friend legs
+    const zeroSelf = await useFinanceStore.getState().splitTransactionWithFriend({
+      txData: {
+        title: 'Paid for Friends',
+        amount: 150,
+        type: 'expense',
+        categoryId: foodCat.id,
+        accountId: card.id,
+        date: '2026-12-10',
+      },
+      splits: [
+        { friendName: 'Aadi', friendShareAmount: 90 },
+        { friendName: 'Vikram', friendShareAmount: 60 },
+      ],
+    });
+    expect(zeroSelf.transactions).toHaveLength(2);
+    expect(zeroSelf.transactions.every((t) => t.subcategory === 'Friend Split')).toBe(true);
+
+    // Reload from memory DB to confirm SQLite/storage persistence
+    useFinanceStore.getState().resetStore();
+    await useFinanceStore.getState().loadFinance();
+    expect(useFinanceStore.getState().debtRecords.length).toBeGreaterThanOrEqual(4);
+  });
 });

@@ -25,9 +25,20 @@ import {
   softDeleteFinanceRecord,
   updateFinanceRecord,
 } from './finance-store-helpers';
-import type { FinanceStoreState, SafeToSpendSnapshot } from './finance-store-types';
+import { splitTransactionWithFriendInStore } from './finance-split-helpers';
+import type {
+  FinanceStoreState,
+  SafeToSpendSnapshot,
+  SplitTransactionWithFriendParams,
+  SplitTransactionWithFriendResult,
+} from './finance-store-types';
 
-export type { FinanceStoreState, SafeToSpendSnapshot };
+export type {
+  FinanceStoreState,
+  SafeToSpendSnapshot,
+  SplitTransactionWithFriendParams,
+  SplitTransactionWithFriendResult,
+};
 
 const EMPTY_FINANCE_LISTS = {
   accounts: [] as FinanceAccount[],
@@ -135,6 +146,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     set((s) => ({ transactions: [row, ...s.transactions] }));
     return row;
   },
+  splitTransactionWithFriend: (params) => splitTransactionWithFriendInStore(get, params),
   updateTransaction: async (id, patch) => {
     const nextPatch = patch.date ? { ...patch, monthKey: patch.date.slice(0, 7) } : patch;
     const { updated, nextList } = await updateFinanceRecord('financeTransactions', get().transactions, id, nextPatch);

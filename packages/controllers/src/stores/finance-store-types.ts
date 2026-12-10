@@ -13,6 +13,7 @@ import type {
   FinanceTransaction,
   FinanceTransactionFormData,
   FinancialObligationItem,
+  FriendSplitEntryInput,
   MonthlyCommitment,
   MonthlyFinanceSummary,
   NetWorthSummaryResult,
@@ -31,6 +32,29 @@ export interface SafeToSpendSnapshot {
   remainingDaysInMonth: number;
   totalSpent: number;
   monthlyBudget: number;
+}
+
+export type SplitTransactionWithFriendParams =
+  | {
+      txData: FinanceTransactionFormData;
+      friendName: string;
+      friendShareAmount: number;
+      existingDebtId?: string;
+      splits?: never;
+    }
+  | {
+      txData: FinanceTransactionFormData;
+      splits: FriendSplitEntryInput[];
+      existingDebtId?: string;
+      friendName?: never;
+      friendShareAmount?: never;
+    };
+
+export interface SplitTransactionWithFriendResult {
+  transaction: FinanceTransaction;
+  debt: DebtRecord;
+  debts: DebtRecord[];
+  transactions: FinanceTransaction[];
 }
 
 export interface FinanceStoreState {
@@ -63,6 +87,9 @@ export interface FinanceStoreState {
   deleteCategory: (id: string) => Promise<void>;
 
   createTransaction: (data: FinanceTransactionFormData) => Promise<FinanceTransaction>;
+  splitTransactionWithFriend: (
+    params: SplitTransactionWithFriendParams
+  ) => Promise<SplitTransactionWithFriendResult>;
   updateTransaction: (id: string, patch: Partial<FinanceTransaction>) => Promise<FinanceTransaction | undefined>;
   deleteTransaction: (id: string) => Promise<void>;
 

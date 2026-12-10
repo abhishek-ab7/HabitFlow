@@ -62,6 +62,11 @@ export function ActivityTxRow({
           <Text style={[styles.txTitle, { color: tokens.foreground }]} numberOfLines={1}>
             {item.title}
           </Text>
+          {item.splitGroupId ? (
+            <View style={[styles.splitPill, { backgroundColor: tokens.muted }]}>
+              <Text style={[styles.splitText, { color: tokens.primary }]}>Split</Text>
+            </View>
+          ) : null}
           {item.needsReview ? (
             <Pressable onPress={onApprove} style={[styles.reviewPill, { backgroundColor: tokens.warning }]}>
               <Check size={10} color="#09090B" />
@@ -109,6 +114,12 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   reviewText: { fontSize: 10, fontWeight: '800', color: '#09090B' },
+  splitPill: {
+    borderRadius: RADII.full,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  splitText: { fontSize: 10, fontWeight: '700' },
   txMeta: { fontSize: 12 },
   txAmount: { fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
 });

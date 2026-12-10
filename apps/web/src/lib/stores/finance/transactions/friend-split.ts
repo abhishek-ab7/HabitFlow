@@ -1,7 +1,14 @@
+import {
+  findFriendSplitDebtCategory,
+  findMatchingFriendSplitDebt,
+  formatUserSplitNotes,
+  normalizeFriendSplitEntries,
+  roundSplitAmount,
+  type FriendSplitEntryInput,
+  type NormalizedFriendSplitEntry,
+} from '@habitflow/core';
 import type {
-  DebtBucketType,
   DebtRecord,
-  FinanceCategory,
   FinanceTransaction,
   FinanceTransactionFormData,
 } from '@/lib/types';
@@ -9,14 +16,9 @@ import {
   registerInFlightSplitGroup,
   unregisterInFlightSplitGroup,
 } from '@/lib/finance/split-repair-migration';
-import { formatINR, resolveCurrentUserId, type FinanceStore } from '../helpers';
+import { resolveCurrentUserId, type FinanceStore } from '../helpers';
 
-export interface FriendSplitEntryInput {
-  friendName: string;
-  friendShareAmount: number;
-  existingDebtId?: string;
-  bucketType?: DebtBucketType;
-}
+export type { FriendSplitEntryInput };
 
 export type SplitTransactionWithFriendParams =
   | {
@@ -33,109 +35,6 @@ export type SplitTransactionWithFriendParams =
       friendName?: never;
       friendShareAmount?: never;
     };
-
-interface NormalizedFriendSplitEntry {
-  cleanFriendName: string;
-  friendLower: string;
-  roundedShare: number;
-  existingDebtId?: string;
-  bucketType: DebtBucketType;
-}
-
-function roundTwo(val: number): number {
-  return Math.round(val * 100) / 100;
-}
-
-function findDebtCategory(categories: FinanceCategory[]): FinanceCategory {
-  return (
-    categories.find((c) => c.slug === 'emis-debt-repayment') ||
-    categories.find(
-      (c) => c.name.toLowerCase().includes('debt') || c.name.toLowerCase().includes('emi')
-    ) ||
-    categories[0]
-  );
-}
-
-function findMatchingFriendDebt(
-  debtRecords: DebtRecord[],
-  cleanFriendName: string,
-  bucketType: DebtBucketType,
-  existingDebtId?: string
-): DebtRecord | undefined {
-  if (existingDebtId) return debtRecords.find((d) => d.id === existingDebtId);
-  const target = cleanFriendName.toLowerCase();
-  return debtRecords.find(
-    (d) =>
-      d.bucketType === bucketType &&
-      d.status === 'active' &&
-      d.personName.trim().toLowerCase() === target
-  );
-}
-
-function normalizeFriendSplitEntries(
-  params: SplitTransactionWithFriendParams,
-  totalOutflow: number,
-  debtRecords: DebtRecord[]
-): NormalizedFriendSplitEntry[] {
-  const rawEntries: FriendSplitEntryInput[] =
-    'splits' in params && Array.isArray(params.splits)
-      ? params.splits
-      : [
-          {
-            friendName: params.friendName ?? '',
-            friendShareAmount: params.friendShareAmount ?? 0,
-            existingDebtId: params.existingDebtId,
-          },
-        ];
-  const isMulti = 'splits' in params && Array.isArray(params.splits);
-  if (rawEntries.length === 0) {
-    throw new Error('Add at least one friend to split with.');
-  }
-  const topLevelDebt = params.existingDebtId
-    ? debtRecords.find((d) => d.id === params.existingDebtId)
-    : undefined;
-  const topLevelPersonLower = topLevelDebt?.personName.trim().toLowerCase();
-
-  const seenNames = new Set<string>();
-  const normalized: NormalizedFriendSplitEntry[] = [];
-
-  for (const raw of rawEntries) {
-    const cleanFriendName = String(raw.friendName || '').trim();
-    if (!cleanFriendName) throw new Error('Friend name is required for split.');
-    const friendLower = cleanFriendName.toLowerCase();
-    if (seenNames.has(friendLower)) {
-      throw new Error(`Duplicate friend in split: ${cleanFriendName}`);
-    }
-    seenNames.add(friendLower);
-
-    const numericShare = Number(raw.friendShareAmount);
-    if (!Number.isFinite(numericShare) || numericShare < 0) {
-      throw new Error(`Invalid split share for ${cleanFriendName}.`);
-    }
-
-    const matchedTopDebtId =
-      !isMulti || (topLevelPersonLower && topLevelPersonLower === friendLower)
-        ? params.existingDebtId
-        : undefined;
-
-    normalized.push({
-      cleanFriendName,
-      friendLower,
-      roundedShare: roundTwo(numericShare),
-      existingDebtId: raw.existingDebtId || matchedTopDebtId,
-      bucketType: raw.bucketType || 'everyday_split',
-    });
-  }
-
-  const totalFriendPortion = roundTwo(normalized.reduce((sum, e) => sum + e.roundedShare, 0));
-  if (totalFriendPortion - totalOutflow > 0.001) {
-    throw new Error(
-      `Friends' shares (${formatINR(totalFriendPortion)}) exceed total amount (${formatINR(totalOutflow)}).`
-    );
-  }
-
-  return normalized;
-}
 
 async function createFriendLentSplitTx(params: {
   getState: () => FinanceStore;
@@ -201,8 +100,8 @@ async function handleBorrowedDebtOffset(params: {
   existingDebt: DebtRecord;
 }): Promise<{ friendTxs: FinanceTransaction[]; debtRecord: DebtRecord }> {
   const { getState, txData, entry, splitGroupId, debtCatId, existingDebt } = params;
-  const offsetAmount = roundTwo(Math.min(existingDebt.remainingAmount, entry.roundedShare));
-  const excessLent = roundTwo(entry.roundedShare - offsetAmount);
+  const offsetAmount = roundSplitAmount(Math.min(existingDebt.remainingAmount, entry.roundedShare));
+  const excessLent = roundSplitAmount(entry.roundedShare - offsetAmount);
   const friendTxs: FinanceTransaction[] = [];
   let debtRecord: DebtRecord | undefined;
 
@@ -260,7 +159,7 @@ async function handleFriendSplitDebtLeg(params: {
   debtCatId: string;
 }): Promise<{ friendTxs: FinanceTransaction[]; debtRecord: DebtRecord }> {
   const { getState, txData, entry, splitGroupId, debtCatId } = params;
-  const existingDebt = findMatchingFriendDebt(
+  const existingDebt = findMatchingFriendSplitDebt(
     getState().debtRecords,
     entry.cleanFriendName,
     entry.bucketType,
@@ -298,23 +197,6 @@ async function handleFriendSplitDebtLeg(params: {
   return { friendTxs: [friendTx], debtRecord };
 }
 
-function formatUserSplitNotes(
-  txData: FinanceTransactionFormData,
-  entries: NormalizedFriendSplitEntry[],
-  roundedMyShare: number
-): string {
-  const prefix = txData.notes ? `${txData.notes} · ` : '';
-  if (entries.length === 1) {
-    const single = entries[0];
-    return `${prefix}Split with ${single.cleanFriendName} (Your share: ${formatINR(
-      roundedMyShare
-    )}, ${single.cleanFriendName} owes: ${formatINR(single.roundedShare)})`;
-  }
-  const names = entries.map((e) => e.cleanFriendName).join(', ');
-  const shares = entries.map((e) => `${e.cleanFriendName} owes: ${formatINR(e.roundedShare)}`).join(', ');
-  return `${prefix}Split with ${names} (Your share: ${formatINR(roundedMyShare)}, ${shares})`;
-}
-
 async function createUserShareLeg(params: {
   getState: () => FinanceStore;
   txData: FinanceTransactionFormData;
@@ -327,7 +209,7 @@ async function createUserShareLeg(params: {
     ...txData,
     amount: roundedMyShare,
     splitGroupId,
-    notes: formatUserSplitNotes(txData, entries, roundedMyShare),
+    notes: formatUserSplitNotes(txData.notes, entries, roundedMyShare),
     tags: Array.from(
       new Set([...(txData.tags || []), 'split', ...entries.map((e) => e.friendLower)])
     ),
@@ -393,7 +275,7 @@ async function executeSplitLegs(params: {
 
   for (const entry of entries) {
     if (entry.roundedShare <= 0) {
-      const existingDebt = findMatchingFriendDebt(
+      const existingDebt = findMatchingFriendSplitDebt(
         getState().debtRecords,
         entry.cleanFriendName,
         entry.bucketType,
@@ -435,13 +317,32 @@ export async function splitTransactionWithFriendImpl(
   const initialState = getState();
   const { txData } = params;
   const userId = await resolveCurrentUserId(undefined, initialState.currentUserId);
-  const totalOutflow = roundTwo(Math.max(0, Number(txData.amount) || 0));
-  const entries = normalizeFriendSplitEntries(params, totalOutflow, initialState.debtRecords);
-  const totalFriendPortion = roundTwo(entries.reduce((sum, e) => sum + e.roundedShare, 0));
-  const roundedMyShare = roundTwo(Math.max(0, totalOutflow - totalFriendPortion));
+  const totalOutflow = roundSplitAmount(Math.max(0, Number(txData.amount) || 0));
+  const isMulti = 'splits' in params && Array.isArray(params.splits);
+  const rawEntries: FriendSplitEntryInput[] =
+    'splits' in params && Array.isArray(params.splits)
+      ? params.splits
+      : [
+          {
+            friendName: params.friendName ?? '',
+            friendShareAmount: params.friendShareAmount ?? 0,
+            existingDebtId: params.existingDebtId,
+          },
+        ];
+
+  const entries = normalizeFriendSplitEntries({
+    rawEntries,
+    isMulti,
+    totalOutflow,
+    debtRecords: initialState.debtRecords,
+    existingDebtId: params.existingDebtId,
+  });
+  const totalFriendPortion = roundSplitAmount(entries.reduce((sum, e) => sum + e.roundedShare, 0));
+  const roundedMyShare = roundSplitAmount(Math.max(0, totalOutflow - totalFriendPortion));
   const splitGroupId = crypto.randomUUID();
 
-  const debtCat = findDebtCategory(initialState.categories);
+  const debtCat = findFriendSplitDebtCategory(initialState.categories);
+  const debtCatId = debtCat?.id || txData.categoryId;
   registerInFlightSplitGroup(splitGroupId);
   let primaryTx: FinanceTransaction;
   let debts: DebtRecord[];
@@ -454,7 +355,7 @@ export async function splitTransactionWithFriendImpl(
       roundedMyShare,
       totalFriendPortion,
       splitGroupId,
-      debtCatId: debtCat.id,
+      debtCatId,
     });
     primaryTx = result.primaryTx;
     debts = result.debts;

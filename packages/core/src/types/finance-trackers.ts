@@ -271,6 +271,7 @@ export interface FinanceTransactionFormData {
   linkedCommitmentId?: string | null;
   commitmentContributionType?: CommitmentContributionType | null;
   linkedDebtId?: string | null;
+  linkedDebtInstallmentId?: string | null;
   linkedEmiId?: string | null;
   linkedSipId?: string | null;
   statementCycleKey?: string | null;
