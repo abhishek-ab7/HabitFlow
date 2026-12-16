@@ -1,12 +1,17 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import { useFinanceStore, formatINR } from '@/lib/stores/finance-store';
 import type { FinanceAccount, FinanceAccountType } from '@/lib/types';
 import { getCycleWindowForMonth, getLocalIsoDate, getActiveUnbilledCycle, parseIsoDate } from '@/lib/finance/credit-card-cycles';
 import { toast } from 'sonner';
-import { NetWorthHeroSection } from './accounts/NetWorthHeroSection';
-import { AccountsLeftColumn, CategoriesDirectorySection, DataManagementFooter } from './accounts/AccountSections';
+import {
+  AccountsSummaryHeader,
+  CollapsibleCategoriesDirectory,
+  CollapsibleDataManagement,
+  CreditCardsSection,
+  LiquidAccountsSection,
+} from './accounts/AccountSections';
 import { AccountFormDialog } from './accounts/AccountFormDialog';
 import { NewCategoryDialog, PayCreditCardDialog, ReconcileAccountDialog, ResetFinanceDialog } from './accounts/AccountUtilityDialogs';
 
@@ -44,8 +49,6 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
   const selectedMonth = useFinanceStore((s) => s.selectedMonth);
   const accounts = useFinanceStore((s) => s.accounts);
   const categories = useFinanceStore((s) => s.categories);
-  const transactions = useFinanceStore((s) => s.transactions);
-  const creditCardStatements = useFinanceStore((s) => s.creditCardStatements);
   const getCreditCardSummary = useFinanceStore((s) => s.getCreditCardSummary);
   const addAccount = useFinanceStore((s) => s.addAccount);
   const updateAccount = useFinanceStore((s) => s.updateAccount);
@@ -56,16 +59,10 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
   const addTransaction = useFinanceStore((s) => s.addTransaction);
   const addCategory = useFinanceStore((s) => s.addCategory);
   const getNetWorthSummary = useFinanceStore((s) => s.getNetWorthSummary);
-  const getNetWorthHistory = useFinanceStore((s) => s.getNetWorthHistory);
   const exportTransactionsCsv = useFinanceStore((s) => s.exportTransactionsCsv);
   const resetAllFinanceData = useFinanceStore((s) => s.resetAllFinanceData);
 
   const netWorth = getNetWorthSummary();
-  const netWorthHistory = useMemo(
-    () => getNetWorthHistory(6),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [getNetWorthHistory, accounts, transactions, creditCardStatements, netWorth.netWorth]
-  );
 
   const activeAccounts = accounts.filter((a) => !a.deletedAt && !a.archived);
   const assetAccounts = activeAccounts.filter((a) => a.type !== 'credit_card');
@@ -302,22 +299,45 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
 
   return (
     <div className="space-y-6">
-      <NetWorthHeroSection netWorth={netWorth} netWorthHistory={netWorthHistory} onAddAccount={() => openNewAccountModal('upi')} />
+      <AccountsSummaryHeader netWorth={netWorth} onAddAccount={() => openNewAccountModal('upi')} />
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <AccountsLeftColumn
-          assetAccounts={assetAccounts}
-          creditCards={creditCards}
-          onEdit={openEditAccount}
-          onReconcile={openReconcileDialog}
-          onSetDefault={async (acc) => {
-            await setDefaultAccount(acc.id);
-            toast.success(`${acc.name} set as default payment method`);
-          }}
-          onAddCreditCard={() => openNewAccountModal('credit_card')}
-        />
-        <CategoriesDirectorySection activeCategories={activeCategories} onOpenBudgetModal={onOpenBudgetModal} onNewCategory={() => setIsNewCatOpen(true)} />
+        <div className="lg:col-span-6">
+          <LiquidAccountsSection
+            assetAccounts={assetAccounts}
+            onEdit={openEditAccount}
+            onReconcile={openReconcileDialog}
+            onSetDefault={async (acc) => {
+              await setDefaultAccount(acc.id);
+              toast.success(`${acc.name} set as default payment method`);
+            }}
+            onAddAccount={() => openNewAccountModal('upi')}
+          />
+        </div>
+        <div className="lg:col-span-6">
+          <CreditCardsSection
+            creditCards={creditCards}
+            onEdit={openEditAccount}
+            onSetDefault={async (acc) => {
+              await setDefaultAccount(acc.id);
+              toast.success(`${acc.name} set as default payment method`);
+            }}
+            onAddCreditCard={() => openNewAccountModal('credit_card')}
+          />
+        </div>
       </div>
-      <DataManagementFooter onExportCsv={handleExportCsv} onOpenReset={() => setIsResetDialogOpen(true)} />
+
+      <div className="space-y-3">
+        <CollapsibleCategoriesDirectory
+          activeCategories={activeCategories}
+          onOpenBudgetModal={onOpenBudgetModal}
+          onNewCategory={() => setIsNewCatOpen(true)}
+        />
+        <CollapsibleDataManagement
+          onExportCsv={handleExportCsv}
+          onOpenReset={() => setIsResetDialogOpen(true)}
+        />
+      </div>
 
       <ReconcileAccountDialog
         reconcilingAccount={reconcilingAccount}

@@ -2,13 +2,21 @@
 
 import React, { useCallback, useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import {
   Plus,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   SlidersHorizontal,
   MessageSquareText,
   Sparkles,
+  Eye,
+  EyeOff,
+  MoreHorizontal,
+  BarChart3,
+  Download,
+  HelpCircle,
 } from 'lucide-react';
 import {
   useFinanceStore,
@@ -17,11 +25,31 @@ import {
 import type { FinanceTransaction } from '@/lib/types';
 import { OverviewTab } from './OverviewTab';
 import { useFeedback } from '@/hooks/use-feedback';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { isFitnessModuleEnabled } from '@/lib/workspace-modules';
+import { useGamificationStore } from '@/lib/stores/gamification-store';
+import { useAuth } from '@/providers/auth-provider';
+import { GuidedTour, usePageTour, PAGE_TOURS } from '@/components/tour';
+import { FinancePrivacyProvider, useFinancePrivacy } from './shared/FinancePrivacyContext';
+import { toast } from 'sonner';
 
 const TabSkeleton = () => (
-  <div className="space-y-4">
-    <div className="h-44 rounded-2xl bg-muted/50 animate-pulse" />
-    <div className="h-64 rounded-2xl bg-muted/50 animate-pulse" />
+  <div className="space-y-5">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="lg:col-span-7 h-56 rounded-2xl border border-border/60 bg-muted/40 animate-pulse" />
+      <div className="lg:col-span-5 h-56 rounded-2xl border border-border/60 bg-muted/40 animate-pulse" />
+    </div>
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="lg:col-span-6 h-48 rounded-2xl border border-border/60 bg-muted/40 animate-pulse" />
+      <div className="lg:col-span-6 h-48 rounded-2xl border border-border/60 bg-muted/40 animate-pulse" />
+    </div>
   </div>
 );
 
@@ -53,12 +81,6 @@ const AskFinancesDrawer = dynamic(
   () => import('./AskFinancesDrawer').then((m) => ({ default: m.AskFinancesDrawer })),
   { ssr: false }
 );
-import { Button } from '@/components/ui/button';
-import { PageHeader } from '@/components/ui/page-header';
-import { isFitnessModuleEnabled } from '@/lib/workspace-modules';
-import { useGamificationStore } from '@/lib/stores/gamification-store';
-import { useAuth } from '@/providers/auth-provider';
-import { GuidedTour, TourTriggerButton, usePageTour, PAGE_TOURS } from '@/components/tour';
 
 type ActiveTab = 'overview' | 'activity' | 'trackers' | 'accounts';
 
@@ -78,7 +100,7 @@ const VALID_FINANCE_TABS = new Set<ActiveTab>(['overview', 'activity', 'trackers
 const FINANCE_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'activity', label: 'Activity' },
-  { id: 'trackers', label: 'Bills & Debt' },
+  { id: 'trackers', label: 'Bills & Plans' },
   { id: 'accounts', label: 'Accounts' },
 ] as const;
 
@@ -132,7 +154,11 @@ function FinanceTabBar(props: {
 }) {
   const { activeTab, needsReviewCount, onSelectTab } = props;
   return (
-    <div role="tablist" aria-label="Finance sections" className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-muted w-full max-w-xl tour-finance-tabs">
+    <nav
+      role="tablist"
+      aria-label="Finance sections"
+      className="flex items-center gap-6 sm:gap-7 border-b border-border/80 overflow-x-auto scrollbar-hide tour-finance-tabs"
+    >
       {FINANCE_TABS.map((tab) => {
         const isActive = activeTab === tab.id;
         const badge = tab.id === 'activity' ? needsReviewCount : 0;
@@ -143,22 +169,32 @@ function FinanceTabBar(props: {
             role="tab"
             aria-selected={isActive}
             onClick={() => onSelectTab(tab.id)}
-            className={`min-h-[42px] px-2 sm:px-3 text-xs sm:text-sm font-semibold rounded-xl transition-all whitespace-nowrap flex items-center justify-center gap-1.5 tour-finance-${tab.id} ${
-              isActive ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+            className={`relative pb-3 pt-1 text-sm whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors tour-finance-${tab.id} ${
+              isActive
+                ? 'text-foreground font-semibold'
+                : 'text-muted-foreground font-medium hover:text-foreground'
             }`}
           >
             <span>{tab.label}</span>
             {badge > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[10px] font-mono">{badge}</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-semibold tabular-nums leading-none">
+                {badge}
+              </span>
+            )}
+            {isActive && (
+              <span
+                aria-hidden="true"
+                className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full bg-primary"
+              />
             )}
           </button>
         );
       })}
-    </div>
+    </nav>
   );
 }
 
-function FinanceHeaderActions(props: {
+function FinanceHeaderBar(props: {
   selectedMonth: string;
   isFitnessEnabled: boolean;
   onShiftMonth: (delta: number) => void;
@@ -167,67 +203,140 @@ function FinanceHeaderActions(props: {
   onOpenSms: () => void;
   onOpenBudget: () => void;
   onOpenNewTx: () => void;
+  onOpenAnalytics: () => void;
+  onExportCsv: () => void;
 }) {
+  const { isPrivate, togglePrivate } = useFinancePrivacy();
+  const askLabel = props.isFitnessEnabled ? 'Ask Life OS' : 'Ask Finances';
+
   return (
-    <>
-      <div className="inline-flex items-center rounded-xl border border-border bg-card p-0.5">
-        <button
-          type="button"
-          onClick={() => props.onShiftMonth(-1)}
-          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-          aria-label="Previous month"
-        >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
-        <span className="px-2 text-xs sm:text-sm font-semibold text-foreground min-w-[82px] text-center whitespace-nowrap font-mono tabular-nums">
-          {formatMonthDisplay(props.selectedMonth)}
-        </span>
-        <button
-          type="button"
-          onClick={() => props.onShiftMonth(1)}
-          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-          aria-label="Next month"
-        >
-          <ChevronRight className="w-4 h-4" />
-        </button>
+    <header className="flex items-center justify-between gap-2 sm:gap-4">
+      <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground leading-tight truncate">
+          Finance
+        </h1>
+
+        <div className="inline-flex items-center rounded-xl border border-border/80 bg-card/70 p-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => props.onShiftMonth(-1)}
+            className="h-8 w-7 sm:w-8 flex items-center justify-center rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+            aria-label="Previous month"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <span className="px-1.5 sm:px-2 text-xs sm:text-sm font-medium text-foreground min-w-[74px] sm:min-w-[84px] text-center whitespace-nowrap tabular-nums">
+            {formatMonthDisplay(props.selectedMonth)}
+          </span>
+          <button
+            type="button"
+            onClick={() => props.onShiftMonth(1)}
+            className="h-8 w-7 sm:w-8 flex items-center justify-center rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+            aria-label="Next month"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={props.onOpenAskAi}
-        className="h-9 px-2.5 sm:px-3 rounded-xl gap-1.5 whitespace-nowrap"
-        title={props.isFitnessEnabled ? 'Ask Life OS across Finance, Fitness & Habits' : 'Ask AI about your finances'}
-      >
-        <Sparkles className="w-4 h-4 text-primary" />
-        <span className="text-xs sm:text-sm">{props.isFitnessEnabled ? 'Ask Life OS' : 'Ask Finances'}</span>
-      </Button>
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={togglePrivate}
+          aria-pressed={isPrivate}
+          aria-label={isPrivate ? 'Show amounts' : 'Hide amounts (Private mode)'}
+          title={isPrivate ? 'Show balances' : 'Private mode (mask ₹)'}
+          className="h-9 w-9 rounded-xl text-muted-foreground hover:text-foreground"
+        >
+          {isPrivate ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+        </Button>
 
-      <TourTriggerButton onClick={props.onStartTour} pageTitle="Finance Hub" />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={props.onOpenAskAi}
+          aria-label={askLabel}
+          title={askLabel}
+          className="hidden sm:inline-flex h-9 w-9 rounded-xl text-muted-foreground hover:text-primary"
+        >
+          <Sparkles className="w-4 h-4" />
+        </Button>
 
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={props.onOpenSms}
-        className="h-9 px-2.5 sm:px-3 rounded-xl gap-1.5 whitespace-nowrap tour-finance-sms"
-        title="Fetch expenses from SMS or notifications"
-      >
-        <MessageSquareText className="w-4 h-4 text-primary" />
-        <span className="text-xs sm:text-sm">SMS</span>
-      </Button>
+        <div className="inline-flex items-center rounded-xl shadow-xs tour-finance-sms">
+          <Button
+            type="button"
+            size="sm"
+            onClick={props.onOpenNewTx}
+            className="h-9 pl-3 pr-2.5 rounded-l-xl rounded-r-none gap-1.5 whitespace-nowrap text-xs sm:text-sm font-semibold"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add</span>
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                size="sm"
+                aria-label="More add and budget options"
+                className="h-9 px-2 rounded-l-none rounded-r-xl border-l border-primary-foreground/20"
+              >
+                <ChevronDown className="w-3.5 h-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48 rounded-xl">
+              <DropdownMenuItem onClick={props.onOpenNewTx} className="gap-2 py-2">
+                <Plus className="w-4 h-4" />
+                <span>Add Transaction</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={props.onOpenSms} className="gap-2 py-2">
+                <MessageSquareText className="w-4 h-4" />
+                <span>Import SMS</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={props.onOpenBudget} className="gap-2 py-2">
+                <SlidersHorizontal className="w-4 h-4" />
+                <span>Monthly Budgets</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
 
-      <Button type="button" variant="outline" size="sm" onClick={props.onOpenBudget} className="hidden sm:inline-flex h-9 px-3 rounded-xl gap-1.5 whitespace-nowrap">
-        <SlidersHorizontal className="w-4 h-4" />
-        Budgets
-      </Button>
-
-      <Button type="button" size="sm" onClick={props.onOpenNewTx} className="inline-flex ml-auto sm:ml-0 h-9 px-3.5 rounded-xl gap-1.5 whitespace-nowrap">
-        <Plus className="w-4 h-4" />
-        Add Entry
-      </Button>
-    </>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="More finance actions"
+              className="h-9 w-9 rounded-xl border-border/80 text-muted-foreground hover:text-foreground"
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48 rounded-xl">
+            <DropdownMenuItem onClick={props.onOpenAskAi} className="sm:hidden gap-2 py-2">
+              <Sparkles className="w-4 h-4 text-primary" />
+              <span>{askLabel}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={props.onOpenAnalytics} className="gap-2 py-2">
+              <BarChart3 className="w-4 h-4" />
+              <span>Deep Analytics</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={props.onExportCsv} className="gap-2 py-2">
+              <Download className="w-4 h-4" />
+              <span>Export CSV</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={props.onStartTour} className="gap-2 py-2">
+              <HelpCircle className="w-4 h-4" />
+              <span>Guided Tour</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </header>
   );
 }
 
@@ -238,7 +347,6 @@ function FinanceTabPanel(props: {
   onOpenBudgetModal: (categoryId?: string) => void;
   onSelectTab: (tab: ActiveTab) => void;
   onOpenAddTransaction: () => void;
-  onOpenAskAi: () => void;
   onOpenSmsImport: () => void;
   onLogOffsetExpense: (commitmentId: string) => void;
 }) {
@@ -250,9 +358,9 @@ function FinanceTabPanel(props: {
           onEditTransaction={props.onEditTransaction}
           onOpenBudgetModal={props.onOpenBudgetModal}
           onOpenTrackersTab={() => props.onSelectTab('trackers')}
+          onOpenAccountsTab={() => props.onSelectTab('accounts')}
           onOpenActivityTab={() => props.onSelectTab('activity')}
           onOpenAddTransaction={props.onOpenAddTransaction}
-          onOpenAskAi={props.onOpenAskAi}
         />
       )}
       {props.activeTab === 'activity' && (
@@ -307,6 +415,7 @@ function FinancePageModals(props: {
     </>
   );
 }
+
 function useFinancePageController() {
   const isFitnessEnabled = isFitnessModuleEnabled(useGamificationStore((s) => s.settings));
   const isLoading = useFinanceStore((s) => s.isLoading);
@@ -314,6 +423,7 @@ function useFinancePageController() {
   const setSelectedMonth = useFinanceStore((s) => s.setSelectedMonth);
   const loadFinanceData = useFinanceStore((s) => s.loadFinanceData);
   const getMonthlySummary = useFinanceStore((s) => s.getMonthlySummary);
+  const exportTransactionsCsv = useFinanceStore((s) => s.exportTransactionsCsv);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
   const feedback = useFeedback();
@@ -344,16 +454,16 @@ function useFinancePageController() {
     });
   }, [isLoading]);
 
-  const handleOpenNewTx = () => {
+  const handleOpenNewTx = useCallback(() => {
     setEditingTx(null);
     setDefaultCommitmentId(null);
     setIsAddTxModalOpen(true);
-  };
+  }, []);
 
   useEffect(() => {
     window.addEventListener('open-finance-add-entry', handleOpenNewTx);
     return () => window.removeEventListener('open-finance-add-entry', handleOpenNewTx);
-  }, []);
+  }, [handleOpenNewTx]);
 
   const handleOpenOffsetForCommitment = (commitmentId: string) => {
     setEditingTx(null);
@@ -375,6 +485,19 @@ function useFinancePageController() {
   const openSmsModal = () => {
     setSharedSmsText(null);
     setIsSmsModalOpen(true);
+  };
+
+  const handleExportCsv = () => {
+    const csv = exportTransactionsCsv(selectedMonth);
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `habitflow-finance-${selectedMonth}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${selectedMonth} statement CSV`);
   };
 
   return {
@@ -404,76 +527,76 @@ function useFinancePageController() {
     handleOpenEditTx,
     handleOpenBudgetModal,
     openSmsModal,
+    handleExportCsv,
   };
 }
 
 export function FinancePageContent() {
   const c = useFinancePageController();
+  const router = useRouter();
   const { isOpen: isTourOpen, startTour, closeTour, completeTour } = usePageTour('finance');
 
   return (
-    <div className="container max-w-6xl mx-auto overflow-x-hidden px-4 sm:px-6 pt-5 pb-24 md:py-6 md:pb-12 space-y-5">
-      <PageHeader
-        title="Finance"
-        actions={
-          <FinanceHeaderActions
-            selectedMonth={c.selectedMonth}
-            isFitnessEnabled={c.isFitnessEnabled}
-            onShiftMonth={(delta) => {
-              c.feedback.tap();
-              c.setSelectedMonth(shiftMonthKey(c.selectedMonth, delta));
-            }}
-            onOpenAskAi={() => c.setIsAskAiOpen(true)}
-            onStartTour={startTour}
-            onOpenSms={c.openSmsModal}
-            onOpenBudget={() => c.handleOpenBudgetModal()}
-            onOpenNewTx={c.handleOpenNewTx}
-          />
-        }
-      />
+    <FinancePrivacyProvider>
+      <div className="container max-w-6xl mx-auto overflow-x-hidden px-4 sm:px-6 pt-5 pb-24 md:py-7 md:pb-12 space-y-6">
+        <FinanceHeaderBar
+          selectedMonth={c.selectedMonth}
+          isFitnessEnabled={c.isFitnessEnabled}
+          onShiftMonth={(delta) => {
+            c.feedback.tap();
+            c.setSelectedMonth(shiftMonthKey(c.selectedMonth, delta));
+          }}
+          onOpenAskAi={() => c.setIsAskAiOpen(true)}
+          onStartTour={startTour}
+          onOpenSms={c.openSmsModal}
+          onOpenBudget={() => c.handleOpenBudgetModal()}
+          onOpenNewTx={c.handleOpenNewTx}
+          onOpenAnalytics={() => router.push('/analytics?tab=finance')}
+          onExportCsv={c.handleExportCsv}
+        />
 
-      <FinanceTabBar
-        activeTab={c.activeTab}
-        needsReviewCount={c.summary.needsReviewCount || 0}
-        onSelectTab={(tab) => {
-          c.feedback.tap();
-          c.setActiveTab(tab);
-        }}
-      />
+        <FinanceTabBar
+          activeTab={c.activeTab}
+          needsReviewCount={c.summary.needsReviewCount || 0}
+          onSelectTab={(tab) => {
+            c.feedback.tap();
+            c.setActiveTab(tab);
+          }}
+        />
 
-      <FinanceTabPanel
-        activeTab={c.activeTab}
-        isLoading={c.isLoading}
-        onEditTransaction={c.handleOpenEditTx}
-        onOpenBudgetModal={c.handleOpenBudgetModal}
-        onSelectTab={c.setActiveTab}
-        onOpenAddTransaction={c.handleOpenNewTx}
-        onOpenAskAi={() => c.setIsAskAiOpen(true)}
-        onOpenSmsImport={c.openSmsModal}
-        onLogOffsetExpense={c.handleOpenOffsetForCommitment}
-      />
+        <FinanceTabPanel
+          activeTab={c.activeTab}
+          isLoading={c.isLoading}
+          onEditTransaction={c.handleOpenEditTx}
+          onOpenBudgetModal={c.handleOpenBudgetModal}
+          onSelectTab={c.setActiveTab}
+          onOpenAddTransaction={c.handleOpenNewTx}
+          onOpenSmsImport={c.openSmsModal}
+          onLogOffsetExpense={c.handleOpenOffsetForCommitment}
+        />
 
-      <FinancePageModals
-        isAddTxModalOpen={c.isAddTxModalOpen}
-        setIsAddTxModalOpen={c.setIsAddTxModalOpen}
-        editingTx={c.editingTx}
-        defaultCommitmentId={c.defaultCommitmentId}
-        onOpenSmsFromTxModal={() => {
-          c.setIsAddTxModalOpen(false);
-          c.openSmsModal();
-        }}
-        isBudgetModalOpen={c.isBudgetModalOpen}
-        setIsBudgetModalOpen={c.setIsBudgetModalOpen}
-        focusCategoryId={c.focusCategoryId}
-        isSmsModalOpen={c.isSmsModalOpen}
-        setIsSmsModalOpen={c.setIsSmsModalOpen}
-        sharedSmsText={c.sharedSmsText}
-        isAskAiOpen={c.isAskAiOpen}
-        setIsAskAiOpen={c.setIsAskAiOpen}
-        userId={c.userId}
-      />
+        <FinancePageModals
+          isAddTxModalOpen={c.isAddTxModalOpen}
+          setIsAddTxModalOpen={c.setIsAddTxModalOpen}
+          editingTx={c.editingTx}
+          defaultCommitmentId={c.defaultCommitmentId}
+          onOpenSmsFromTxModal={() => {
+            c.setIsAddTxModalOpen(false);
+            c.openSmsModal();
+          }}
+          isBudgetModalOpen={c.isBudgetModalOpen}
+          setIsBudgetModalOpen={c.setIsBudgetModalOpen}
+          focusCategoryId={c.focusCategoryId}
+          isSmsModalOpen={c.isSmsModalOpen}
+          setIsSmsModalOpen={c.setIsSmsModalOpen}
+          sharedSmsText={c.sharedSmsText}
+          isAskAiOpen={c.isAskAiOpen}
+          setIsAskAiOpen={c.setIsAskAiOpen}
+          userId={c.userId}
+        />
 
-      <GuidedTour {...PAGE_TOURS.finance} isOpen={isTourOpen} onClose={closeTour} onComplete={completeTour} />
-    </div>
+        <GuidedTour {...PAGE_TOURS.finance} isOpen={isTourOpen} onClose={closeTour} onComplete={completeTour} />
+      </div>
+    </FinancePrivacyProvider>
   );
 }

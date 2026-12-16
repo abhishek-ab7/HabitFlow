@@ -2,14 +2,14 @@
 
 import React, { useState } from 'react';
 import {
-  SlidersHorizontal,
-  AlertTriangle,
+  AlertCircle,
+  ArrowRight,
   ChevronDown,
   ChevronUp,
-  Sparkles,
 } from 'lucide-react';
-import { formatINR } from '@/lib/stores/finance-store';
 import type { MonthlyFinanceSummary } from '@/lib/types';
+import { FinanceCard } from '../shared/FinanceCard';
+import { FinanceAmount } from '../shared/FinancePrivacyContext';
 
 export interface AnomalyAlertItem {
   id: string;
@@ -21,47 +21,48 @@ export interface AnomalyAlertItem {
   kind?: string;
 }
 
-function getSeverityStyle(severity: AnomalyAlertItem['severity']) {
-  if (severity === 'critical') return { card: 'border-rose-500/35 bg-rose-500/5', icon: 'text-rose-500' };
-  if (severity === 'warning') return { card: 'border-amber-500/35 bg-amber-500/5', icon: 'text-amber-500' };
-  return { card: 'border-border bg-card', icon: 'text-primary' };
-}
-
-export function OverviewAnomaliesStrip(params: {
-  anomalies: AnomalyAlertItem[];
-  onAlertAction: (alert: AnomalyAlertItem) => void;
+export function OverviewNoticeBanner(params: {
+  needsReviewCount: number;
+  criticalAnomaly?: AnomalyAlertItem;
+  onReviewPending: () => void;
+  onAnomalyAction: (alert: AnomalyAlertItem) => void;
 }) {
-  const { anomalies, onAlertAction } = params;
-  if (anomalies.length === 0) return null;
+  const { needsReviewCount, criticalAnomaly, onReviewPending, onAnomalyAction } = params;
+
+  if (needsReviewCount <= 0 && !criticalAnomaly) return null;
+
+  const isReview = needsReviewCount > 0;
+  const title = isReview
+    ? `${needsReviewCount} transaction${needsReviewCount === 1 ? '' : 's'} awaiting review`
+    : criticalAnomaly!.title;
+  const actionLabel = isReview ? 'Review' : criticalAnomaly!.actionLabel;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-      {anomalies.slice(0, 2).map((alert) => {
-        const style = getSeverityStyle(alert.severity);
-        return (
-          <div key={alert.id} className={`rounded-2xl border px-4 py-3 flex items-start justify-between gap-3 ${style.card}`}>
-            <div className="flex items-start gap-2.5 min-w-0">
-              <AlertTriangle className={`w-4 h-4 mt-0.5 shrink-0 ${style.icon}`} />
-              <div className="min-w-0 space-y-0.5">
-                <p className="text-xs font-bold text-foreground truncate">{alert.title}</p>
-                <p className="text-xs text-muted-foreground leading-snug">{alert.description}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => onAlertAction(alert)}
-              className="text-xs font-semibold text-primary hover:underline whitespace-nowrap shrink-0 mt-0.5"
-            >
-              {alert.actionLabel} →
-            </button>
-          </div>
-        );
-      })}
+    <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 px-4 py-2.5 flex items-center justify-between gap-3">
+      <div className="flex items-center gap-2 min-w-0">
+        <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+        <p className="text-xs sm:text-sm font-medium text-foreground truncate">
+          {title}
+          {!isReview && criticalAnomaly?.description ? (
+            <span className="text-muted-foreground font-normal ml-1.5 hidden sm:inline">
+              · {criticalAnomaly.description}
+            </span>
+          ) : null}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={() => (isReview ? onReviewPending() : onAnomalyAction(criticalAnomaly!))}
+        className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:underline whitespace-nowrap shrink-0"
+      >
+        <span>{actionLabel}</span>
+        <ArrowRight className="w-3.5 h-3.5" />
+      </button>
     </div>
   );
 }
 
-function SafeToSpendFormulaBreakdown(params: {
+function SafeToSpendFormulaDisclosure(params: {
   summary: MonthlyFinanceSummary;
   budgetBase: number;
   fixedUnpaidTotal: number;
@@ -71,7 +72,7 @@ function SafeToSpendFormulaBreakdown(params: {
   if (budgetBase <= 0) return null;
 
   return (
-    <div className="rounded-xl border border-border/70 bg-muted/25 overflow-hidden">
+    <div className="rounded-xl border border-border/60 bg-muted/25 overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -81,26 +82,34 @@ function SafeToSpendFormulaBreakdown(params: {
         {open ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
       </button>
       {open && (
-        <div className="px-3 pb-3 pt-1.5 border-t border-border/50 space-y-1.5 text-xs font-mono tabular-nums">
+        <div className="px-3 pb-3 pt-2 border-t border-border/50 space-y-1.5 text-xs">
           <div className="flex items-center justify-between">
-            <span className="text-muted-foreground font-sans">{summary.monthlyBudget > 0 ? 'Monthly Budget' : 'Income Base'}</span>
-            <span className="font-semibold text-foreground">{formatINR(budgetBase)}</span>
+            <span className="text-muted-foreground">
+              {summary.monthlyBudget > 0 ? 'Monthly Budget' : 'Income Base'}
+            </span>
+            <FinanceAmount value={budgetBase} className="font-semibold text-foreground" />
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-muted-foreground font-sans">− Variable Spent</span>
-            <span className="text-rose-600 dark:text-rose-400">-{formatINR(summary.totalSpent)}</span>
+            <span className="text-muted-foreground">− Variable Spent</span>
+            <FinanceAmount value={summary.totalSpent} prefix="-" className="text-rose-600 dark:text-rose-400" />
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-muted-foreground font-sans">− Unpaid EMIs, Commitments &amp; Bills</span>
-            <span className="text-amber-600 dark:text-amber-400">-{formatINR(fixedUnpaidTotal)}</span>
+            <span className="text-muted-foreground">− Unpaid Bills, EMIs &amp; Commitments</span>
+            <FinanceAmount value={fixedUnpaidTotal} prefix="-" className="text-amber-600 dark:text-amber-400" />
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-muted-foreground font-sans">− Planned SIPs Remaining</span>
-            <span className="text-violet-600 dark:text-violet-400">-{formatINR(summary.remainingPlannedSips)}</span>
+            <span className="text-muted-foreground">− Planned SIPs Remaining</span>
+            <FinanceAmount value={summary.remainingPlannedSips} prefix="-" className="text-violet-600 dark:text-violet-400" />
           </div>
-          <div className="pt-1.5 border-t border-border/60 flex items-center justify-between font-bold">
-            <span className="text-foreground font-sans">= Safe Buffer ÷ {summary.remainingDaysInMonth} days</span>
-            <span className="text-emerald-600 dark:text-emerald-400">{formatINR(summary.safeToSpendDaily)}/day</span>
+          <div className="pt-1.5 border-t border-border/60 flex items-center justify-between font-semibold">
+            <span className="text-foreground">
+              = Safe Buffer ÷ {summary.remainingDaysInMonth} days
+            </span>
+            <FinanceAmount
+              value={summary.safeToSpendDaily}
+              suffix="/day"
+              className="text-emerald-600 dark:text-emerald-400"
+            />
           </div>
         </div>
       )}
@@ -108,44 +117,13 @@ function SafeToSpendFormulaBreakdown(params: {
   );
 }
 
-function SafeToSpendMetricsGrid(params: {
-  summary: MonthlyFinanceSummary;
-  dueSoonCount: number;
-  dueSoonTotal: number;
-  onOpenTrackersTab: () => void;
-}) {
-  const { summary, dueSoonCount, dueSoonTotal, onOpenTrackersTab } = params;
-  return (
-    <div className="grid grid-cols-4 gap-2 pt-3 border-t border-border/70">
-      <div>
-        <span className="text-[11px] text-muted-foreground block">Income</span>
-        <span className="text-xs sm:text-sm font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">{formatINR(summary.totalIncome)}</span>
-      </div>
-      <div>
-        <span className="text-[11px] text-muted-foreground block">Spent</span>
-        <span className="text-xs sm:text-sm font-bold font-mono tabular-nums text-foreground">{formatINR(summary.totalSpent)}</span>
-      </div>
-      <div>
-        <span className="text-[11px] text-muted-foreground block">Invested</span>
-        <span className="text-xs sm:text-sm font-bold font-mono tabular-nums text-violet-600 dark:text-violet-400">{formatINR(summary.totalInvested)}</span>
-      </div>
-      <button type="button" onClick={onOpenTrackersTab} className="text-left rounded-lg hover:bg-muted/50 px-1 -mx-1 transition-colors">
-        <span className="text-[11px] text-muted-foreground block">Due Soon</span>
-        <span className={`text-xs sm:text-sm font-bold font-mono tabular-nums ${dueSoonCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'}`}>
-          {dueSoonCount > 0 ? formatINR(dueSoonTotal) : '₹0'}
-        </span>
-      </button>
-    </div>
-  );
+function getPaceStatus(isOverBudget: boolean, isAheadOfPace: boolean) {
+  if (isOverBudget) return { label: 'Over budget', cls: 'text-rose-600 dark:text-rose-400', bar: 'bg-rose-500' };
+  if (isAheadOfPace) return { label: 'Ahead of pace', cls: 'text-amber-600 dark:text-amber-400', bar: 'bg-amber-500' };
+  return { label: 'On pace', cls: 'text-emerald-600 dark:text-emerald-400', bar: 'bg-emerald-500' };
 }
 
-function getPaceStatusBadge(isOverBudget: boolean, isAheadOfPace: boolean) {
-  if (isOverBudget) return { label: 'Over Budget', cls: 'text-rose-600 dark:text-rose-400', bar: 'bg-rose-500' };
-  if (isAheadOfPace) return { label: 'Ahead of Pace', cls: 'text-amber-600 dark:text-amber-400', bar: 'bg-amber-500' };
-  return { label: 'On Pace', cls: 'text-emerald-600 dark:text-emerald-400', bar: 'bg-emerald-500' };
-}
-
-export function SafeToSpendHeroCard(params: {
+export function MonthlyPulseCard(params: {
   summary: MonthlyFinanceSummary;
   hasBudget: boolean;
   budgetBase: number;
@@ -153,79 +131,124 @@ export function SafeToSpendHeroCard(params: {
   isOverBudget: boolean;
   isAheadOfPace: boolean;
   fixedUnpaidTotal: number;
-  dueSoonCount: number;
-  dueSoonTotal: number;
   onOpenBudgetModal: () => void;
-  onOpenTrackersTab: () => void;
-  onOpenAskAi?: () => void;
 }) {
-  const { summary, hasBudget, budgetBase, budgetPct, isOverBudget, isAheadOfPace, fixedUnpaidTotal, dueSoonCount, dueSoonTotal, onOpenBudgetModal, onOpenTrackersTab, onOpenAskAi } = params;
-  const pace = getPaceStatusBadge(isOverBudget, isAheadOfPace);
+  const {
+    summary,
+    hasBudget,
+    budgetBase,
+    budgetPct,
+    isOverBudget,
+    isAheadOfPace,
+    fixedUnpaidTotal,
+    onOpenBudgetModal,
+  } = params;
+
+  const pace = getPaceStatus(isOverBudget, isAheadOfPace);
   const paceLeftPct = Math.min(99, Math.max(1, summary.dayOfMonthProgressPct));
 
   return (
-    <div className="surface-hero p-5 sm:p-6 space-y-4 tour-safe-to-spend">
-      <div className="flex items-start justify-between gap-2">
+    <FinanceCard
+      title="Monthly Pulse"
+      subtitle={
+        budgetBase > 0 ? (
+          <span className={pace.cls}>{pace.label}</span>
+        ) : (
+          'Current month summary'
+        )
+      }
+      action={
+        <button
+          type="button"
+          onClick={onOpenBudgetModal}
+          className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <span>{hasBudget ? 'Budgets' : 'Set budget'}</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      }
+      className="flex-1 tour-safe-to-spend"
+      bodyClassName="flex flex-col justify-between gap-4"
+    >
+      <div className="space-y-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {budgetBase > 0 ? 'Safe to Spend Today' : 'Spent This Month'}
-            {budgetBase > 0 && <span className={`normal-case tracking-normal ml-1 ${pace.cls}`}>· {pace.label}</span>}
-          </p>
-          <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-foreground mt-1">
-            {budgetBase > 0 ? formatINR(summary.safeToSpendDaily) : formatINR(summary.totalSpent)}
+          <span className="text-xs text-muted-foreground block">
+            {budgetBase > 0 ? 'Safe to spend today' : 'Spent this month'}
+          </span>
+          <div className="flex items-baseline gap-2 mt-0.5">
+            <FinanceAmount
+              value={budgetBase > 0 ? summary.safeToSpendDaily : summary.totalSpent}
+              className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground"
+            />
             {budgetBase > 0 && (
-              <span className="text-xs font-normal text-muted-foreground ml-1.5">/ day ({summary.remainingDaysInMonth}d left)</span>
+              <span className="text-xs text-muted-foreground">
+                / day ({summary.remainingDaysInMonth}d left)
+              </span>
             )}
-          </p>
-          <p className="text-xs text-muted-foreground font-mono tabular-nums mt-1">
+          </div>
+          <p className="text-xs text-muted-foreground mt-1">
             {budgetBase > 0 ? (
               <>
-                Safe monthly buffer: <span className="font-semibold text-foreground">{formatINR(summary.safeToSpendMonthly)}</span> after bills &amp; SIPs
+                <FinanceAmount value={summary.safeToSpendMonthly} className="font-medium text-foreground" />
+                {' '}monthly buffer remaining after bills &amp; SIPs
               </>
             ) : (
-              'Spent this month (Set a budget to unlock Safe-to-Spend)'
+              'Set a monthly budget to unlock daily safe-to-spend pacing.'
             )}
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {onOpenAskAi && (
-            <button
-              type="button"
-              onClick={onOpenAskAi}
-              aria-label="Ask My Finances AI"
-              className="min-h-[40px] px-2.5 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-primary flex items-center gap-1 transition-colors whitespace-nowrap"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Ask AI</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onOpenBudgetModal}
-            className="min-h-[40px] px-3 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors whitespace-nowrap"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>{hasBudget ? 'Budgets' : 'Set Budget'}</span>
-          </button>
-        </div>
+        {hasBudget && (
+          <div className="space-y-1.5">
+            <div className="relative h-1.5 w-full rounded-full bg-muted overflow-visible">
+              <div
+                style={{ width: `${budgetPct}%` }}
+                className={`h-full rounded-full transition-all duration-300 ${pace.bar}`}
+              />
+              <div
+                style={{ left: `${paceLeftPct}%` }}
+                title={`Month elapsed: ${summary.dayOfMonthProgressPct}%`}
+                className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-foreground/70 rounded-full"
+              />
+            </div>
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>
+                <FinanceAmount value={summary.totalSpent} className="font-medium text-foreground" />
+                {' '}of{' '}
+                <FinanceAmount value={summary.monthlyBudget} /> ({budgetPct}%)
+              </span>
+              <span className="tabular-nums">Day pace {summary.dayOfMonthProgressPct}%</span>
+            </div>
+          </div>
+        )}
+
+        <SafeToSpendFormulaDisclosure
+          summary={summary}
+          budgetBase={budgetBase}
+          fixedUnpaidTotal={fixedUnpaidTotal}
+        />
       </div>
 
-      {hasBudget && (
-        <div className="space-y-1.5">
-          <div className="relative h-2.5 w-full rounded-full bg-muted overflow-visible">
-            <div style={{ width: `${budgetPct}%` }} className={`h-full rounded-full transition-all duration-300 ${pace.bar}`} />
-            <div style={{ left: `${paceLeftPct}%` }} title={`Month elapsed: ${summary.dayOfMonthProgressPct}%`} className="absolute -top-1 -bottom-1 w-0.5 bg-foreground/80 rounded-full z-10" />
-          </div>
-          <div className="flex items-center justify-between text-[11px] text-muted-foreground font-mono tabular-nums">
-            <span>Spent {formatINR(summary.totalSpent)} of {formatINR(summary.monthlyBudget)} ({budgetPct}%)</span>
-            <span>Month pace: {summary.dayOfMonthProgressPct}%</span>
-          </div>
+      <div className="grid grid-cols-3 gap-3 pt-3.5 border-t border-border/60">
+        <div>
+          <span className="text-xs text-muted-foreground block">Income</span>
+          <FinanceAmount
+            value={summary.totalIncome}
+            className="text-sm font-semibold text-emerald-600 dark:text-emerald-400"
+          />
         </div>
-      )}
-
-      <SafeToSpendFormulaBreakdown summary={summary} budgetBase={budgetBase} fixedUnpaidTotal={fixedUnpaidTotal} />
-      <SafeToSpendMetricsGrid summary={summary} dueSoonCount={dueSoonCount} dueSoonTotal={dueSoonTotal} onOpenTrackersTab={onOpenTrackersTab} />
-    </div>
+        <div>
+          <span className="text-xs text-muted-foreground block">Spent</span>
+          <FinanceAmount value={summary.totalSpent} className="text-sm font-semibold text-foreground" />
+        </div>
+        <div>
+          <span className="text-xs text-muted-foreground block">Invested</span>
+          <FinanceAmount
+            value={summary.totalInvested}
+            className="text-sm font-semibold text-violet-600 dark:text-violet-400"
+          />
+        </div>
+      </div>
+    </FinanceCard>
   );
 }

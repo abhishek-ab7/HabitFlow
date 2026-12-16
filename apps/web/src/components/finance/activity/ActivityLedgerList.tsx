@@ -2,10 +2,10 @@
 
 import React from 'react';
 import { Receipt } from 'lucide-react';
-import { formatINR } from '@/lib/stores/finance-store';
 import type { FinanceAccount, FinanceCategory, FinanceTransaction, MonthlyCommitment } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { getLocalIsoDate } from '@/lib/finance/credit-card-cycles';
+import { FinanceAmount } from '../shared/FinancePrivacyContext';
 import { ActivityTransactionRow } from './ActivityTransactionRow';
 
 export interface DateGroupedTransactions {
@@ -23,8 +23,7 @@ function formatDateHeading(dateStr: string): string {
   if (dateStr === getLocalIsoDate(yesterday)) return 'Yesterday';
 
   const [y, m, d] = dateStr.split('-').map((n) => parseInt(n, 10));
-  if (!y || !m) return dateStr;
-  if (!d) return dateStr;
+  if (!y || !m || !d) return dateStr;
   return new Date(y, m - 1, d).toLocaleDateString('en-IN', {
     weekday: 'short',
     day: 'numeric',
@@ -40,23 +39,29 @@ function ActivityEmptyLedger(params: {
 }) {
   const { hasActiveFilters, onResetFilters, onOpenAddTransaction } = params;
   return (
-    <div className="rounded-2xl border border-dashed border-border bg-card/50 px-6 py-14 text-center space-y-3">
-      <div className="w-12 h-12 rounded-2xl bg-muted mx-auto flex items-center justify-center text-muted-foreground">
-        <Receipt className="w-6 h-6" />
+    <div className="rounded-2xl border border-dashed border-border/80 bg-card/50 px-6 py-14 text-center space-y-3">
+      <div className="w-11 h-11 rounded-xl bg-muted mx-auto flex items-center justify-center text-muted-foreground">
+        <Receipt className="w-5 h-5" />
       </div>
       <div className="space-y-1">
         <p className="text-sm font-semibold text-foreground">
           {hasActiveFilters ? 'No transactions match your current filters' : 'No transactions logged for this month'}
         </p>
         <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-          {hasActiveFilters ? 'Try clearing your search, date range, or amount filter.' : 'Add an entry manually or import bank SMS, receipts & CSV statements.'}
+          {hasActiveFilters
+            ? 'Try clearing your search, date range, or amount filter.'
+            : 'Add an entry manually or import bank SMS, receipts & CSV statements.'}
         </p>
       </div>
       <div className="flex items-center justify-center gap-2">
         {hasActiveFilters ? (
-          <Button type="button" variant="outline" onClick={onResetFilters} className="h-10 px-4 rounded-xl text-xs font-semibold">Reset Filters</Button>
+          <Button type="button" variant="outline" onClick={onResetFilters} className="h-9 px-4 rounded-xl text-xs font-semibold">
+            Reset Filters
+          </Button>
         ) : (
-          <Button type="button" onClick={onOpenAddTransaction} className="h-10 px-4 rounded-xl text-xs font-semibold">Add Entry</Button>
+          <Button type="button" onClick={onOpenAddTransaction} className="h-9 px-4 rounded-xl text-xs font-semibold">
+            Add Entry
+          </Button>
         )}
       </div>
     </div>
@@ -83,10 +88,23 @@ export function ActivityLedgerList(params: {
   onLoadMore: () => void;
 }) {
   const {
-    groupedByDate, totalCount, visibleCount, visibleLength, hasActiveFilters,
-    categoriesMap, accountsMap, commitmentsMap, selectedIdSet, flatIndexById,
-    focusedIndex, onResetFilters, onOpenAddTransaction, onToggleSelect,
-    onEditTransaction, onApproveTransaction, onLoadMore,
+    groupedByDate,
+    totalCount,
+    visibleCount,
+    visibleLength,
+    hasActiveFilters,
+    categoriesMap,
+    accountsMap,
+    commitmentsMap,
+    selectedIdSet,
+    flatIndexById,
+    focusedIndex,
+    onResetFilters,
+    onOpenAddTransaction,
+    onToggleSelect,
+    onEditTransaction,
+    onApproveTransaction,
+    onLoadMore,
   } = params;
 
   if (groupedByDate.length === 0) {
@@ -102,12 +120,24 @@ export function ActivityLedgerList(params: {
   return (
     <div className="space-y-4">
       {groupedByDate.map((group) => (
-        <div key={group.date} className="rounded-2xl border border-border bg-card overflow-hidden">
-          <div className="px-4 py-2.5 bg-muted/35 border-b border-border/60 flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-foreground">{formatDateHeading(group.date)}</span>
-            <div className="flex items-center gap-3 text-xs font-mono tabular-nums">
-              {group.dailyIncomeTotal > 0 && <span className="text-emerald-600 dark:text-emerald-400 font-semibold">+{formatINR(group.dailyIncomeTotal)}</span>}
-              {group.dailyExpenseTotal > 0 && <span className="text-muted-foreground font-semibold">-{formatINR(group.dailyExpenseTotal)}</span>}
+        <div key={group.date} className="rounded-2xl border border-border/80 bg-card overflow-hidden">
+          <div className="px-4 py-2.5 bg-muted/30 border-b border-border/60 flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-foreground">{formatDateHeading(group.date)}</span>
+            <div className="flex items-center gap-3 text-xs tabular-nums">
+              {group.dailyIncomeTotal > 0 && (
+                <FinanceAmount
+                  value={group.dailyIncomeTotal}
+                  prefix="+"
+                  className="text-emerald-600 dark:text-emerald-400 font-semibold"
+                />
+              )}
+              {group.dailyExpenseTotal > 0 && (
+                <FinanceAmount
+                  value={group.dailyExpenseTotal}
+                  prefix="-"
+                  className="text-muted-foreground font-semibold"
+                />
+              )}
             </div>
           </div>
 
@@ -133,10 +163,10 @@ export function ActivityLedgerList(params: {
 
       {totalCount > visibleCount && (
         <div className="flex flex-col items-center gap-1.5 pt-2">
-          <Button type="button" variant="outline" size="sm" onClick={onLoadMore} className="h-10 px-5 rounded-xl text-xs font-semibold">
+          <Button type="button" variant="outline" size="sm" onClick={onLoadMore} className="h-9 px-5 rounded-xl text-xs font-semibold">
             Load {Math.min(25, totalCount - visibleCount)} more ({totalCount - visibleCount} remaining)
           </Button>
-          <span className="text-[11px] text-muted-foreground font-mono tabular-nums">
+          <span className="text-xs text-muted-foreground tabular-nums">
             Showing {visibleLength} of {totalCount} transactions
           </span>
         </div>
