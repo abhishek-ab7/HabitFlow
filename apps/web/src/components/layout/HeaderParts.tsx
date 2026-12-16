@@ -60,8 +60,8 @@ export function HeaderBrandLogo({ isAuthenticated }: { isAuthenticated: boolean 
             <motion.path d="M 16 4 A 12 12 0 1 1 15.99 4" stroke="url(#logo-grad)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: 1 }} transition={{ duration: 1.0, ease: 'easeOut' }} />
             <motion.path d="M 12 16.5 L 15 19.5 L 21 12.5" stroke="url(#logo-grad-2)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: 1 }} transition={{ duration: 0.7, delay: 0.45, ease: 'easeOut' }} />
             <defs>
-              <linearGradient id="logo-grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="var(--primary)" /><stop offset="100%" stopColor="oklch(0.65 0.14 175)" /></linearGradient>
-              <linearGradient id="logo-grad-2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="var(--primary)" /><stop offset="100%" stopColor="var(--info)" /></linearGradient>
+              <linearGradient id="logo-grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="var(--primary)" /><stop offset="100%" stopColor="var(--accent-foreground)" stopOpacity="0.85" /></linearGradient>
+              <linearGradient id="logo-grad-2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="var(--accent-foreground)" /><stop offset="100%" stopColor="var(--primary)" /></linearGradient>
             </defs>
           </svg>
         </motion.div>

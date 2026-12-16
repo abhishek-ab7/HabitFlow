@@ -20,12 +20,12 @@ export function LandingHeader(params: {
               <path d="M 12 16.5 L 15 19.5 L 21 12.5" stroke="url(#header-logo-grad-2)" strokeWidth="3.5" strokeLinecap="round" />
               <defs>
                 <linearGradient id="header-logo-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#10b981" />
-                  <stop offset="100%" stopColor="#14b8a6" />
+                  <stop offset="0%" stopColor="var(--primary)" />
+                  <stop offset="100%" stopColor="var(--accent-foreground)" stopOpacity="0.85" />
                 </linearGradient>
                 <linearGradient id="header-logo-grad-2" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#14b8a6" />
-                  <stop offset="100%" stopColor="#0ea5e9" />
+                  <stop offset="0%" stopColor="var(--accent-foreground)" />
+                  <stop offset="100%" stopColor="var(--primary)" />
                 </linearGradient>
               </defs>
             </svg>
@@ -221,7 +221,7 @@ export function LandingFooter() {
       <div className="flex items-center gap-2 mb-6 md:mb-0">
         <div className="h-6 w-6 rounded bg-primary/15 border border-primary/30 flex items-center justify-center">
           <svg viewBox="0 0 32 32" className="h-4.5 w-4.5" fill="none">
-            <path d="M 16 4 A 12 12 0 1 1 15.99 4" stroke="#10b981" strokeWidth="3" />
+            <path d="M 16 4 A 12 12 0 1 1 15.99 4" stroke="var(--primary)" strokeWidth="3" />
           </svg>
         </div>
         <span className="font-black text-lg text-foreground">Habit<span className="text-primary">Flow</span></span>

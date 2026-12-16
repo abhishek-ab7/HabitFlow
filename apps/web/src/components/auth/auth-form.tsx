@@ -51,11 +51,11 @@ function AuthBrandLogo() {
             <defs>
               <linearGradient id="auth-logo-grad" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stopColor="var(--primary)" />
-                <stop offset="100%" stopColor="var(--info)" />
+                <stop offset="100%" stopColor="var(--accent-foreground)" stopOpacity="0.85" />
               </linearGradient>
               <linearGradient id="auth-logo-grad-2" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="var(--primary)" />
-                <stop offset="100%" stopColor="#14b8a6" />
+                <stop offset="0%" stopColor="var(--accent-foreground)" />
+                <stop offset="100%" stopColor="var(--primary)" />
               </linearGradient>
             </defs>
           </svg>

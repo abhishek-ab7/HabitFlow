@@ -18,7 +18,7 @@ function MockSidebar() {
       <div className="flex items-center gap-2.5 pb-0 lg:pb-6 border-b border-transparent lg:border-border/50">
         <div className="h-7 w-7 rounded-lg bg-primary/15 border border-primary/30 flex items-center justify-center">
           <svg viewBox="0 0 32 32" className="h-4.5 w-4.5" fill="none">
-            <path d="M 16 4 A 12 12 0 1 1 15.99 4" stroke="#10b981" strokeWidth="4" />
+            <path d="M 16 4 A 12 12 0 1 1 15.99 4" stroke="var(--primary)" strokeWidth="4" />
           </svg>
         </div>
         <span className="font-black text-sm text-foreground">HabitFlow</span>

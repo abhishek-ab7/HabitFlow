@@ -46,11 +46,11 @@ export function SplashScreen({ theme }: SplashScreenProps) {
             <defs>
               <linearGradient id="splash-logo-grad" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stopColor="var(--primary)" />
-                <stop offset="100%" stopColor="oklch(0.65 0.14 175)" />
+                <stop offset="100%" stopColor="var(--accent-foreground)" stopOpacity="0.85" />
               </linearGradient>
               <linearGradient id="splash-logo-grad-2" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="var(--primary)" />
-                <stop offset="100%" stopColor="var(--info)" />
+                <stop offset="0%" stopColor="var(--accent-foreground)" />
+                <stop offset="100%" stopColor="var(--primary)" />
               </linearGradient>
             </defs>
           </svg>
