@@ -54,19 +54,35 @@ export function SmsAutomationGuide({
   );
 }
 
-export function SmsInputControls({ c }: { c: ReturnType<typeof useSmsImportController> }) {
+export function SmsInputControls({
+  fileInputRef,
+  rawText,
+  setRawText,
+  isParsing,
+  handleReadClipboard,
+  handleFileUpload,
+  runParse,
+}: {
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
+  rawText: string;
+  setRawText: (text: string) => void;
+  isParsing: boolean;
+  handleReadClipboard: () => void;
+  handleFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  runParse: (text: string) => void;
+}) {
   return (
     <>
       <div className="grid grid-cols-2 gap-2.5">
-        <Button type="button" variant="outline" onClick={c.handleReadClipboard} className="h-11 rounded-xl gap-2 text-xs font-semibold">
+        <Button type="button" variant="outline" onClick={handleReadClipboard} className="h-11 rounded-xl gap-2 text-xs font-semibold">
           <ClipboardPaste className="w-4 h-4 text-primary" />
           Read Clipboard
         </Button>
-        <Button type="button" variant="outline" onClick={() => c.fileInputRef.current?.click()} className="h-11 rounded-xl gap-2 text-xs font-semibold">
+        <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()} className="h-11 rounded-xl gap-2 text-xs font-semibold">
           <Upload className="w-4 h-4 text-primary" />
           Upload SMS Log
         </Button>
-        <input ref={c.fileInputRef} type="file" accept=".txt,.csv,.json,text/plain,application/json" onChange={c.handleFileUpload} className="hidden" />
+        <input ref={fileInputRef} type="file" accept=".txt,.csv,.json,text/plain,application/json" onChange={handleFileUpload} className="hidden" />
       </div>
 
       <div className="space-y-2">
@@ -74,16 +90,16 @@ export function SmsInputControls({ c }: { c: ReturnType<typeof useSmsImportContr
         <textarea
           id="sms-raw-input"
           rows={4}
-          value={c.rawText}
-          onChange={(e) => c.setRawText(e.target.value)}
+          value={rawText}
+          onChange={(e) => setRawText(e.target.value)}
           placeholder="Paste bank debit/credit SMS or UPI notification text here..."
           className="w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-y"
         />
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] text-muted-foreground">OTPs, failed alerts, and available balances are ignored automatically.</span>
-          <Button type="button" size="sm" disabled={!c.rawText.trim() || c.isParsing} onClick={() => c.runParse(c.rawText)} className="h-9 px-3.5 rounded-xl gap-1.5 text-xs font-semibold shrink-0">
+          <Button type="button" size="sm" disabled={!rawText.trim() || isParsing} onClick={() => runParse(rawText)} className="h-9 px-3.5 rounded-xl gap-1.5 text-xs font-semibold shrink-0">
             <Sparkles className="w-3.5 h-3.5" />
-            {c.isParsing ? 'Scanning...' : 'Detect Expenses'}
+            {isParsing ? 'Scanning...' : 'Detect Expenses'}
           </Button>
         </div>
       </div>

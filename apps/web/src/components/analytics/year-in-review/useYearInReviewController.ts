@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useHabitStore } from '@/lib/stores/habit-store';
 import { useGoalStore } from '@/lib/stores/goal-store';
 import { useTaskStore } from '@/lib/stores/task-store';
@@ -173,7 +173,6 @@ export function useYearInReviewController(params: {
   const { habits, completions } = useHabitStore();
   const { goals } = useGoalStore();
   const { tasks } = useTaskStore();
-  const cardRef = useRef<HTMLDivElement>(null);
 
   const stats2026 = useMemo(
     () => compute2026Stats({ habits, completions, goals, tasks }),
@@ -188,12 +187,12 @@ export function useYearInReviewController(params: {
 
   const playback = useYearInReviewPlayback(totalSlides);
 
-  const handleShare = async () => {
+  const handleShare = useCallback(async () => {
     const wasPlaying = playback.isPlaying;
     playback.setIsPlaying(false);
     const text = `I completed ${stats2026.totalCompletions} habits in 2026 with a ${stats2026.bestStreak} day streak on HabitFlow! 🚀 Check out your 2026 scorecard at habitflow.tech #HabitFlowWrapped`;
 
-    const element = cardRef.current;
+    const element = document.querySelector<HTMLElement>('[data-year-in-review-card]');
     if (!element) {
       toast.error('Card element not found.');
       if (wasPlaying) playback.setIsPlaying(true);
@@ -218,7 +217,7 @@ export function useYearInReviewController(params: {
       toast.error('Failed to capture card image.');
       if (wasPlaying) playback.setIsPlaying(true);
     }
-  };
+  }, [playback, stats2026.bestStreak, stats2026.totalCompletions]);
 
   const slides: WrappedSlide[] = [
     ...buildCoreWrappedSlides(stats2026),
@@ -233,7 +232,6 @@ export function useYearInReviewController(params: {
   ];
 
   return {
-    cardRef,
     slides,
     activeSlide: slides[playback.currentSlide],
     totalSlides,

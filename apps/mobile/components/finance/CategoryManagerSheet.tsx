@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { Pencil, Plus, Trash2 } from 'lucide-react-native';
 import type { FinanceCategory } from '@habitflow/core';
 import { useFinanceStore } from '@habitflow/controllers';
-import { RADII, SPACING } from '@habitflow/ui-tokens';
+import { RADII } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button, Chip, ModalSheet } from '../ui';
 

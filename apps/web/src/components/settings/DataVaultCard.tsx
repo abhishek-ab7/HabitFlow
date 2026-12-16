@@ -693,7 +693,13 @@ function PassphraseFields({
   );
 }
 
-function FullDatabaseBackupSection({ v }: { v: ReturnType<typeof useDataVaultController> }) {
+function FullDatabaseBackupSection({
+  v,
+  fileInputRef,
+}: {
+  v: ReturnType<typeof useDataVaultController>;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
+}) {
   return (
     <div className="pt-2 border-t border-border/60 space-y-2.5">
       <div className="flex items-center justify-between">
@@ -738,7 +744,7 @@ function FullDatabaseBackupSection({ v }: { v: ReturnType<typeof useDataVaultCon
 
         <div className="relative w-full">
           <input
-            ref={v.fileInputRef}
+            ref={fileInputRef}
             type="file"
             accept=".json"
             onChange={v.handleFileSelected}
@@ -807,7 +813,7 @@ export function DataVaultCard({
         onExportHabits={v.handleExportHabitsCSV}
       />
 
-      <FullDatabaseBackupSection v={v} />
+      <FullDatabaseBackupSection v={v} fileInputRef={v.fileInputRef} />
 
       {hasDuplicates && (
         <DuplicateCleanupBanner

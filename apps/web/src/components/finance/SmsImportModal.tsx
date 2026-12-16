@@ -67,7 +67,15 @@ export function SmsImportModal({ open, onOpenChange, initialText }: SmsImportMod
         <SmsImportHeader onClose={() => onOpenChange(false)} />
 
         <div className="px-5 py-4 overflow-y-auto space-y-4 flex-1">
-          <SmsInputControls c={c} />
+          <SmsInputControls
+            fileInputRef={c.fileInputRef}
+            rawText={c.rawText}
+            setRawText={c.setRawText}
+            isParsing={c.isParsing}
+            handleReadClipboard={c.handleReadClipboard}
+            handleFileUpload={c.handleFileUpload}
+            runParse={c.runParse}
+          />
           {c.hasParsed && <SmsDetectedResultsSection c={c} />}
           <SmsAutomationGuide
             show={c.showAutomationGuide}
