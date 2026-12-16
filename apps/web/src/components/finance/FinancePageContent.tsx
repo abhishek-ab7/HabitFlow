@@ -265,12 +265,12 @@ function FinanceHeaderBar(props: {
           <Sparkles className="w-4 h-4" />
         </Button>
 
-        <div className="inline-flex items-center rounded-xl shadow-xs tour-finance-sms">
+        <div className="inline-flex items-center overflow-hidden rounded-[var(--radius-control)] bg-primary text-primary-foreground shadow-xs tour-finance-sms">
           <Button
             type="button"
             size="sm"
             onClick={props.onOpenNewTx}
-            className="h-9 pl-3 pr-2.5 rounded-l-xl rounded-r-none gap-1.5 whitespace-nowrap text-xs sm:text-sm font-semibold"
+            className="h-9 pl-3 pr-2.5 !rounded-none !shadow-none gap-1.5 whitespace-nowrap text-xs sm:text-sm font-semibold"
           >
             <Plus className="w-4 h-4" />
             <span>Add</span>
@@ -281,7 +281,7 @@ function FinanceHeaderBar(props: {
                 type="button"
                 size="sm"
                 aria-label="More add and budget options"
-                className="h-9 px-2 rounded-l-none rounded-r-xl border-l border-primary-foreground/20"
+                className="h-9 px-2 !rounded-none !shadow-none border-l border-primary-foreground/20"
               >
                 <ChevronDown className="w-3.5 h-3.5" />
               </Button>
