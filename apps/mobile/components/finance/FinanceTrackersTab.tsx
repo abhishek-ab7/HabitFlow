@@ -1,7 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Pencil, Plus, TrendingUp } from 'lucide-react-native';
+import {
+  CalendarDays,
+  ChevronDown,
+  ChevronRight,
+  HeartHandshake,
+  Landmark,
+  List,
+  Pencil,
+  Plus,
+  Repeat,
+  TrendingUp,
+  Users,
+} from 'lucide-react-native';
 import {
   calculateCommitmentLedger,
   calculateFriendLedgerGroups,
@@ -11,32 +23,26 @@ import {
   type FinanceRecurringBill,
   type FinanceSipPlan,
   type FinanceTransaction,
+  type FinancialObligationItem,
   type FriendLedgerGroup,
   type MonthlyCommitment,
 } from '@habitflow/core';
 import { useFinanceStore } from '@habitflow/controllers';
-import { SPACING } from '@habitflow/ui-tokens';
+import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { Button, Card, Chip, EmptyState } from '../ui';
+import { Button, Card, Chip, EmptyState, ModalSheet } from '../ui';
 import { BillCalendar } from './BillCalendar';
 import { BillsTrackerList, EmisTrackerList } from './BillsAndEmisSection';
 import { DebtPayoffSimulator } from './DebtPayoffSimulator';
 import { buildFriendSettlementText, formatInr } from './finance-format';
+import { FinanceAmount } from './shared/FinancePrivacyContext';
 import {
   CommitmentsTrackerList,
   FriendsDebtTrackerList,
 } from './TrackerCommitmentAndFriends';
 import { TrackerSheetsHost, type TrackerModalTarget } from './TrackerSheetsHost';
 
-type TrackerSubTab = 'bills' | 'emis' | 'sips' | 'commitments' | 'friends';
-
-const SUB_TABS: Array<{ key: TrackerSubTab; label: string }> = [
-  { key: 'bills', label: 'Bills' },
-  { key: 'emis', label: 'EMIs' },
-  { key: 'sips', label: 'SIPs' },
-  { key: 'commitments', label: 'Commitments' },
-  { key: 'friends', label: 'Friends Debt' },
-];
+type TrackerCategory = 'all' | 'bills' | 'emis' | 'sips' | 'commitments' | 'friends';
 
 export interface FinanceTrackersTabProps {
   selectedMonthKey: string;
@@ -46,6 +52,57 @@ export interface FinanceTrackersTabProps {
   commitments: MonthlyCommitment[];
   debtRecords: DebtRecord[];
   transactions: FinanceTransaction[];
+  upcomingObligations?: FinancialObligationItem[];
+}
+
+function CollapsibleTrackerSection({
+  title,
+  count,
+  icon: Icon,
+  defaultOpen,
+  forceOpen,
+  children,
+}: {
+  title: string;
+  count: number;
+  icon: React.ComponentType<{ size?: number; color?: string }>;
+  defaultOpen: boolean;
+  forceOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const { tokens } = useAppTheme();
+  const [open, setOpen] = useState(defaultOpen);
+  const isOpen = forceOpen ? true : open;
+
+  return (
+    <Card surface="card" domain="finance" style={styles.sectionShell}>
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: isOpen }}
+        style={styles.sectionHeaderRow}
+      >
+        <View style={styles.sectionTitleGroup}>
+          <Icon size={16} color={tokens.mutedForeground} />
+          <Text style={[styles.sectionTitle, { color: tokens.foreground }]}>{title}</Text>
+          <Text style={[styles.sectionCount, { color: tokens.mutedForeground }]}>
+            · {count} active
+          </Text>
+        </View>
+        {isOpen ? (
+          <ChevronDown size={16} color={tokens.mutedForeground} />
+        ) : (
+          <ChevronRight size={16} color={tokens.mutedForeground} />
+        )}
+      </Pressable>
+
+      {isOpen ? (
+        <View style={[styles.sectionBody, { borderTopColor: tokens.border }]}>
+          {children}
+        </View>
+      ) : null}
+    </Card>
+  );
 }
 
 export function FinanceTrackersTab({
@@ -56,9 +113,12 @@ export function FinanceTrackersTab({
   commitments,
   debtRecords,
   transactions,
+  upcomingObligations = [],
 }: FinanceTrackersTabProps): React.JSX.Element {
   const { tokens } = useAppTheme();
-  const [subTab, setSubTab] = useState<TrackerSubTab>('bills');
+  const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
+  const [categoryFilter, setCategoryFilter] = useState<TrackerCategory>('all');
+  const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [modalTarget, setModalTarget] = useState<TrackerModalTarget | null>(null);
   const todayIso = getIstIsoDate();
 
@@ -96,6 +156,34 @@ export function FinanceTrackersTab({
     () => calculateFriendLedgerGroups(debtRecords),
     [debtRecords]
   );
+
+  const totalUpcoming = useMemo(
+    () => upcomingObligations.reduce((sum, item) => sum + item.amount, 0),
+    [upcomingObligations]
+  );
+
+  const counts = {
+    all:
+      activeBills.length +
+      activeEmis.length +
+      activeSips.length +
+      commitmentLedgers.length +
+      friendGroups.length,
+    bills: activeBills.length,
+    emis: activeEmis.length,
+    sips: activeSips.length,
+    commitments: commitmentLedgers.length,
+    friends: friendGroups.length,
+  };
+
+  const filterChips: Array<{ id: TrackerCategory; label: string; count: number }> = [
+    { id: 'all', label: 'All', count: counts.all },
+    { id: 'bills', label: 'Bills', count: counts.bills },
+    { id: 'emis', label: 'EMIs', count: counts.emis },
+    { id: 'sips', label: 'SIPs', count: counts.sips },
+    { id: 'commitments', label: 'Commitments', count: counts.commitments },
+    { id: 'friends', label: 'Friends', count: counts.friends },
+  ];
 
   const handlePayBill = async (bill: FinanceRecurringBill) => {
     await createTransaction({
@@ -157,123 +245,257 @@ export function FinanceTrackersTab({
     }).catch(() => undefined);
   };
 
+  const addOptions: Array<{ label: string; kind: TrackerModalTarget['kind'] }> = [
+    { label: 'Recurring Bill / Subscription', kind: 'bill' },
+    { label: 'EMI Loan', kind: 'emi' },
+    { label: 'SIP Investment Plan', kind: 'sip' },
+    { label: 'Monthly Commitment', kind: 'commitment' },
+    { label: 'Friend Debt / Split', kind: 'debt' },
+  ];
+
   return (
     <View style={styles.container}>
-      <View style={styles.topControls}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.subTabRow}
-        >
-          {SUB_TABS.map((tab) => (
-            <Chip
-              key={tab.key}
-              label={tab.label}
-              selected={subTab === tab.key}
-              onPress={() => setSubTab(tab.key)}
-            />
-          ))}
-        </ScrollView>
-        <Button
-          label={`Add ${SUB_TABS.find((t) => t.key === subTab)?.label.replace(/s$/, '') ?? 'Item'}`}
-          size="sm"
-          variant="primary"
-          leftIcon={<Plus size={14} color={tokens.primaryForeground} />}
-          onPress={() => {
-            const kindMap: Record<TrackerSubTab, TrackerModalTarget['kind']> = {
-              bills: 'bill',
-              emis: 'emi',
-              sips: 'sip',
-              commitments: 'commitment',
-              friends: 'debt',
-            };
-            setModalTarget({ kind: kindMap[subTab] });
-          }}
-        />
-      </View>
-
-      {subTab === 'bills' ? (
-        <BillsTrackerList
-          bills={activeBills}
-          selectedMonthKey={selectedMonthKey}
-          onPayBill={(bill) => void handlePayBill(bill)}
-          onEditBill={(bill) => setModalTarget({ kind: 'bill', bill })}
-        />
-      ) : null}
-
-      {subTab === 'emis' ? (
-        <EmisTrackerList
-          emis={activeEmis}
-          selectedMonthKey={selectedMonthKey}
-          onLogEmi={(emi) => void handleLogEmi(emi)}
-          onEditEmi={(emi) => setModalTarget({ kind: 'emi', emi })}
-        />
-      ) : null}
-
-      {subTab === 'sips' ? (
-        activeSips.length === 0 ? (
-          <EmptyState
-            icon={<TrendingUp size={26} color={tokens.primary} />}
-            title="No active SIP plans"
-            subtitle="Track mutual fund SIPs, stocks, and gold investments."
+      <Card surface="card" domain="finance" style={styles.summaryBar}>
+        <View style={styles.summaryLeft}>
+          <Text style={[styles.summaryLabel, { color: tokens.mutedForeground }]}>
+            Due next 30d ({upcomingObligations.length})
+          </Text>
+          <FinanceAmount
+            value={totalUpcoming}
+            style={[styles.summaryTotal, { color: tokens.foreground }]}
           />
-        ) : (
-          activeSips.map((sip) => {
-            const isDone = sip.lastInvestedMonthKey === selectedMonthKey;
-            return (
-              <Card key={sip.id} style={styles.itemCard}>
-                <View style={styles.row}>
-                  <View style={styles.metaCol}>
-                    <Text style={[styles.title, { color: tokens.foreground }]}>{sip.name}</Text>
-                    <Text style={[styles.sub, { color: tokens.mutedForeground }]}>
-                      {sip.platform ?? sip.assetClass} · Day {sip.sipDayOfMonth}
-                    </Text>
-                  </View>
-                  <Text style={[styles.amount, { color: tokens.info }]}>
-                    {formatInr(sip.monthlyAmount)}/mo
-                  </Text>
-                  <Pressable onPress={() => setModalTarget({ kind: 'sip', sip })} hitSlop={8}>
-                    <Pencil size={15} color={tokens.primary} />
-                  </Pressable>
+        </View>
+
+        <View style={styles.summaryActions}>
+          <View style={[styles.viewToggle, { backgroundColor: tokens.muted }]}>
+            <Pressable
+              onPress={() => setViewMode('list')}
+              style={[
+                styles.viewBtn,
+                viewMode === 'list' ? { backgroundColor: tokens.card } : null,
+              ]}
+            >
+              <List
+                size={14}
+                color={viewMode === 'list' ? tokens.foreground : tokens.mutedForeground}
+              />
+              <Text
+                style={[
+                  styles.viewBtnText,
+                  { color: viewMode === 'list' ? tokens.foreground : tokens.mutedForeground },
+                ]}
+              >
+                List
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setViewMode('calendar')}
+              style={[
+                styles.viewBtn,
+                viewMode === 'calendar' ? { backgroundColor: tokens.card } : null,
+              ]}
+            >
+              <CalendarDays
+                size={14}
+                color={viewMode === 'calendar' ? tokens.foreground : tokens.mutedForeground}
+              />
+              <Text
+                style={[
+                  styles.viewBtnText,
+                  { color: viewMode === 'calendar' ? tokens.foreground : tokens.mutedForeground },
+                ]}
+              >
+                Calendar
+              </Text>
+            </Pressable>
+          </View>
+
+          <Pressable
+            onPress={() => setAddSheetOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Add bill or plan"
+            style={[styles.addPlanBtn, { backgroundColor: tokens.primary }]}
+          >
+            <Plus size={16} color={tokens.primaryForeground} />
+          </Pressable>
+        </View>
+      </Card>
+
+      {viewMode === 'calendar' ? (
+        <BillCalendar />
+      ) : (
+        <View style={styles.listStack}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterRow}
+          >
+            {filterChips.map((chip) => (
+              <Chip
+                key={chip.id}
+                label={`${chip.label} (${chip.count})`}
+                selected={categoryFilter === chip.id}
+                onPress={() => setCategoryFilter(chip.id)}
+              />
+            ))}
+          </ScrollView>
+
+          {categoryFilter === 'all' || categoryFilter === 'bills' ? (
+            <CollapsibleTrackerSection
+              title="Bills & Subscriptions"
+              count={counts.bills}
+              icon={Repeat}
+              defaultOpen={counts.bills > 0}
+              forceOpen={categoryFilter === 'bills'}
+            >
+              <BillsTrackerList
+                bills={activeBills}
+                selectedMonthKey={selectedMonthKey}
+                onPayBill={(bill) => void handlePayBill(bill)}
+                onEditBill={(bill) => setModalTarget({ kind: 'bill', bill })}
+              />
+            </CollapsibleTrackerSection>
+          ) : null}
+
+          {categoryFilter === 'all' || categoryFilter === 'emis' ? (
+            <CollapsibleTrackerSection
+              title="EMIs & Loan Payoff"
+              count={counts.emis}
+              icon={Landmark}
+              defaultOpen={counts.emis > 0}
+              forceOpen={categoryFilter === 'emis'}
+            >
+              <View style={styles.subSectionGap}>
+                <EmisTrackerList
+                  emis={activeEmis}
+                  selectedMonthKey={selectedMonthKey}
+                  onLogEmi={(emi) => void handleLogEmi(emi)}
+                  onEditEmi={(emi) => setModalTarget({ kind: 'emi', emi })}
+                />
+                {activeEmis.length > 0 ? <DebtPayoffSimulator /> : null}
+              </View>
+            </CollapsibleTrackerSection>
+          ) : null}
+
+          {categoryFilter === 'all' || categoryFilter === 'sips' ? (
+            <CollapsibleTrackerSection
+              title="SIPs & Investments"
+              count={counts.sips}
+              icon={TrendingUp}
+              defaultOpen={counts.sips > 0}
+              forceOpen={categoryFilter === 'sips'}
+            >
+              {activeSips.length === 0 ? (
+                <EmptyState
+                  icon={<TrendingUp size={22} color={tokens.primary} />}
+                  title="No active SIP plans"
+                  subtitle="Track mutual fund SIPs, stocks, and gold investments."
+                />
+              ) : (
+                <View style={styles.subSectionGap}>
+                  {activeSips.map((sip) => {
+                    const isDone = sip.lastInvestedMonthKey === selectedMonthKey;
+                    return (
+                      <View
+                        key={sip.id}
+                        style={[styles.sipCard, { borderColor: tokens.border }]}
+                      >
+                        <View style={styles.row}>
+                          <View style={styles.metaCol}>
+                            <Text style={[styles.title, { color: tokens.foreground }]}>{sip.name}</Text>
+                            <Text style={[styles.sub, { color: tokens.mutedForeground }]}>
+                              {sip.platform ?? sip.assetClass} · Day {sip.sipDayOfMonth}
+                            </Text>
+                          </View>
+                          <Text style={[styles.amount, { color: tokens.info }]}>
+                            {formatInr(sip.monthlyAmount)}/mo
+                          </Text>
+                          <Pressable onPress={() => setModalTarget({ kind: 'sip', sip })} hitSlop={8}>
+                            <Pencil size={15} color={tokens.primary} />
+                          </Pressable>
+                        </View>
+                        <Text style={[styles.sub, { color: tokens.mutedForeground }]}>
+                          Invested: {formatInr(sip.totalInvested)} · Value: {formatInr(sip.currentValue)}
+                        </Text>
+                        {!isDone ? (
+                          <Button
+                            label="Log Monthly SIP"
+                            size="sm"
+                            variant="secondary"
+                            onPress={() => void handleLogSip(sip)}
+                          />
+                        ) : (
+                          <Text style={[styles.paidText, { color: tokens.success }]}>
+                            Invested for {selectedMonthKey}
+                          </Text>
+                        )}
+                      </View>
+                    );
+                  })}
                 </View>
-                <Text style={[styles.sub, { color: tokens.mutedForeground }]}>
-                  Invested: {formatInr(sip.totalInvested)} · Value: {formatInr(sip.currentValue)}
-                </Text>
-                {!isDone ? (
-                  <Button
-                    label="Log Monthly SIP"
-                    size="sm"
-                    variant="secondary"
-                    onPress={() => void handleLogSip(sip)}
-                  />
-                ) : (
-                  <Text style={[styles.paidText, { color: tokens.success }]}>
-                    Invested for {selectedMonthKey}
-                  </Text>
-                )}
-              </Card>
-            );
-          })
-        )
-      ) : null}
+              )}
+            </CollapsibleTrackerSection>
+          ) : null}
 
-      {subTab === 'bills' ? <BillCalendar /> : null}
-      {subTab === 'emis' ? <DebtPayoffSimulator /> : null}
+          {categoryFilter === 'all' || categoryFilter === 'commitments' ? (
+            <CollapsibleTrackerSection
+              title="Monthly Commitments"
+              count={counts.commitments}
+              icon={HeartHandshake}
+              defaultOpen={counts.commitments > 0}
+              forceOpen={categoryFilter === 'commitments'}
+            >
+              <CommitmentsTrackerList
+                ledgers={commitmentLedgers}
+                onEditCommitment={(commitment) => setModalTarget({ kind: 'commitment', commitment })}
+              />
+            </CollapsibleTrackerSection>
+          ) : null}
 
-      {subTab === 'commitments' ? (
-        <CommitmentsTrackerList
-          ledgers={commitmentLedgers}
-          onEditCommitment={(commitment) => setModalTarget({ kind: 'commitment', commitment })}
-        />
-      ) : null}
+          {categoryFilter === 'all' || categoryFilter === 'friends' ? (
+            <CollapsibleTrackerSection
+              title="Friends & Splits"
+              count={counts.friends}
+              icon={Users}
+              defaultOpen={counts.friends > 0}
+              forceOpen={categoryFilter === 'friends'}
+            >
+              <FriendsDebtTrackerList
+                friendGroups={friendGroups}
+                onShareUpiSettlement={(group) => void handleShareUpiSettlement(group)}
+                onEditDebtRecord={(debt) => setModalTarget({ kind: 'debt', debt })}
+              />
+            </CollapsibleTrackerSection>
+          ) : null}
+        </View>
+      )}
 
-      {subTab === 'friends' ? (
-        <FriendsDebtTrackerList
-          friendGroups={friendGroups}
-          onShareUpiSettlement={(group) => void handleShareUpiSettlement(group)}
-          onEditDebtRecord={(debt) => setModalTarget({ kind: 'debt', debt })}
-        />
-      ) : null}
+      <ModalSheet
+        visible={addSheetOpen}
+        onClose={() => setAddSheetOpen(false)}
+        title="Add Bill or Plan"
+      >
+        <View>
+          {addOptions.map((opt, idx) => (
+            <Pressable
+              key={opt.kind}
+              onPress={() => {
+                setAddSheetOpen(false);
+                setModalTarget({ kind: opt.kind });
+              }}
+              style={[
+                styles.addOptionRow,
+                idx > 0
+                  ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tokens.border }
+                  : null,
+              ]}
+            >
+              <Text style={[styles.addOptionText, { color: tokens.foreground }]}>{opt.label}</Text>
+              <ChevronRight size={16} color={tokens.mutedForeground} />
+            </Pressable>
+          ))}
+        </View>
+      </ModalSheet>
 
       <TrackerSheetsHost target={modalTarget} onClose={() => setModalTarget(null)} />
     </View>
@@ -282,15 +504,74 @@ export function FinanceTrackersTab({
 
 const styles = StyleSheet.create({
   container: { gap: SPACING.md },
-  topControls: { gap: SPACING.sm },
-  subTabRow: { flexDirection: 'row', gap: SPACING.xs + 2, paddingVertical: 2 },
-  itemCard: { gap: SPACING.sm + 2 },
+  summaryBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+  },
+  summaryLeft: { gap: 2 },
+  summaryLabel: { fontSize: 11, fontWeight: '600' },
+  summaryTotal: { fontSize: 18, fontWeight: '700' },
+  summaryActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  viewToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 10,
+    padding: 2,
+    gap: 2,
+  },
+  viewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  viewBtnText: { fontSize: 12, fontWeight: '600' },
+  addPlanBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: RADII.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  listStack: { gap: SPACING.sm + 2 },
+  filterRow: { gap: SPACING.xs + 2, paddingVertical: 2 },
+  sectionShell: { padding: 0, overflow: 'hidden' },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 14,
+  },
+  sectionTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  sectionTitle: { fontSize: 14, fontWeight: '700' },
+  sectionCount: { fontSize: 12 },
+  sectionBody: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    padding: SPACING.md,
+  },
+  subSectionGap: { gap: SPACING.sm },
+  sipCard: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADII.lg,
+    padding: SPACING.md,
+    gap: SPACING.xs + 2,
+  },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.sm },
   metaCol: { flex: 1, gap: 2 },
-  title: { fontSize: 15, fontWeight: '700' },
+  title: { fontSize: 14, fontWeight: '700' },
   sub: { fontSize: 12 },
-  amount: { fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start' },
-  paidBadge: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  paidText: { fontSize: 12, fontWeight: '700' },
+  amount: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  paidText: { fontSize: 12, fontWeight: '600' },
+  addOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+  },
+  addOptionText: { fontSize: 15, fontWeight: '600' },
 });

@@ -12,6 +12,7 @@ import {
   Wallet,
 } from 'lucide-react-native';
 import { usePlatform, useUserSettingsStore } from '@habitflow/controllers';
+import { hexWithAlpha } from '../../theme/material-engine';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { MoreSheet } from '../../components/MoreSheet';
 import { PomodoroFloatingHost } from '../../components/pomodoro';
@@ -26,15 +27,10 @@ interface NavSlotProps {
 }
 
 function NavSlot({ label, active, icon: Icon, onPress }: NavSlotProps) {
-  const { tokens, material } = useAppTheme();
-  const color = active ? tokens.primaryForeground : tokens.mutedForeground;
-  const activeBg = tokens.primary;
-  const pillRadius =
-    material.styleId === 'precision-craft'
-      ? 8
-      : material.radii.chip === 9999
-        ? 9999
-        : 12;
+  const { tokens, material, isDark } = useAppTheme();
+  const color = active ? tokens.primary : tokens.mutedForeground;
+  const activeBg = hexWithAlpha(tokens.primary, isDark ? 0.18 : 0.13);
+  const pillRadius = material.styleId === 'precision-craft' ? 10 : 16;
 
   return (
     <Pressable
@@ -51,7 +47,13 @@ function NavSlot({ label, active, icon: Icon, onPress }: NavSlotProps) {
         ]}
       >
         <Icon size={20} color={color} strokeWidth={active ? 2.4 : 2} />
-        <Text style={[styles.slotLabel, { color }]} numberOfLines={1}>
+        <Text
+          style={[
+            styles.slotLabel,
+            { color, fontWeight: active ? '700' : '600' },
+          ]}
+          numberOfLines={1}
+        >
           {label}
         </Text>
       </View>
@@ -146,16 +148,6 @@ export default function TabsLayout(): React.JSX.Element {
                 },
               ]}
             >
-              {material.specular.enabled ? (
-                <View
-                  pointerEvents="none"
-                  style={[
-                    styles.specularRim,
-                    { backgroundColor: material.specular.chromeRimColor },
-                  ]}
-                />
-              ) : null}
-
               <View style={styles.barRow}>
                 <NavSlot
                   label="Home"
@@ -257,14 +249,6 @@ const styles = StyleSheet.create({
     paddingTop: 6,
     position: 'relative',
   },
-  specularRim: {
-    position: 'absolute',
-    top: 0,
-    left: 16,
-    right: 16,
-    height: 1,
-    zIndex: 2,
-  },
   barRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -281,13 +265,15 @@ const styles = StyleSheet.create({
   slotInner: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 5,
+    minWidth: 58,
+    paddingVertical: 6,
     paddingHorizontal: 10,
     gap: 3,
+    overflow: 'hidden',
   },
   slotLabel: {
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   fabSlot: {
     flex: 1,
@@ -299,6 +285,7 @@ const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
     top: -18,
+    zIndex: 4,
     width: 52,
     height: 52,
     borderRadius: 26,

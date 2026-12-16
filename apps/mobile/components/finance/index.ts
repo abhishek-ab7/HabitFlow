@@ -2,6 +2,10 @@ export { FinanceOverviewTab, type FinanceOverviewTabProps } from './FinanceOverv
 export { FinanceActivityTab, type FinanceActivityTabProps } from './FinanceActivityTab';
 export { FinanceAccountsTab, type FinanceAccountsTabProps } from './FinanceAccountsTab';
 export { FinanceTrackersTab, type FinanceTrackersTabProps } from './FinanceTrackersTab';
+export {
+  FinanceQuickActionsSheet,
+  type FinanceQuickActionsSheetProps,
+} from './shared/FinanceQuickActionsSheet';
 export { AddTransactionSheet, type AddTransactionSheetProps } from './AddTransactionSheet';
 export { MonthlyBudgetSheet, type MonthlyBudgetSheetProps } from './MonthlyBudgetSheet';
 export { AskFinancesSheet, type AskFinancesSheetProps } from './AskFinancesSheet';

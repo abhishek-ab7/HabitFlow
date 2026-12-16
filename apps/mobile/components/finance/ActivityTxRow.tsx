@@ -1,10 +1,10 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Check, CheckSquare, Pencil, Square } from 'lucide-react-native';
+import { Check, CheckSquare, ChevronRight, Square } from 'lucide-react-native';
 import type { FinanceTransaction } from '@habitflow/core';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { formatInr } from './finance-format';
+import { FinanceAmount } from './shared/FinancePrivacyContext';
 
 export function ActivityTxRow({
   item,
@@ -60,7 +60,7 @@ export function ActivityTxRow({
       <View style={styles.txInfo}>
         <View style={styles.titleRow}>
           <Text style={[styles.txTitle, { color: tokens.foreground }]} numberOfLines={1}>
-            {item.title}
+            {item.merchantName || item.title}
           </Text>
           {item.splitGroupId ? (
             <View style={[styles.splitPill, { backgroundColor: tokens.muted }]}>
@@ -78,15 +78,14 @@ export function ActivityTxRow({
           {categoryLabel} · {accountLabel} · {item.date}
         </Text>
       </View>
-      <Text style={[styles.txAmount, { color: amountColor }]}>
-        {prefix}
-        {formatInr(item.amount)}
-      </Text>
-      {!bulkMode ? (
-        <Pressable onPress={onPress} hitSlop={8}>
-          <Pencil size={14} color={tokens.mutedForeground} />
-        </Pressable>
-      ) : null}
+      <View style={styles.trailing}>
+        <FinanceAmount
+          value={item.amount}
+          prefix={prefix}
+          style={[styles.txAmount, { color: amountColor }]}
+        />
+        {!bulkMode ? <ChevronRight size={14} color={tokens.mutedForeground} /> : null}
+      </View>
     </Pressable>
   );
 }
@@ -96,15 +95,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: SPACING.md,
-    borderRadius: RADII.xl,
-    borderWidth: 1,
-    marginBottom: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 12,
+    borderRadius: RADII.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginBottom: SPACING.xs + 2,
     gap: SPACING.sm,
   },
-  txInfo: { flex: 1, gap: 3 },
+  txInfo: { flex: 1, gap: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  txTitle: { fontSize: 14, fontWeight: '700', flexShrink: 1 },
+  txTitle: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
   reviewPill: {
     borderRadius: RADII.full,
     paddingHorizontal: 7,
@@ -113,13 +113,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 3,
   },
-  reviewText: { fontSize: 10, fontWeight: '800', color: '#09090B' },
+  reviewText: { fontSize: 10, fontWeight: '700', color: '#09090B' },
   splitPill: {
     borderRadius: RADII.full,
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
-  splitText: { fontSize: 10, fontWeight: '700' },
+  splitText: { fontSize: 10, fontWeight: '600' },
   txMeta: { fontSize: 12 },
-  txAmount: { fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  trailing: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  txAmount: { fontSize: 14, fontWeight: '600' },
 });

@@ -1,11 +1,16 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
-  Camera,
-  MessageSquareText,
-  Plus,
-  SlidersHorizontal,
-  Sparkles,
+  AlertCircle,
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  Banknote,
+  CheckCircle2,
+  CreditCard,
+  Landmark,
+  Smartphone,
+  TrendingUp,
   Wallet,
 } from 'lucide-react-native';
 import {
@@ -13,249 +18,574 @@ import {
   getIstIsoDate,
   type CreditCardStatement,
   type FinanceAccount,
+  type FinanceAccountType,
   type FinanceCategory,
   type FinanceTransaction,
+  type FinancialObligationItem,
   type MonthlyFinanceSummary,
+  type NetWorthSummaryResult,
 } from '@habitflow/core';
 import type { SafeToSpendSnapshot } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { Button, Card, ProgressBar, SectionHeader } from '../ui';
-import { formatInr } from './finance-format';
-import { OverviewMetricCards, type CreditCardOverviewStats } from './OverviewMetricCards';
+import { Card, ProgressBar, SectionHeader } from '../ui';
+import { BalanceSparklineSvg } from './shared/BalanceSparklineSvg';
+import { buildMobileLiquidBalanceSeries } from './shared/balance-sparkline';
+import { FinanceAmount } from './shared/FinancePrivacyContext';
 
 export interface FinanceOverviewTabProps {
   selectedMonthKey: string;
   safeToSpend: SafeToSpendSnapshot;
   monthlySummary: MonthlyFinanceSummary;
+  netWorth: NetWorthSummaryResult;
+  upcomingObligations: FinancialObligationItem[];
+  needsReviewCount: number;
   accounts: FinanceAccount[];
   categories: FinanceCategory[];
   transactions: FinanceTransaction[];
   creditCardStatements: CreditCardStatement[];
   recentTransactions: FinanceTransaction[];
   onAddTransaction: () => void;
-  onOpenReceiptScanner: () => void;
-  onOpenSmsImport: () => void;
-  onOpenAskAi: () => void;
   onOpenBudgetSheet: () => void;
   onSelectTransaction: (tx: FinanceTransaction) => void;
   onViewAllActivity: () => void;
+  onOpenAccountsTab: () => void;
+  onOpenBillsTab: () => void;
+  onReviewPending: () => void;
+}
+
+const ACCOUNT_TYPE_LABELS: Record<FinanceAccountType, string> = {
+  upi: 'UPI',
+  bank: 'Bank',
+  cash: 'Cash',
+  wallet: 'Wallet',
+  investment: 'Investment',
+  credit_card: 'Credit Card',
+};
+
+function AccountMiniIcon({ type, color }: { type: FinanceAccountType; color: string }) {
+  switch (type) {
+    case 'bank':
+      return <Landmark size={15} color={color} />;
+    case 'upi':
+      return <Smartphone size={15} color={color} />;
+    case 'credit_card':
+      return <CreditCard size={15} color={color} />;
+    case 'investment':
+      return <TrendingUp size={15} color={color} />;
+    case 'cash':
+      return <Banknote size={15} color={color} />;
+    default:
+      return <Wallet size={15} color={color} />;
+  }
+}
+
+function formatDueText(item: FinancialObligationItem): { text: string; tone: 'danger' | 'warn' | 'muted' } {
+  if (item.isOverdue) {
+    return { text: `${Math.abs(item.daysUntilDue)}d overdue`, tone: 'danger' };
+  }
+  if (item.daysUntilDue === 0) {
+    return { text: 'Due today', tone: 'warn' };
+  }
+  if (item.daysUntilDue <= 3) {
+    return { text: `In ${item.daysUntilDue}d`, tone: 'warn' };
+  }
+  return { text: `In ${item.daysUntilDue}d`, tone: 'muted' };
 }
 
 export function FinanceOverviewTab({
   selectedMonthKey,
   safeToSpend,
   monthlySummary,
+  netWorth,
+  upcomingObligations,
+  needsReviewCount,
   accounts,
   categories,
   transactions,
   creditCardStatements,
   recentTransactions,
   onAddTransaction,
-  onOpenReceiptScanner,
-  onOpenSmsImport,
-  onOpenAskAi,
   onOpenBudgetSheet,
   onSelectTransaction,
   onViewAllActivity,
+  onOpenAccountsTab,
+  onOpenBillsTab,
+  onReviewPending,
 }: FinanceOverviewTabProps): React.JSX.Element {
-  const { tokens, material } = useAppTheme();
+  const { tokens } = useAppTheme();
+  const [heroMode, setHeroMode] = useState<'liquid' | 'net_worth'>('liquid');
   const todayIso = getIstIsoDate();
 
-  const budgetRatio =
-    safeToSpend.monthlyBudget > 0
-      ? Math.min(100, Math.round((monthlySummary.totalSpent / safeToSpend.monthlyBudget) * 100))
-      : 0;
-  const budgetTone =
-    budgetRatio >= 95 ? 'destructive' : budgetRatio >= 75 ? 'warning' : 'success';
+  const liquidSeries = useMemo(
+    () => buildMobileLiquidBalanceSeries(netWorth.liquidAssets, transactions, accounts, 30, todayIso),
+    [netWorth.liquidAssets, transactions, accounts, todayIso]
+  );
 
-  const cardOverview = useMemo<CreditCardOverviewStats | null>(() => {
-    const cards = accounts.filter((a) => a.type === 'credit_card' && !a.archived && !a.deletedAt);
-    if (cards.length === 0) return null;
-    let totalOutstanding = 0;
-    let totalLimit = 0;
-    let nearestDue: string | null = null;
+  const activeAccounts = useMemo(
+    () => accounts.filter((a) => !a.archived && !a.deletedAt),
+    [accounts]
+  );
 
-    for (const card of cards) {
-      const summary = computeCreditCardSummary({
-        account: card,
-        transactions,
-        persistedStatements: creditCardStatements,
-        referenceDate: todayIso,
-      });
-      totalOutstanding += summary.totalOutstanding;
-      totalLimit += summary.creditLimit;
-      if (summary.nextDueDate && (!nearestDue || summary.nextDueDate < nearestDue)) {
-        nearestDue = summary.nextDueDate;
+  const cardOutstandingMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const acc of activeAccounts) {
+      if (acc.type === 'credit_card') {
+        const summary = computeCreditCardSummary({
+          account: acc,
+          transactions,
+          persistedStatements: creditCardStatements,
+          referenceDate: todayIso,
+        });
+        map.set(acc.id, summary.totalOutstanding);
       }
     }
-
-    const utilizationPct =
-      totalLimit > 0 ? Math.min(100, Math.round((totalOutstanding / totalLimit) * 100)) : 0;
-
-    return { cardCount: cards.length, totalOutstanding, totalLimit, utilizationPct, nearestDue };
-  }, [accounts, transactions, creditCardStatements, todayIso]);
+    return map;
+  }, [activeAccounts, transactions, creditCardStatements, todayIso]);
 
   const categoryMap = useMemo(
     () => new Map(categories.map((c) => [c.id, c.name])),
     [categories]
   );
 
-  const quickActions = [
-    { label: 'Transaction', icon: Plus, onPress: onAddTransaction, primary: true },
-    { label: 'Scan Receipt', icon: Camera, onPress: onOpenReceiptScanner, primary: false },
-    { label: 'Auto-SMS Import', icon: MessageSquareText, onPress: onOpenSmsImport, primary: false },
-    { label: 'Ask Finances AI', icon: Sparkles, onPress: onOpenAskAi, primary: false },
-  ];
+  const hasBudget = safeToSpend.monthlyBudget > 0;
+  const budgetRatio = hasBudget
+    ? Math.min(100, Math.round((monthlySummary.totalSpent / safeToSpend.monthlyBudget) * 100))
+    : 0;
+  const budgetTone =
+    budgetRatio >= 100 ? 'destructive' : budgetRatio >= 80 ? 'warning' : 'success';
+
+  const assetsPlusLiabilities = netWorth.totalAssets + netWorth.totalLiabilities || 1;
+  const assetsPct = Math.round((netWorth.totalAssets / assetsPlusLiabilities) * 100);
+  const upcomingTotal = useMemo(
+    () => upcomingObligations.reduce((sum, item) => sum + item.amount, 0),
+    [upcomingObligations]
+  );
+
+  const isLiquid = heroMode === 'liquid';
+  const heroValue = isLiquid ? netWorth.liquidAssets : netWorth.netWorth;
 
   return (
     <View style={styles.container}>
-      <Card surface="hero" domain="finance" style={styles.heroCard}>
-        <View style={styles.heroTopRow}>
-          <View style={styles.heroLabelRow}>
-            <Wallet size={16} color={tokens.primary} />
-            <Text style={[styles.heroLabel, { color: tokens.mutedForeground }]}>
-              Daily Safe Spend
-            </Text>
-          </View>
-          <Button
-            label="Budget"
-            variant="ghost"
-            size="sm"
-            leftIcon={<SlidersHorizontal size={13} color={tokens.primary} />}
-            textStyle={{ color: tokens.primary }}
-            onPress={onOpenBudgetSheet}
-          />
-        </View>
-
-        <Text
+      {needsReviewCount > 0 ? (
+        <Pressable
+          onPress={onReviewPending}
+          accessibilityRole="button"
           style={[
-            styles.heroAmount,
-            { color: safeToSpend.safeToSpendDaily < 0 ? tokens.destructive : tokens.foreground },
+            styles.noticeBanner,
+            { backgroundColor: `${tokens.warning}14`, borderColor: `${tokens.warning}40` },
           ]}
         >
-          {formatInr(safeToSpend.safeToSpendDaily)}
-        </Text>
+          <View style={styles.noticeLeft}>
+            <AlertCircle size={15} color={tokens.warning} />
+            <Text style={[styles.noticeText, { color: tokens.foreground }]} numberOfLines={1}>
+              {needsReviewCount} transaction{needsReviewCount === 1 ? '' : 's'} awaiting review
+            </Text>
+          </View>
+          <View style={styles.linkRow}>
+            <Text style={[styles.noticeLink, { color: tokens.warning }]}>Review</Text>
+            <ArrowRight size={13} color={tokens.warning} />
+          </View>
+        </Pressable>
+      ) : null}
 
-        <Text style={[styles.heroSub, { color: tokens.mutedForeground }]}>
-          {safeToSpend.remainingDaysInMonth} days left in {selectedMonthKey} · Safe monthly left:{' '}
-          {formatInr(safeToSpend.safeToSpendMonthly)}
-        </Text>
-      </Card>
-
-      <View style={styles.quickGrid}>
-        {quickActions.map((item) => {
-          const Icon = item.icon;
-          return (
+      {/* 1. Balance Hero */}
+      <Card surface="hero" domain="finance" style={styles.card}>
+        <View style={styles.heroHeaderRow}>
+          <Text style={[styles.heroLabel, { color: tokens.mutedForeground }]}>
+            {isLiquid ? 'Liquid Cash Balance' : 'Total Net Worth'}
+          </Text>
+          <View style={[styles.modeSwitch, { backgroundColor: tokens.muted }]}>
             <Pressable
-              key={item.label}
-              onPress={item.onPress}
-              accessibilityRole="button"
-              android_ripple={{ color: tokens.accent }}
-              style={({ pressed }) => [
-                styles.quickPill,
-                {
-                  borderRadius: material.radii.button,
-                  backgroundColor: item.primary ? tokens.primary : material.surfaces.card.backgroundColor,
-                  borderColor: item.primary ? tokens.primary : material.surfaces.card.borderColor,
-                  opacity: pressed ? 0.85 : 1,
-                },
+              onPress={() => setHeroMode('liquid')}
+              style={[
+                styles.modeBtn,
+                isLiquid ? { backgroundColor: tokens.card } : null,
               ]}
             >
-              <Icon
-                size={15}
-                color={item.primary ? tokens.primaryForeground : tokens.primary}
-              />
               <Text
                 style={[
-                  styles.quickPillLabel,
-                  { color: item.primary ? tokens.primaryForeground : tokens.foreground },
+                  styles.modeBtnText,
+                  { color: isLiquid ? tokens.foreground : tokens.mutedForeground },
                 ]}
-                numberOfLines={1}
               >
-                {item.label}
+                Liquid
               </Text>
             </Pressable>
-          );
-        })}
-      </View>
+            <Pressable
+              onPress={() => setHeroMode('net_worth')}
+              style={[
+                styles.modeBtn,
+                !isLiquid ? { backgroundColor: tokens.card } : null,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.modeBtnText,
+                  { color: !isLiquid ? tokens.foreground : tokens.mutedForeground },
+                ]}
+              >
+                Net Worth
+              </Text>
+            </Pressable>
+          </View>
+        </View>
 
-      <OverviewMetricCards monthlySummary={monthlySummary} cardOverview={cardOverview} />
+        <FinanceAmount
+          value={heroValue}
+          style={[
+            styles.heroAmount,
+            { color: heroValue < 0 ? tokens.destructive : tokens.foreground },
+          ]}
+        />
 
-      <Card surface="card" domain="finance" style={styles.sectionCard}>
-        <SectionHeader
-          title="Monthly Budget"
-          subtitle={
-            safeToSpend.monthlyBudget > 0
-              ? `${formatInr(monthlySummary.totalSpent)} of ${formatInr(safeToSpend.monthlyBudget)}`
-              : 'No monthly target set yet'
-          }
-          action={
-            <Button
-              label={safeToSpend.monthlyBudget > 0 ? 'Edit' : 'Set Target'}
-              variant="secondary"
-              size="sm"
-              onPress={onOpenBudgetSheet}
+        <View style={styles.deltaRow}>
+          <View style={styles.deltaItem}>
+            <ArrowUpRight size={14} color={tokens.success} />
+            <FinanceAmount
+              value={monthlySummary.totalIncome}
+              style={[styles.deltaValue, { color: tokens.success }]}
             />
+            <Text style={[styles.deltaSuffix, { color: tokens.mutedForeground }]}>in</Text>
+          </View>
+          <View style={styles.deltaItem}>
+            <ArrowDownRight size={14} color={tokens.destructive} />
+            <FinanceAmount
+              value={monthlySummary.totalSpent}
+              style={[styles.deltaValue, { color: tokens.foreground }]}
+            />
+            <Text style={[styles.deltaSuffix, { color: tokens.mutedForeground }]}>out</Text>
+          </View>
+        </View>
+
+        {isLiquid ? (
+          <View style={styles.sparkWrap}>
+            <BalanceSparklineSvg points={liquidSeries} height={84} />
+          </View>
+        ) : (
+          <View style={styles.netWorthBarWrap}>
+            <View style={[styles.ratioTrack, { backgroundColor: `${tokens.destructive}30` }]}>
+              <View
+                style={[
+                  styles.ratioFill,
+                  { width: `${assetsPct}%`, backgroundColor: tokens.success },
+                ]}
+              />
+            </View>
+            <View style={styles.ratioLabels}>
+              <Text style={[styles.ratioCaption, { color: tokens.mutedForeground }]}>
+                Assets{' '}
+                <FinanceAmount
+                  value={netWorth.totalAssets}
+                  style={{ color: tokens.success, fontWeight: '700' }}
+                />
+              </Text>
+              <Text style={[styles.ratioCaption, { color: tokens.mutedForeground }]}>
+                Liabilities{' '}
+                <FinanceAmount
+                  value={netWorth.totalLiabilities}
+                  style={{ color: tokens.destructive, fontWeight: '700' }}
+                />
+              </Text>
+            </View>
+          </View>
+        )}
+      </Card>
+
+      {/* 2. Top Accounts */}
+      <Card surface="card" domain="finance" style={styles.card}>
+        <SectionHeader
+          title="Accounts"
+          subtitle={activeAccounts.length > 0 ? `${activeAccounts.length} active` : undefined}
+          action={
+            <Pressable onPress={onOpenAccountsTab} hitSlop={8} style={styles.linkRow}>
+              <Text style={[styles.actionLink, { color: tokens.mutedForeground }]}>View all</Text>
+              <ArrowRight size={13} color={tokens.mutedForeground} />
+            </Pressable>
           }
         />
-        {safeToSpend.monthlyBudget > 0 ? (
+
+        {activeAccounts.length === 0 ? (
+          <Pressable onPress={onOpenAccountsTab} style={styles.emptyBlock}>
+            <Text style={[styles.emptyText, { color: tokens.mutedForeground }]}>
+              No accounts added yet.{' '}
+              <Text style={{ color: tokens.primary, fontWeight: '600' }}>Add account →</Text>
+            </Text>
+          </Pressable>
+        ) : (
+          <View>
+            {activeAccounts.slice(0, 4).map((acc, idx) => {
+              const isCard = acc.type === 'credit_card';
+              const cardDue = isCard
+                ? (cardOutstandingMap.get(acc.id) ?? Math.max(0, -acc.balance))
+                : 0;
+              const displayAmt = isCard ? cardDue : acc.balance;
+
+              return (
+                <Pressable
+                  key={acc.id}
+                  onPress={onOpenAccountsTab}
+                  android_ripple={{ color: tokens.accent }}
+                  style={[
+                    styles.listRow,
+                    idx > 0
+                      ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tokens.border }
+                      : null,
+                  ]}
+                >
+                  <View style={[styles.iconBox, { backgroundColor: tokens.muted }]}>
+                    <AccountMiniIcon type={acc.type} color={tokens.primary} />
+                  </View>
+                  <View style={styles.rowMeta}>
+                    <View style={styles.nameWithDot}>
+                      <Text style={[styles.rowTitle, { color: tokens.foreground }]} numberOfLines={1}>
+                        {acc.name}
+                      </Text>
+                      {acc.isDefault ? (
+                        <View style={[styles.defaultDot, { backgroundColor: tokens.primary }]} />
+                      ) : null}
+                    </View>
+                    <Text style={[styles.rowSub, { color: tokens.mutedForeground }]}>
+                      {ACCOUNT_TYPE_LABELS[acc.type]}
+                      {isCard && cardDue > 0 ? ' · due' : ''}
+                    </Text>
+                  </View>
+                  <FinanceAmount
+                    value={displayAmt}
+                    style={[
+                      styles.rowAmt,
+                      { color: isCard && cardDue > 0 ? tokens.destructive : tokens.foreground },
+                    ]}
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </Card>
+
+      {/* 3. Monthly Pulse */}
+      <Card surface="card" domain="finance" style={styles.card}>
+        <SectionHeader
+          title="Monthly Pulse"
+          subtitle={hasBudget ? `${budgetRatio}% of budget used` : `Summary for ${selectedMonthKey}`}
+          action={
+            <Pressable onPress={onOpenBudgetSheet} hitSlop={8} style={styles.linkRow}>
+              <Text style={[styles.actionLink, { color: tokens.mutedForeground }]}>
+                {hasBudget ? 'Budgets' : 'Set budget'}
+              </Text>
+              <ArrowRight size={13} color={tokens.mutedForeground} />
+            </Pressable>
+          }
+        />
+
+        <View style={styles.pulseHeadline}>
+          <Text style={[styles.pulseLabel, { color: tokens.mutedForeground }]}>
+            {hasBudget ? 'Safe to spend today' : 'Spent this month'}
+          </Text>
+          <View style={styles.pulseNumRow}>
+            <FinanceAmount
+              value={hasBudget ? safeToSpend.safeToSpendDaily : monthlySummary.totalSpent}
+              style={[
+                styles.pulseValue,
+                {
+                  color:
+                    hasBudget && safeToSpend.safeToSpendDaily < 0
+                      ? tokens.destructive
+                      : tokens.foreground,
+                },
+              ]}
+            />
+            {hasBudget ? (
+              <Text style={[styles.pulseUnit, { color: tokens.mutedForeground }]}>
+                / day ({safeToSpend.remainingDaysInMonth}d left)
+              </Text>
+            ) : null}
+          </View>
+          {hasBudget ? (
+            <Text style={[styles.pulseSub, { color: tokens.mutedForeground }]}>
+              <FinanceAmount
+                value={safeToSpend.safeToSpendMonthly}
+                style={{ color: tokens.foreground, fontWeight: '600' }}
+              />{' '}
+              monthly buffer left after bills &amp; SIPs
+            </Text>
+          ) : (
+            <Text style={[styles.pulseSub, { color: tokens.mutedForeground }]}>
+              Set a monthly budget to track daily safe-to-spend pacing.
+            </Text>
+          )}
+        </View>
+
+        {hasBudget ? (
           <ProgressBar
             progress={budgetRatio}
             tone={budgetTone}
-            height={10}
+            height={6}
             label="Spend Pace"
             showPercentage
           />
         ) : null}
+
+        <View style={[styles.pulseFooter, { borderTopColor: tokens.border }]}>
+          <View style={styles.pulseStat}>
+            <Text style={[styles.pulseStatLabel, { color: tokens.mutedForeground }]}>Income</Text>
+            <FinanceAmount
+              value={monthlySummary.totalIncome}
+              style={[styles.pulseStatVal, { color: tokens.success }]}
+            />
+          </View>
+          <View style={styles.pulseStat}>
+            <Text style={[styles.pulseStatLabel, { color: tokens.mutedForeground }]}>Spent</Text>
+            <FinanceAmount
+              value={monthlySummary.totalSpent}
+              style={[styles.pulseStatVal, { color: tokens.foreground }]}
+            />
+          </View>
+          <View style={styles.pulseStat}>
+            <Text style={[styles.pulseStatLabel, { color: tokens.mutedForeground }]}>Invested</Text>
+            <FinanceAmount
+              value={monthlySummary.totalInvested}
+              style={[styles.pulseStatVal, { color: tokens.info }]}
+            />
+          </View>
+        </View>
       </Card>
 
-      <Card surface="card" domain="finance" style={styles.sectionCard}>
+      {/* 4. Upcoming Bills & Plans */}
+      <Card surface="card" domain="finance" style={styles.card}>
+        <SectionHeader
+          title="Upcoming"
+          subtitle={
+            upcomingObligations.length > 0
+              ? `${upcomingObligations.length} due in 30d`
+              : 'Next 30 days'
+          }
+          action={
+            <Pressable onPress={onOpenBillsTab} hitSlop={8} style={styles.linkRow}>
+              <Text style={[styles.actionLink, { color: tokens.mutedForeground }]}>
+                {upcomingObligations.length > 0 ? (
+                  <FinanceAmount value={upcomingTotal} />
+                ) : (
+                  'View all'
+                )}
+              </Text>
+              <ArrowRight size={13} color={tokens.mutedForeground} />
+            </Pressable>
+          }
+        />
+
+        {upcomingObligations.length === 0 ? (
+          <View style={styles.caughtUpRow}>
+            <CheckCircle2 size={15} color={tokens.success} />
+            <Text style={[styles.caughtUpText, { color: tokens.success }]}>
+              All caught up for the next 30 days
+            </Text>
+          </View>
+        ) : (
+          <View>
+            {upcomingObligations.slice(0, 4).map((item, idx) => {
+              const due = formatDueText(item);
+              const dueColor =
+                due.tone === 'danger'
+                  ? tokens.destructive
+                  : due.tone === 'warn'
+                    ? tokens.warning
+                    : tokens.mutedForeground;
+
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={onOpenBillsTab}
+                  android_ripple={{ color: tokens.accent }}
+                  style={[
+                    styles.listRow,
+                    idx > 0
+                      ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tokens.border }
+                      : null,
+                  ]}
+                >
+                  <View style={styles.rowMeta}>
+                    <Text style={[styles.rowTitle, { color: tokens.foreground }]} numberOfLines={1}>
+                      {item.title}
+                    </Text>
+                    <Text style={[styles.rowSub, { color: tokens.mutedForeground }]} numberOfLines={1}>
+                      <Text style={{ color: dueColor, fontWeight: '600' }}>{due.text}</Text>
+                      {item.subtitle ? ` · ${item.subtitle}` : ''}
+                    </Text>
+                  </View>
+                  <FinanceAmount
+                    value={item.amount}
+                    style={[styles.rowAmt, { color: tokens.foreground }]}
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </Card>
+
+      {/* 5. Recent Activity */}
+      <Card surface="card" domain="finance" style={styles.card}>
         <SectionHeader
           title="Recent Activity"
           subtitle={`${recentTransactions.length} entries in ${selectedMonthKey}`}
           action={
-            <Button label="See All" variant="ghost" size="sm" onPress={onViewAllActivity} />
+            <Pressable onPress={onViewAllActivity} hitSlop={8} style={styles.linkRow}>
+              <Text style={[styles.actionLink, { color: tokens.mutedForeground }]}>See all</Text>
+              <ArrowRight size={13} color={tokens.mutedForeground} />
+            </Pressable>
           }
         />
+
         {recentTransactions.length === 0 ? (
-          <Text style={[styles.emptyText, { color: tokens.mutedForeground }]}>
-            No transactions logged yet for {selectedMonthKey}. Tap + Transaction or Scan Receipt.
-          </Text>
+          <Pressable onPress={onAddTransaction} style={styles.emptyBlock}>
+            <Text style={[styles.emptyText, { color: tokens.mutedForeground }]}>
+              No transactions logged yet for {selectedMonthKey}.{' '}
+              <Text style={{ color: tokens.primary, fontWeight: '600' }}>Add entry →</Text>
+            </Text>
+          </Pressable>
         ) : (
-          recentTransactions.slice(0, 5).map((tx) => (
-            <Pressable
-              key={tx.id}
-              onPress={() => onSelectTransaction(tx)}
-              android_ripple={{ color: tokens.accent }}
-              style={[styles.txRow, { borderTopColor: tokens.border }]}
-            >
-              <View style={styles.txInfo}>
-                <Text style={[styles.txTitle, { color: tokens.foreground }]} numberOfLines={1}>
-                  {tx.title}
-                </Text>
-                <Text style={[styles.txMeta, { color: tokens.mutedForeground }]} numberOfLines={1}>
-                  {categoryMap.get(tx.categoryId) ?? 'Other'} · {tx.date}
-                </Text>
-              </View>
-              <Text
-                style={[
-                  styles.txAmount,
-                  {
-                    color:
-                      tx.type === 'income'
-                        ? tokens.success
-                        : tx.type === 'investment'
-                          ? tokens.info
-                          : tokens.foreground,
-                  },
-                ]}
-              >
-                {tx.type === 'income' ? '+' : '-'}
-                {formatInr(tx.amount)}
-              </Text>
-            </Pressable>
-          ))
+          <View>
+            {recentTransactions.slice(0, 5).map((tx, idx) => {
+              const prefix =
+                tx.type === 'income' ? '+' : tx.type === 'transfer' ? '⇄ ' : '-';
+              const amtColor =
+                tx.type === 'income'
+                  ? tokens.success
+                  : tx.type === 'investment'
+                    ? tokens.info
+                    : tokens.foreground;
+
+              return (
+                <Pressable
+                  key={tx.id}
+                  onPress={() => onSelectTransaction(tx)}
+                  android_ripple={{ color: tokens.accent }}
+                  style={[
+                    styles.listRow,
+                    idx > 0
+                      ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tokens.border }
+                      : null,
+                  ]}
+                >
+                  <View style={styles.rowMeta}>
+                    <Text style={[styles.rowTitle, { color: tokens.foreground }]} numberOfLines={1}>
+                      {tx.merchantName || tx.title}
+                    </Text>
+                    <Text style={[styles.rowSub, { color: tokens.mutedForeground }]} numberOfLines={1}>
+                      {categoryMap.get(tx.categoryId) ?? 'General'} · {tx.date}
+                    </Text>
+                  </View>
+                  <FinanceAmount
+                    value={tx.amount}
+                    prefix={prefix}
+                    style={[styles.rowAmt, { color: amtColor }]}
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
         )}
       </Card>
     </View>
@@ -264,42 +594,100 @@ export function FinanceOverviewTab({
 
 const styles = StyleSheet.create({
   container: { gap: SPACING.md },
-  heroCard: { gap: SPACING.xs + 2 },
-  heroTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  heroLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  heroLabel: { fontSize: 13, fontWeight: '600' },
-  heroAmount: {
-    fontSize: 32,
-    fontWeight: '800',
-    letterSpacing: -0.8,
-    fontVariant: ['tabular-nums'],
-  },
-  heroSub: { fontSize: 12, lineHeight: 17 },
-  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
-  quickPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 10,
-    borderRadius: RADII.full,
-    borderWidth: 1,
-    width: '48.5%',
-  },
-  quickPillLabel: { fontSize: 13, fontWeight: '700' },
-  sectionCard: { gap: SPACING.sm + 2 },
-  emptyText: { fontSize: 13, lineHeight: 19 },
-  txRow: {
+  card: { gap: SPACING.sm + 2 },
+  noticeBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: SPACING.sm + 2,
-    borderTopWidth: 1,
+    gap: SPACING.sm,
+    borderWidth: 1,
+    borderRadius: RADII.lg,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 10,
+  },
+  noticeLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  noticeText: { fontSize: 13, fontWeight: '600', flexShrink: 1 },
+  noticeLink: { fontSize: 12, fontWeight: '700' },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  actionLink: { fontSize: 12, fontWeight: '600' },
+  heroHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: SPACING.sm,
   },
-  txInfo: { flex: 1, gap: 2 },
-  txTitle: { fontSize: 14, fontWeight: '600' },
-  txMeta: { fontSize: 12 },
-  txAmount: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  heroLabel: { fontSize: 12, fontWeight: '600' },
+  modeSwitch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 10,
+    padding: 2,
+    gap: 2,
+  },
+  modeBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  modeBtnText: { fontSize: 11, fontWeight: '600' },
+  heroAmount: {
+    fontSize: 32,
+    fontWeight: '700',
+    letterSpacing: -0.8,
+  },
+  deltaRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
+  deltaItem: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  deltaValue: { fontSize: 13, fontWeight: '600' },
+  deltaSuffix: { fontSize: 12 },
+  sparkWrap: { marginTop: 4 },
+  netWorthBarWrap: { marginTop: 6, gap: 6 },
+  ratioTrack: {
+    height: 6,
+    borderRadius: RADII.full,
+    overflow: 'hidden',
+    flexDirection: 'row',
+  },
+  ratioFill: { height: '100%' },
+  ratioLabels: { flexDirection: 'row', justifyContent: 'space-between' },
+  ratioCaption: { fontSize: 12 },
+  emptyBlock: { paddingVertical: SPACING.sm },
+  emptyText: { fontSize: 13, lineHeight: 19 },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 11,
+    gap: SPACING.sm,
+  },
+  iconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowMeta: { flex: 1, gap: 2 },
+  nameWithDot: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  defaultDot: { width: 6, height: 6, borderRadius: 3 },
+  rowTitle: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  rowSub: { fontSize: 12 },
+  rowAmt: { fontSize: 14, fontWeight: '600' },
+  pulseHeadline: { gap: 2 },
+  pulseLabel: { fontSize: 12 },
+  pulseNumRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  pulseValue: { fontSize: 26, fontWeight: '700', letterSpacing: -0.5 },
+  pulseUnit: { fontSize: 12 },
+  pulseSub: { fontSize: 12, lineHeight: 17, marginTop: 2 },
+  pulseFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingTop: SPACING.sm + 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: SPACING.sm,
+  },
+  pulseStat: { flex: 1, gap: 2 },
+  pulseStatLabel: { fontSize: 11 },
+  pulseStatVal: { fontSize: 14, fontWeight: '700' },
+  caughtUpRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  caughtUpText: { fontSize: 13, fontWeight: '600' },
 });

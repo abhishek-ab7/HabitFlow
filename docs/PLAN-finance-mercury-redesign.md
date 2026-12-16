@@ -63,3 +63,12 @@
 5. **Deep Charts:** Delegate 4-mode charts to `/analytics?tab=finance` · *Alternatives:* Inline drawer, keep on Overview · *Why:* Prevents duplicating `FinanceAnalyticsTab` and keeps Overview calm.
 6. **Visual Style:** Editorial Mercury Calm honoring all 6 HabitFlow CSS themes · *Alternatives:* Soft Copilot cards, dense ledger · *Why:* Crisp hairline hierarchy without breaking theme switching.
 7. **Secondary Tools:** Popover/overflow/collapsible menus; preserve 100% of existing modals & store · *Alternatives:* Redesign modals too · *Why:* YAGNI — fixes clutter with zero backend/store risk.
+
+---
+
+## 5. Mobile Parity (`apps/mobile` — Android / Expo)
+- **Header & Quick Actions:** Lean single-row header (`Finance`, compact Month pill, Private Mode eye toggle persisted via `expo-secure-store`, `+` button for `AddTransactionSheet`, and `⋯` opening `FinanceQuickActionsSheet` for Scan Receipt, Auto-SMS Import, Monthly Budgets, and Ask Finances AI), replacing the 2×2 pill grid on Overview.
+- **4-Tab Hairline Underline Bar:** Equal-width `Overview · Activity · Bills · Accounts` bar with `2px` active indicator and `Activity` pending-review badge — eliminates horizontal chip clipping.
+- **Overview Stack:** Conditional review notice banner → Balance Hero (`Liquid Cash | Net Worth` toggle + borderless `react-native-svg` 30-day sparkline + In/Out deltas) → Top Accounts (max 4) → Monthly Pulse (Safe-to-Spend + pace bar + Income/Spent/Invested) → Upcoming Bills (next 4 within 30d) → Recent Activity (max 5).
+- **Decluttered Activity / Bills / Accounts:** Activity uses Search + `Filters` `ModalSheet` + Type row and removes redundant row pencils; Bills uses `Due next 30d` summary + `List | Calendar` toggle + filter chips + collapsible sections; Accounts uses compact `True Net Worth` hero + single grouped hairline card for Bank/UPI/Investments + Credit Cards + bottom `Categories & Budgets` row.
+

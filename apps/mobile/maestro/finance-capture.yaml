@@ -22,11 +22,12 @@ tags:
 - tapOn:
     text: "Finance"
 - assertVisible:
-    text: "Daily Safe Spend"
+    text: "Liquid Cash Balance"
+- assertVisible:
+    text: "Monthly Pulse"
 
-# 2. Open Add Transaction sheet and log a ₹250 expense
-- tapOn:
-    text: "+ Transaction"
+# 2. Open Add Transaction sheet via header + button and log a ₹250 expense
+- tapOn: "Add transaction"
 - assertVisible:
     text: "Add Transaction"
 - tapOn:
@@ -46,7 +47,10 @@ tags:
 - assertVisible:
     text: "E2E Coffee"
 
-# 3. Open Auto-SMS Import sheet and paste a sample HDFC UPI debit SMS
+# 3. Open Auto-SMS Import sheet via Finance Quick Actions menu and paste a sample HDFC UPI debit SMS
+- tapOn: "Finance quick actions"
+- assertVisible:
+    text: "Finance Actions"
 - tapOn:
     text: "Auto-SMS Import"
 - assertVisible:

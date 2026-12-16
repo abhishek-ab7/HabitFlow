@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -9,13 +9,20 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react-native';
-import type { FinanceTransaction } from '@habitflow/core';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  MoreHorizontal,
+  Plus,
+} from 'lucide-react-native';
+import { getIstIsoDate, type FinanceTransaction } from '@habitflow/core';
 import { useFinanceOverviewController, useFinanceStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { AmbientCanvas, Chip, ScreenHeader } from '../../components/ui';
+import { ScreenHeader } from '../../components/ui';
 import { BiometricFinanceGate } from '../../components/security/BiometricFinanceGate';
 import { SmsImportSheet } from '../../components/sms-capture/SmsImportSheet';
 import {
@@ -24,27 +31,34 @@ import {
   FinanceAccountsTab,
   FinanceActivityTab,
   FinanceOverviewTab,
+  FinanceQuickActionsSheet,
   FinanceTrackersTab,
   MonthlyBudgetSheet,
   ReceiptCameraScanner,
   formatMonthLabel,
   shiftMonthKey,
 } from '../../components/finance';
+import {
+  FinancePrivacyProvider,
+  useFinancePrivacy,
+} from '../../components/finance/shared/FinancePrivacyContext';
 
-type FinanceHubTab = 'overview' | 'activity' | 'accounts' | 'trackers';
+type FinanceHubTab = 'overview' | 'activity' | 'trackers' | 'accounts';
 
 const HUB_TABS: Array<{ key: FinanceHubTab; label: string }> = [
   { key: 'overview', label: 'Overview' },
   { key: 'activity', label: 'Activity' },
+  { key: 'trackers', label: 'Bills' },
   { key: 'accounts', label: 'Accounts' },
-  { key: 'trackers', label: 'Trackers' },
 ];
 
-export default function FinanceTabScreen(): React.JSX.Element {
+function FinanceScreenBody(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const { tokens } = useAppTheme();
   const { triggerSync } = useMobileApp();
-  const overview = useFinanceOverviewController();
+  const { isPrivate, togglePrivate } = useFinancePrivacy();
+  const todayIso = getIstIsoDate();
+  const overview = useFinanceOverviewController(todayIso);
 
   const transactions = useFinanceStore((s) => s.transactions);
   const creditCardStatements = useFinanceStore((s) => s.creditCardStatements);
@@ -53,16 +67,41 @@ export default function FinanceTabScreen(): React.JSX.Element {
   const sipPlans = useFinanceStore((s) => s.financeSipPlans);
   const commitments = useFinanceStore((s) => s.monthlyCommitments);
   const debtRecords = useFinanceStore((s) => s.debtRecords);
+  const getUpcomingObligations = useFinanceStore((s) => s.getUpcomingObligations);
 
   const [activeTab, setActiveTab] = useState<FinanceHubTab>('overview');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [reviewFilterSignal, setReviewFilterSignal] = useState(0);
 
   const [txSheetVisible, setTxSheetVisible] = useState(false);
   const [editingTx, setEditingTx] = useState<FinanceTransaction | null>(null);
+  const [actionsSheetVisible, setActionsSheetVisible] = useState(false);
   const [budgetSheetVisible, setBudgetSheetVisible] = useState(false);
   const [askAiVisible, setAskAiVisible] = useState(false);
   const [scannerVisible, setScannerVisible] = useState(false);
   const [smsSheetVisible, setSmsSheetVisible] = useState(false);
+
+  const upcoming30d = useMemo(
+    () => getUpcomingObligations(todayIso, 30),
+    [
+      getUpcomingObligations,
+      todayIso,
+      transactions,
+      recurringBills,
+      emiTrackers,
+      sipPlans,
+      commitments,
+      debtRecords,
+    ]
+  );
+
+  const needsReviewCount = useMemo(
+    () =>
+      transactions.filter(
+        (t) => !t.deletedAt && t.monthKey === overview.selectedMonthKey && t.needsReview
+      ).length,
+    [transactions, overview.selectedMonthKey]
+  );
 
   const handleRefresh = useCallback(async () => {
     void Haptics.selectionAsync().catch(() => undefined);
@@ -84,6 +123,11 @@ export default function FinanceTabScreen(): React.JSX.Element {
     setTxSheetVisible(true);
   }, []);
 
+  const handleOpenReviewInActivity = useCallback(() => {
+    setReviewFilterSignal((n) => n + 1);
+    setActiveTab('activity');
+  }, []);
+
   const bottomPadding = Math.max(insets.bottom, 16) + 84;
 
   const refreshControl = (
@@ -96,190 +140,300 @@ export default function FinanceTabScreen(): React.JSX.Element {
   );
 
   return (
-    <BiometricFinanceGate>
-      <AmbientCanvas domain="finance">
-        <SafeAreaView style={styles.safe} edges={['top']}>
-          <ScreenHeader
-            title="Finance"
-            domain="finance"
-            subtitle={`${overview.accounts.length} accounts · INR Ledger`}
-          bordered={false}
-          rightAction={
-            <View style={styles.headerActions}>
-              <View style={[styles.monthPill, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-                <Pressable
-                  onPress={() => overview.changeMonth(shiftMonthKey(overview.selectedMonthKey, -1))}
-                  hitSlop={6}
-                  accessibilityLabel="Previous month"
-                >
-                  <ChevronLeft size={16} color={tokens.foreground} />
-                </Pressable>
-                <Text style={[styles.monthText, { color: tokens.foreground }]}>
-                  {formatMonthLabel(overview.selectedMonthKey)}
-                </Text>
-                <Pressable
-                  onPress={() => overview.changeMonth(shiftMonthKey(overview.selectedMonthKey, 1))}
-                  hitSlop={6}
-                  accessibilityLabel="Next month"
-                >
-                  <ChevronRight size={16} color={tokens.foreground} />
-                </Pressable>
-              </View>
-
+    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
+      <ScreenHeader
+        title="Finance"
+        bordered={false}
+        rightAction={
+          <View style={styles.headerActions}>
+            <View style={[styles.monthPill, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
               <Pressable
-                onPress={openNewTransaction}
-                accessibilityRole="button"
-                accessibilityLabel="Add transaction"
-                android_ripple={{ color: 'rgba(255,255,255,0.2)', borderless: true }}
-                style={[styles.addBtn, { backgroundColor: tokens.primary }]}
+                onPress={() => overview.changeMonth(shiftMonthKey(overview.selectedMonthKey, -1))}
+                hitSlop={6}
+                accessibilityLabel="Previous month"
               >
-                <Plus size={18} color={tokens.primaryForeground} />
+                <ChevronLeft size={15} color={tokens.foreground} />
+              </Pressable>
+              <Text style={[styles.monthText, { color: tokens.foreground }]}>
+                {formatMonthLabel(overview.selectedMonthKey)}
+              </Text>
+              <Pressable
+                onPress={() => overview.changeMonth(shiftMonthKey(overview.selectedMonthKey, 1))}
+                hitSlop={6}
+                accessibilityLabel="Next month"
+              >
+                <ChevronRight size={15} color={tokens.foreground} />
               </Pressable>
             </View>
-          }
-        />
 
-        <View style={[styles.tabBar, { borderBottomColor: tokens.border }]}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.tabRow}
-          >
-            {HUB_TABS.map((tab) => (
-              <Chip
-                key={tab.key}
-                label={tab.label}
-                selected={activeTab === tab.key}
-                onPress={() => setActiveTab(tab.key)}
-              />
-            ))}
-          </ScrollView>
-        </View>
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync().catch(() => undefined);
+                togglePrivate();
+              }}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={isPrivate ? 'Show amounts' : 'Hide amounts'}
+              style={[styles.iconBtn, { backgroundColor: tokens.card, borderColor: tokens.border }]}
+            >
+              {isPrivate ? (
+                <EyeOff size={16} color={tokens.foreground} />
+              ) : (
+                <Eye size={16} color={tokens.mutedForeground} />
+              )}
+            </Pressable>
 
-        {activeTab === 'activity' ? (
-          <View style={styles.activityWrap}>
-            <FinanceActivityTab
-              selectedMonthKey={overview.selectedMonthKey}
-              transactions={transactions}
-              categories={overview.categories}
-              accounts={overview.accounts}
-              onSelectTransaction={openEditTransaction}
-              onAddTransaction={openNewTransaction}
-              refreshControl={refreshControl}
-              bottomPadding={bottomPadding}
-            />
+            <Pressable
+              onPress={openNewTransaction}
+              accessibilityRole="button"
+              accessibilityLabel="Add transaction"
+              android_ripple={{ color: 'rgba(255,255,255,0.2)', borderless: true }}
+              style={[styles.addBtn, { backgroundColor: tokens.primary }]}
+            >
+              <Plus size={18} color={tokens.primaryForeground} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => setActionsSheetVisible(true)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Finance quick actions"
+              style={[styles.iconBtn, { backgroundColor: tokens.card, borderColor: tokens.border }]}
+            >
+              <MoreHorizontal size={16} color={tokens.foreground} />
+            </Pressable>
           </View>
-        ) : (
-          <ScrollView
-            contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
-            showsVerticalScrollIndicator={false}
+        }
+      />
+
+      <View style={[styles.tabBar, { borderBottomColor: tokens.border }]}>
+        {HUB_TABS.map((tab) => {
+          const active = activeTab === tab.key;
+          const badge = tab.key === 'activity' ? needsReviewCount : 0;
+          return (
+            <Pressable
+              key={tab.key}
+              onPress={() => {
+                void Haptics.selectionAsync().catch(() => undefined);
+                setActiveTab(tab.key);
+              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              style={styles.tabItem}
+            >
+              <View style={styles.tabLabelRow}>
+                <Text
+                  style={[
+                    styles.tabLabel,
+                    {
+                      color: active ? tokens.foreground : tokens.mutedForeground,
+                      fontWeight: active ? '700' : '500',
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tab.label}
+                </Text>
+                {badge > 0 ? (
+                  <View style={[styles.tabBadge, { backgroundColor: `${tokens.warning}26` }]}>
+                    <Text style={[styles.tabBadgeText, { color: tokens.warning }]}>{badge}</Text>
+                  </View>
+                ) : null}
+              </View>
+              {active ? (
+                <View style={[styles.tabIndicator, { backgroundColor: tokens.primary }]} />
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {activeTab === 'activity' ? (
+        <View style={styles.activityWrap}>
+          <FinanceActivityTab
+            selectedMonthKey={overview.selectedMonthKey}
+            transactions={transactions}
+            categories={overview.categories}
+            accounts={overview.accounts}
+            reviewFilterSignal={reviewFilterSignal}
+            onSelectTransaction={openEditTransaction}
+            onAddTransaction={openNewTransaction}
             refreshControl={refreshControl}
-          >
-            {activeTab === 'overview' ? (
-              <FinanceOverviewTab
-                selectedMonthKey={overview.selectedMonthKey}
-                safeToSpend={overview.safeToSpend}
-                monthlySummary={overview.monthlySummary}
-                accounts={overview.accounts}
-                categories={overview.categories}
-                transactions={transactions}
-                creditCardStatements={creditCardStatements}
-                recentTransactions={overview.recentTransactions}
-                onAddTransaction={openNewTransaction}
-                onOpenReceiptScanner={() => setScannerVisible(true)}
-                onOpenSmsImport={() => setSmsSheetVisible(true)}
-                onOpenAskAi={() => setAskAiVisible(true)}
-                onOpenBudgetSheet={() => setBudgetSheetVisible(true)}
-                onSelectTransaction={openEditTransaction}
-                onViewAllActivity={() => setActiveTab('activity')}
-              />
-            ) : null}
+            bottomPadding={bottomPadding}
+          />
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={refreshControl}
+        >
+          {activeTab === 'overview' ? (
+            <FinanceOverviewTab
+              selectedMonthKey={overview.selectedMonthKey}
+              safeToSpend={overview.safeToSpend}
+              monthlySummary={overview.monthlySummary}
+              netWorth={overview.netWorth}
+              upcomingObligations={upcoming30d}
+              needsReviewCount={needsReviewCount}
+              accounts={overview.accounts}
+              categories={overview.categories}
+              transactions={transactions}
+              creditCardStatements={creditCardStatements}
+              recentTransactions={overview.recentTransactions}
+              onAddTransaction={openNewTransaction}
+              onOpenBudgetSheet={() => setBudgetSheetVisible(true)}
+              onSelectTransaction={openEditTransaction}
+              onViewAllActivity={() => setActiveTab('activity')}
+              onOpenAccountsTab={() => setActiveTab('accounts')}
+              onOpenBillsTab={() => setActiveTab('trackers')}
+              onReviewPending={handleOpenReviewInActivity}
+            />
+          ) : null}
 
-            {activeTab === 'accounts' ? (
-              <FinanceAccountsTab
-                accounts={overview.accounts}
-                transactions={transactions}
-                creditCardStatements={creditCardStatements}
-                netWorth={overview.netWorth}
-              />
-            ) : null}
+          {activeTab === 'accounts' ? (
+            <FinanceAccountsTab
+              accounts={overview.accounts}
+              transactions={transactions}
+              creditCardStatements={creditCardStatements}
+              netWorth={overview.netWorth}
+            />
+          ) : null}
 
-            {activeTab === 'trackers' ? (
-              <FinanceTrackersTab
-                selectedMonthKey={overview.selectedMonthKey}
-                recurringBills={recurringBills}
-                emiTrackers={emiTrackers}
-                sipPlans={sipPlans}
-                commitments={commitments}
-                debtRecords={debtRecords}
-                transactions={transactions}
-              />
-            ) : null}
-          </ScrollView>
-        )}
+          {activeTab === 'trackers' ? (
+            <FinanceTrackersTab
+              selectedMonthKey={overview.selectedMonthKey}
+              recurringBills={recurringBills}
+              emiTrackers={emiTrackers}
+              sipPlans={sipPlans}
+              commitments={commitments}
+              debtRecords={debtRecords}
+              transactions={transactions}
+              upcomingObligations={upcoming30d}
+            />
+          ) : null}
+        </ScrollView>
+      )}
 
-        <AddTransactionSheet
-          visible={txSheetVisible}
-          onClose={() => setTxSheetVisible(false)}
-          editingTransaction={editingTx}
-        />
+      <FinanceQuickActionsSheet
+        visible={actionsSheetVisible}
+        onClose={() => setActionsSheetVisible(false)}
+        onAddTransaction={openNewTransaction}
+        onOpenReceiptScanner={() => setScannerVisible(true)}
+        onOpenSmsImport={() => setSmsSheetVisible(true)}
+        onOpenBudgetSheet={() => setBudgetSheetVisible(true)}
+        onOpenAskAi={() => setAskAiVisible(true)}
+      />
 
-        <MonthlyBudgetSheet
-          visible={budgetSheetVisible}
-          onClose={() => setBudgetSheetVisible(false)}
-          monthKey={overview.selectedMonthKey}
-        />
+      <AddTransactionSheet
+        visible={txSheetVisible}
+        onClose={() => setTxSheetVisible(false)}
+        editingTransaction={editingTx}
+      />
 
-        <AskFinancesSheet
-          visible={askAiVisible}
-          onClose={() => setAskAiVisible(false)}
-          selectedMonthKey={overview.selectedMonthKey}
-          monthlySummary={overview.monthlySummary}
-          netWorth={overview.netWorth}
-        />
+      <MonthlyBudgetSheet
+        visible={budgetSheetVisible}
+        onClose={() => setBudgetSheetVisible(false)}
+        monthKey={overview.selectedMonthKey}
+      />
 
-        <ReceiptCameraScanner
-          visible={scannerVisible}
-          onClose={() => setScannerVisible(false)}
-        />
+      <AskFinancesSheet
+        visible={askAiVisible}
+        onClose={() => setAskAiVisible(false)}
+        selectedMonthKey={overview.selectedMonthKey}
+        monthlySummary={overview.monthlySummary}
+        netWorth={overview.netWorth}
+      />
 
-        <SmsImportSheet
-          visible={smsSheetVisible}
-          onClose={() => setSmsSheetVisible(false)}
-        />
-        </SafeAreaView>
-      </AmbientCanvas>
+      <ReceiptCameraScanner
+        visible={scannerVisible}
+        onClose={() => setScannerVisible(false)}
+      />
+
+      <SmsImportSheet
+        visible={smsSheetVisible}
+        onClose={() => setSmsSheetVisible(false)}
+      />
+    </SafeAreaView>
+  );
+}
+
+export default function FinanceTabScreen(): React.JSX.Element {
+  return (
+    <BiometricFinanceGate>
+      <FinancePrivacyProvider>
+        <FinanceScreenBody />
+      </FinancePrivacyProvider>
     </BiometricFinanceGate>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   monthPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
     borderWidth: 1,
     borderRadius: RADII.full,
-    paddingHorizontal: 10,
-    height: 36,
+    paddingHorizontal: 8,
+    height: 34,
   },
-  monthText: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  monthText: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  iconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: RADII.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   addBtn: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     borderRadius: RADII.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabBar: {
-    borderBottomWidth: 1,
-    paddingBottom: SPACING.sm,
-  },
-  tabRow: {
+    flexDirection: 'row',
+    borderBottomWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: SPACING.pagePadding,
-    gap: SPACING.xs + 2,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 6,
+    paddingBottom: 10,
+    position: 'relative',
+  },
+  tabLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  tabLabel: {
+    fontSize: 13,
+  },
+  tabBadge: {
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: RADII.full,
+  },
+  tabBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  tabIndicator: {
+    position: 'absolute',
+    left: 10,
+    right: 10,
+    bottom: 0,
+    height: 2,
+    borderRadius: 2,
   },
   activityWrap: {
     flex: 1,
