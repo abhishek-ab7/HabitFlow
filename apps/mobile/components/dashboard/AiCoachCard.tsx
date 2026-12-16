@@ -145,9 +145,11 @@ export function AiCoachCard({
   }, [sensory, fetchBriefing]);
 
   return (
-    <Card style={styles.card}>
+    <Card surface="card" domain="ai" style={styles.card}>
       <SectionHeader
         title="AI Coach Briefing"
+        domain="ai"
+        icon={<Sparkles size={17} color={tokens.primary} />}
         subtitle={fromCache ? 'Cached offline in SQLite' : 'Personalized for today'}
         action={
           <Pressable

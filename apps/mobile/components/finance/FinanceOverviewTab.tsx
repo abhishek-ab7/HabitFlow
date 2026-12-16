@@ -59,7 +59,7 @@ export function FinanceOverviewTab({
   onSelectTransaction,
   onViewAllActivity,
 }: FinanceOverviewTabProps): React.JSX.Element {
-  const { tokens } = useAppTheme();
+  const { tokens, material } = useAppTheme();
   const todayIso = getIstIsoDate();
 
   const budgetRatio =
@@ -110,7 +110,7 @@ export function FinanceOverviewTab({
 
   return (
     <View style={styles.container}>
-      <Card elevated style={styles.heroCard}>
+      <Card surface="hero" domain="finance" style={styles.heroCard}>
         <View style={styles.heroTopRow}>
           <View style={styles.heroLabelRow}>
             <Wallet size={16} color={tokens.primary} />
@@ -155,8 +155,9 @@ export function FinanceOverviewTab({
               style={({ pressed }) => [
                 styles.quickPill,
                 {
-                  backgroundColor: item.primary ? tokens.primary : tokens.card,
-                  borderColor: item.primary ? tokens.primary : tokens.border,
+                  borderRadius: material.radii.button,
+                  backgroundColor: item.primary ? tokens.primary : material.surfaces.card.backgroundColor,
+                  borderColor: item.primary ? tokens.primary : material.surfaces.card.borderColor,
                   opacity: pressed ? 0.85 : 1,
                 },
               ]}
@@ -181,7 +182,7 @@ export function FinanceOverviewTab({
 
       <OverviewMetricCards monthlySummary={monthlySummary} cardOverview={cardOverview} />
 
-      <Card style={styles.sectionCard}>
+      <Card surface="card" domain="finance" style={styles.sectionCard}>
         <SectionHeader
           title="Monthly Budget"
           subtitle={
@@ -209,7 +210,7 @@ export function FinanceOverviewTab({
         ) : null}
       </Card>
 
-      <Card style={styles.sectionCard}>
+      <Card surface="card" domain="finance" style={styles.sectionCard}>
         <SectionHeader
           title="Recent Activity"
           subtitle={`${recentTransactions.length} entries in ${selectedMonthKey}`}

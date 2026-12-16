@@ -63,9 +63,11 @@ export function TodayHabitsCard({
   );
 
   return (
-    <Card style={styles.card}>
+    <Card surface="card" domain="habits" style={styles.card}>
       <SectionHeader
         title="Today's Habits"
+        domain="habits"
+        icon={<CheckSquare size={17} color={tokens.success} />}
         subtitle={
           totalActive > 0
             ? `${completedSet.size} of ${totalActive} completed`

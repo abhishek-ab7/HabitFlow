@@ -15,7 +15,7 @@ import {
 } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../theme/ThemeProvider';
-import { Button, Card, Chip, EmptyState, ScreenHeader, SectionHeader } from '../components/ui';
+import { AmbientCanvas, Button, Card, Chip, EmptyState, ScreenHeader, SectionHeader } from '../components/ui';
 import {
   buildEveningBriefSnapshot,
   buildMorningBriefSnapshot,
@@ -68,12 +68,14 @@ export default function DailyBriefScreen(): React.JSX.Element {
   );
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top', 'bottom']}>
-      <ScreenHeader
-        title="Daily Brief"
-        subtitle={mode === 'morning' ? 'Morning Plan · Safe-Spend & Top 3 MITs' : 'Evening 30-Sec Wrap-Up'}
-        showBack
-      />
+    <AmbientCanvas domain="ai">
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <ScreenHeader
+          title="Daily Brief"
+          domain="ai"
+          subtitle={mode === 'morning' ? 'Morning Plan · Safe-Spend & Top 3 MITs' : 'Evening 30-Sec Wrap-Up'}
+          showBack
+        />
 
       <View style={styles.switchRow}>
         <Chip
@@ -93,7 +95,7 @@ export default function DailyBriefScreen(): React.JSX.Element {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {mode === 'morning' ? (
           <>
-            <Card elevated style={styles.card}>
+            <Card surface="hero" domain="finance" style={styles.card}>
               <SectionHeader title="Safe-to-Spend Today" subtitle={`${finOverview.safeToSpend.remainingDaysInMonth}d left in ${monthKey}`} />
               <Text style={[styles.heroAmount, { color: tokens.foreground }]}>
                 ₹{Math.round(finOverview.safeToSpend.safeToSpendDaily).toLocaleString('en-IN')}
@@ -103,7 +105,7 @@ export default function DailyBriefScreen(): React.JSX.Element {
               </Text>
             </Card>
 
-            <Card style={styles.card}>
+            <Card surface="card" domain="finance" style={styles.card}>
               <SectionHeader title="Due Within 3 Days" subtitle={`${morning.dueBills.length + morning.dueEmis.length} upcoming`} />
               {morning.dueBills.length === 0 && morning.dueEmis.length === 0 ? (
                 <Text style={[styles.meta, { color: tokens.mutedForeground }]}>No bills or EMIs due in the next 3 days.</Text>
@@ -129,7 +131,7 @@ export default function DailyBriefScreen(): React.JSX.Element {
               )}
             </Card>
 
-            <Card style={styles.card}>
+            <Card surface="card" domain="tasks" style={styles.card}>
               <SectionHeader title="Top 3 MITs" subtitle="Highest-leverage tasks today" />
               {morning.topMits.length === 0 ? (
                 <EmptyState icon={<Check size={22} color={tokens.success} />} title="Inbox clear" subtitle="No pending tasks right now." />
@@ -152,7 +154,7 @@ export default function DailyBriefScreen(): React.JSX.Element {
           </>
         ) : (
           <>
-            <Card style={styles.card}>
+            <Card surface="card" domain="finance" style={styles.card}>
               <SectionHeader title="Pending Expense Review" subtitle={`${evening.pendingReviewTxs.length} unreviewed`} />
               {evening.pendingReviewTxs.length === 0 ? (
                 <Text style={[styles.meta, { color: tokens.mutedForeground }]}>All SMS/UPI/Widget transactions reviewed.</Text>
@@ -172,7 +174,7 @@ export default function DailyBriefScreen(): React.JSX.Element {
               )}
             </Card>
 
-            <Card style={styles.card}>
+            <Card surface="card" domain="habits" style={styles.card}>
               <SectionHeader title="Remaining Habits Today" subtitle={`${evening.remainingHabits.length} left`} />
               {evening.remainingHabits.length === 0 ? (
                 <Text style={[styles.meta, { color: tokens.success }]}>All habits completed for today!</Text>
@@ -196,7 +198,7 @@ export default function DailyBriefScreen(): React.JSX.Element {
               )}
             </Card>
 
-            <Card style={styles.card}>
+            <Card surface="card" domain="habits" style={styles.card}>
               <SectionHeader title="Quick Mood Check-In" subtitle={evening.hasMoodToday ? 'Logged today ✓' : '1 tap to finish your day'} />
               <View style={styles.moodRow}>
                 {MOODS.map((m) => (
@@ -214,7 +216,8 @@ export default function DailyBriefScreen(): React.JSX.Element {
           </>
         )}
       </ScrollView>
-    </SafeAreaView>
+      </SafeAreaView>
+    </AmbientCanvas>
   );
 }
 

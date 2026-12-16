@@ -39,7 +39,7 @@ export function FitnessAnalyticsTab({ snapshot }: FitnessAnalyticsTabProps): Rea
 
   return (
     <View style={styles.container}>
-      <Card elevated style={styles.cardGap}>
+      <Card surface="hero" domain="fitness" style={styles.cardGap}>
         <View style={styles.kpiRow}>
           <View style={styles.kpiBox}>
             <Text style={[styles.kpiLabel, { color: tokens.mutedForeground }]}>7d Rolling Weight</Text>
@@ -77,7 +77,7 @@ export function FitnessAnalyticsTab({ snapshot }: FitnessAnalyticsTabProps): Rea
         />
       </Card>
 
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="fitness" style={styles.cardGap}>
         <SectionHeader
           title="7-Day Rolling Weight Trend"
           subtitle="Smoothed body-weight trajectory (kg)"
@@ -90,7 +90,7 @@ export function FitnessAnalyticsTab({ snapshot }: FitnessAnalyticsTabProps): Rea
         />
       </Card>
 
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="fitness" style={styles.cardGap}>
         <SectionHeader
           title="Daily Fuel Adherence"
           subtitle={
@@ -120,7 +120,7 @@ export function FitnessAnalyticsTab({ snapshot }: FitnessAnalyticsTabProps): Rea
         />
       </Card>
 
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="fitness" style={styles.cardGap}>
         <SectionHeader
           title="Workout Mix & Supplement ROI"
           subtitle={`Junk-free streak: ${fitness.junkFreeStreakDays}d · Avg steps: ${Math.round(fitness.avgSteps)}`}

@@ -12,6 +12,7 @@ import {
   Wallet,
 } from 'lucide-react-native';
 import { usePlatform, useUserSettingsStore } from '@habitflow/controllers';
+import { hexWithAlpha } from '../../theme/material-engine';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { MoreSheet } from '../../components/MoreSheet';
 import { PomodoroFloatingHost } from '../../components/pomodoro';
@@ -26,11 +27,30 @@ interface NavSlotProps {
 }
 
 function NavSlot({ label, active, icon: Icon, onPress }: NavSlotProps) {
-  const { tokens } = useAppTheme();
+  const { tokens, material, isDark } = useAppTheme();
   const color = active ? tokens.primary : tokens.mutedForeground;
+  const activeBg = hexWithAlpha(tokens.primary, isDark ? 0.22 : 0.14);
+  const pillRadius =
+    material.styleId === 'precision-craft'
+      ? 8
+      : material.radii.chip === 9999
+        ? 9999
+        : 12;
+
   return (
-    <Pressable onPress={onPress} style={styles.slot} accessibilityRole="tab" accessibilityState={{ selected: active }}>
-      <View style={[styles.slotInner, active ? { backgroundColor: tokens.accent } : null]}>
+    <Pressable
+      onPress={onPress}
+      style={styles.slot}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
+    >
+      <View
+        style={[
+          styles.slotInner,
+          { borderRadius: pillRadius },
+          active ? { backgroundColor: activeBg } : null,
+        ]}
+      >
         <Icon size={20} color={color} strokeWidth={active ? 2.4 : 2} />
         <Text style={[styles.slotLabel, { color }]} numberOfLines={1}>
           {label}
@@ -44,7 +64,7 @@ export default function TabsLayout(): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const { tokens } = useAppTheme();
+  const { tokens, material } = useAppTheme();
   const { sensory } = usePlatform();
   const [moreOpen, setMoreOpen] = useState(false);
 
@@ -86,6 +106,9 @@ export default function TabsLayout(): React.JSX.Element {
     pathname === '/settings' ||
     pathname === '/sync-status';
 
+  const chromeSpec = material.surfaces.chrome;
+  const isFloatingDock = material.floatingTabBar;
+
   return (
     <SwipeableTabShell
       onSwipeNext={() => handleSwipe(1)}
@@ -98,79 +121,108 @@ export default function TabsLayout(): React.JSX.Element {
         }}
         tabBar={() => (
           <View
-            style={[
-              styles.barOuter,
-              {
-                backgroundColor: tokens.card,
-                borderTopColor: tokens.border,
-                paddingBottom: Math.max(insets.bottom, 8),
-              },
-            ]}
-          >
-            <View style={styles.barRow}>
-              <NavSlot
-                label="Home"
-                active={isHome}
-                icon={LayoutDashboard}
-                onPress={() => router.replace('/(tabs)')}
-              />
-
-              {vis.showFitness ? (
-                <NavSlot
-                  label="Fitness"
-                  active={isSlot2Active}
-                  icon={Dumbbell}
-                  onPress={() => router.replace('/(tabs)/fitness')}
-                />
-              ) : (
-                <NavSlot
-                  label="Habits"
-                  active={isSlot2Active}
-                  icon={CheckSquare}
-                  onPress={() => router.replace('/(tabs)/habits')}
-                />
-              )}
-
-              <View style={styles.fabSlot}>
-                <Pressable
-                  onPress={() => router.push('/capture')}
-                  accessibilityRole="button"
-                  accessibilityLabel="Quick Capture"
-                  style={[
-                    styles.fab,
+            pointerEvents="box-none"
+            style={
+              isFloatingDock
+                ? [
+                    styles.floatingHost,
                     {
-                      backgroundColor: tokens.primary,
-                      borderColor: tokens.background,
+                      backgroundColor: tokens.background,
+                      paddingBottom: Math.max(insets.bottom, 8) + 4,
                     },
+                  ]
+                : undefined
+            }
+          >
+            <View
+              style={[
+                isFloatingDock ? styles.barFloating : styles.barDocked,
+                {
+                  backgroundColor: chromeSpec.backgroundColor,
+                  borderColor: chromeSpec.borderColor,
+                  elevation: chromeSpec.elevation,
+                  ...(isFloatingDock
+                    ? { borderRadius: material.radii.chrome }
+                    : { paddingBottom: Math.max(insets.bottom, 8) }),
+                },
+              ]}
+            >
+              {material.specular.enabled ? (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.specularRim,
+                    { backgroundColor: material.specular.chromeRimColor },
                   ]}
-                >
-                  <Plus size={26} color={tokens.primaryForeground} strokeWidth={2.6} />
-                </Pressable>
-                <Text style={[styles.fabLabel, { color: tokens.mutedForeground }]}>Capture</Text>
+                />
+              ) : null}
+
+              <View style={styles.barRow}>
+                <NavSlot
+                  label="Home"
+                  active={isHome}
+                  icon={LayoutDashboard}
+                  onPress={() => router.replace('/(tabs)')}
+                />
+
+                {vis.showFitness ? (
+                  <NavSlot
+                    label="Fitness"
+                    active={isSlot2Active}
+                    icon={Dumbbell}
+                    onPress={() => router.replace('/(tabs)/fitness')}
+                  />
+                ) : (
+                  <NavSlot
+                    label="Habits"
+                    active={isSlot2Active}
+                    icon={CheckSquare}
+                    onPress={() => router.replace('/(tabs)/habits')}
+                  />
+                )}
+
+                <View style={styles.fabSlot}>
+                  <Pressable
+                    onPress={() => router.push('/capture')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Quick Capture"
+                    style={[
+                      styles.fab,
+                      {
+                        backgroundColor: tokens.primary,
+                        borderColor: tokens.background,
+                        shadowColor: tokens.primary,
+                      },
+                    ]}
+                  >
+                    <Plus size={26} color={tokens.primaryForeground} strokeWidth={2.6} />
+                  </Pressable>
+                  <Text style={[styles.fabLabel, { color: tokens.mutedForeground }]}>Capture</Text>
+                </View>
+
+                {vis.showFinance ? (
+                  <NavSlot
+                    label="Finance"
+                    active={isSlot4Active}
+                    icon={Wallet}
+                    onPress={() => router.replace('/(tabs)/finance')}
+                  />
+                ) : (
+                  <NavSlot
+                    label="Analytics"
+                    active={isSlot4Active}
+                    icon={BarChart3}
+                    onPress={() => router.replace('/(tabs)/analytics')}
+                  />
+                )}
+
+                <NavSlot
+                  label="More"
+                  active={isMoreActive}
+                  icon={LayoutGrid}
+                  onPress={() => setMoreOpen(true)}
+                />
               </View>
-
-              {vis.showFinance ? (
-                <NavSlot
-                  label="Finance"
-                  active={isSlot4Active}
-                  icon={Wallet}
-                  onPress={() => router.replace('/(tabs)/finance')}
-                />
-              ) : (
-                <NavSlot
-                  label="Analytics"
-                  active={isSlot4Active}
-                  icon={BarChart3}
-                  onPress={() => router.replace('/(tabs)/analytics')}
-                />
-              )}
-
-              <NavSlot
-                label="More"
-                active={isMoreActive}
-                icon={LayoutGrid}
-                onPress={() => setMoreOpen(true)}
-              />
             </View>
           </View>
         )}
@@ -190,10 +242,29 @@ export default function TabsLayout(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  barOuter: {
+  floatingHost: {
+    paddingHorizontal: 14,
+    paddingTop: 4,
+  },
+  barFloating: {
+    borderWidth: 1,
+    paddingTop: 6,
+    paddingBottom: 6,
+    position: 'relative',
+    overflow: 'visible',
+  },
+  barDocked: {
     borderTopWidth: 1,
     paddingTop: 6,
-    elevation: 12,
+    position: 'relative',
+  },
+  specularRim: {
+    position: 'absolute',
+    top: 0,
+    left: 16,
+    right: 16,
+    height: 1,
+    zIndex: 2,
   },
   barRow: {
     flexDirection: 'row',
@@ -213,7 +284,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 5,
     paddingHorizontal: 10,
-    borderRadius: 12,
     gap: 3,
   },
   slotLabel: {
@@ -237,6 +307,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.28,
+    shadowRadius: 8,
   },
   fabLabel: {
     fontSize: 10,

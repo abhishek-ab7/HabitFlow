@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { RADII, SPACING } from '@habitflow/ui-tokens';
+import { SPACING, type DomainKey } from '@habitflow/ui-tokens';
+import { hexWithAlpha } from '../../theme/material-engine';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button, type ButtonVariant } from './Button';
 
@@ -8,6 +9,7 @@ export interface EmptyStateProps {
   icon: React.ReactNode;
   title: string;
   subtitle?: string;
+  domain?: DomainKey;
   ctaLabel?: string;
   onCtaPress?: () => void;
   ctaVariant?: ButtonVariant;
@@ -18,12 +20,14 @@ export function EmptyState({
   icon,
   title,
   subtitle,
+  domain,
   ctaLabel,
   onCtaPress,
   ctaVariant = 'primary',
   style,
 }: EmptyStateProps): React.JSX.Element {
-  const { tokens } = useAppTheme();
+  const { tokens, material, domainAccents, isDark } = useAppTheme();
+  const domainAccent = domain ? domainAccents[domain] : undefined;
 
   return (
     <View style={[styles.container, style]}>
@@ -31,8 +35,13 @@ export function EmptyState({
         style={[
           styles.iconBadge,
           {
-            backgroundColor: tokens.cardElevated,
-            borderColor: tokens.border,
+            borderRadius: material.radii.card,
+            backgroundColor: domainAccent
+              ? hexWithAlpha(domainAccent, isDark ? 0.16 : 0.1)
+              : material.surfaces.card.backgroundColor,
+            borderColor: domainAccent
+              ? hexWithAlpha(domainAccent, isDark ? 0.34 : 0.24)
+              : material.surfaces.card.borderColor,
           },
         ]}
       >
@@ -67,7 +76,6 @@ const styles = StyleSheet.create({
   iconBadge: {
     width: 56,
     height: 56,
-    borderRadius: RADII.xl,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

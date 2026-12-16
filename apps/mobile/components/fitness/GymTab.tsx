@@ -126,7 +126,7 @@ export function GymTab(): React.JSX.Element {
 
   return (
     <View style={styles.container}>
-      <Card style={styles.cardGap}>
+      <Card surface="hero" domain="fitness" style={styles.cardGap}>
         <SectionHeader
           title="Active Workout Session"
           subtitle={isRestRunning ? `Rest timer: ${formatPomodoroTime(timeLeft)}` : 'Choose split & log sets'}
@@ -246,7 +246,7 @@ export function GymTab(): React.JSX.Element {
         </View>
       </Card>
 
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="fitness" style={styles.cardGap}>
         <SectionHeader
           title={`Recent Workouts (${workoutSessions.length})`}
           subtitle="Synced workout history"

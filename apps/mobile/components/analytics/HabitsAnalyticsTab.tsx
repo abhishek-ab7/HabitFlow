@@ -52,7 +52,7 @@ export function HabitsAnalyticsTab({ snapshot }: HabitsAnalyticsTabProps): React
 
   return (
     <View style={styles.container}>
-      <Card elevated style={styles.cardGap}>
+      <Card surface="hero" domain="habits" style={styles.cardGap}>
         <View style={styles.kpiRow}>
           <View style={styles.kpiBox}>
             <Text style={[styles.kpiLabel, { color: tokens.mutedForeground }]}>Consistency</Text>
@@ -90,7 +90,7 @@ export function HabitsAnalyticsTab({ snapshot }: HabitsAnalyticsTabProps): React
         />
       </Card>
 
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="habits" style={styles.cardGap}>
         <SectionHeader
           title="30-Day Activity Heatmap"
           subtitle="Daily habit check-in intensity across the last 30 days"
@@ -126,7 +126,7 @@ export function HabitsAnalyticsTab({ snapshot }: HabitsAnalyticsTabProps): React
         )}
       </Card>
 
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="habits" style={styles.cardGap}>
         <SectionHeader
           title="Category Consistency (%)"
           subtitle="Completion rate by habit category"
@@ -140,7 +140,7 @@ export function HabitsAnalyticsTab({ snapshot }: HabitsAnalyticsTabProps): React
         />
       </Card>
 
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="habits" style={styles.cardGap}>
         <SectionHeader
           title="Top Habit Streaks"
           subtitle={`${slice.completedTasksCount} tasks done · ${slice.onTrackGoalsCount}/${slice.activeGoalsCount} goals on track`}

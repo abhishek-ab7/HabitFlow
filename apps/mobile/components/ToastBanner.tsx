@@ -5,7 +5,10 @@ import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react-
 import { useToastStore, type ToastMessage } from '../adapters/android-notifier';
 import { useAppTheme } from '../theme/ThemeProvider';
 
-function resolveToastAccent(type: ToastMessage['type'], tokens: ReturnType<typeof useAppTheme>['tokens']): string {
+function resolveToastAccent(
+  type: ToastMessage['type'],
+  tokens: ReturnType<typeof useAppTheme>['tokens']
+): string {
   switch (type) {
     case 'success':
       return tokens.success;
@@ -36,10 +39,12 @@ function ToastIcon({ type, color }: { type: ToastMessage['type']; color: string 
 export function ToastBanner(): React.JSX.Element | null {
   const toasts = useToastStore((s) => s.toasts);
   const dismiss = useToastStore((s) => s.dismiss);
-  const { tokens } = useAppTheme();
+  const { tokens, material } = useAppTheme();
   const insets = useSafeAreaInsets();
 
   if (toasts.length === 0) return null;
+
+  const chromeSpec = material.surfaces.chrome;
 
   return (
     <View pointerEvents="box-none" style={[styles.container, { top: insets.top + 8 }]}>
@@ -53,12 +58,20 @@ export function ToastBanner(): React.JSX.Element | null {
             style={[
               styles.card,
               {
-                backgroundColor: tokens.cardElevated,
-                borderColor: tokens.border,
+                borderRadius: material.radii.card,
+                backgroundColor: chromeSpec.backgroundColor,
+                borderColor: chromeSpec.borderColor,
                 borderLeftColor: accentColor,
+                elevation: chromeSpec.elevation,
               },
             ]}
           >
+            {material.specular.enabled ? (
+              <View
+                pointerEvents="none"
+                style={[styles.specularRim, { backgroundColor: material.specular.chromeRimColor }]}
+              />
+            ) : null}
             <ToastIcon type={toast.type} color={accentColor} />
             <View style={styles.textWrap}>
               <Text style={[styles.message, { color: tokens.foreground }]} numberOfLines={2}>
@@ -70,7 +83,11 @@ export function ToastBanner(): React.JSX.Element | null {
                 </Text>
               ) : null}
             </View>
-            <Pressable onPress={() => dismiss(toast.id)} hitSlop={8} accessibilityLabel="Dismiss notification">
+            <Pressable
+              onPress={() => dismiss(toast.id)}
+              hitSlop={8}
+              accessibilityLabel="Dismiss notification"
+            >
               <X size={16} color={tokens.mutedForeground} />
             </Pressable>
           </Pressable>
@@ -94,10 +111,17 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 12,
     paddingHorizontal: 14,
-    borderRadius: 14,
     borderWidth: 1,
     borderLeftWidth: 4,
-    elevation: 6,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  specularRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
   },
   textWrap: {
     flex: 1,

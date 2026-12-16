@@ -22,7 +22,7 @@ import {
 } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../theme/ThemeProvider';
-import { Button, Card, ProgressBar, ScreenHeader, SectionHeader } from '../components/ui';
+import { AmbientCanvas, Button, Card, ProgressBar, ScreenHeader, SectionHeader } from '../components/ui';
 import { formatInr } from '../components/finance/finance-format';
 
 function buildOfflineFallback(
@@ -177,10 +177,16 @@ export default function WeeklyReviewScreen(): React.JSX.Element {
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
-      <ScreenHeader title="Sunday Weekly Reset" subtitle={`7-day Life OS review · ${todayIso}`} showBack />
-      <ScrollView contentContainerStyle={styles.content}>
-        <Card elevated style={styles.cardGap}>
+    <AmbientCanvas domain="analytics">
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <ScreenHeader
+          title="Sunday Weekly Reset"
+          domain="analytics"
+          subtitle={`7-day Life OS review · ${todayIso}`}
+          showBack
+        />
+        <ScrollView contentContainerStyle={styles.content}>
+          <Card surface="hero" domain="habits" style={styles.cardGap}>
           <SectionHeader
             title="Weekly Habit Pulse"
             subtitle={
@@ -192,7 +198,7 @@ export default function WeeklyReviewScreen(): React.JSX.Element {
           <ProgressBar label="7-Day Completion Rate" progress={habitStats.weeklyCompletionRate} tone="success" showPercentage />
         </Card>
 
-        <Card style={styles.cardGap}>
+        <Card surface="card" domain="finance" style={styles.cardGap}>
           <SectionHeader title="Truth 1 · Finance & Runway" subtitle={`${truths.truth1Finance.remainingDays} days left this month`} />
           <View style={styles.kpiRow}>
             <View style={styles.kpiBox}>
@@ -210,7 +216,7 @@ export default function WeeklyReviewScreen(): React.JSX.Element {
           </View>
         </Card>
 
-        <Card style={styles.cardGap}>
+        <Card surface="card" domain="fitness" style={styles.cardGap}>
           <SectionHeader title="Truth 2 · Body & Workouts" subtitle="7-day rolling weight, workouts & steps" />
           <View style={styles.kpiRow}>
             <View style={styles.kpiBox}>
@@ -232,7 +238,7 @@ export default function WeeklyReviewScreen(): React.JSX.Element {
           </View>
         </Card>
 
-        <Card style={styles.cardGap}>
+        <Card surface="card" domain="analytics" style={styles.cardGap}>
           <SectionHeader
             title="Truth 3 · Junk & Trigger Audit"
             subtitle={truths.truth3JunkTrigger.topTriggerLabel ? `Top trigger: ${truths.truth3JunkTrigger.topTriggerLabel}` : 'No dominant spend trigger detected'}
@@ -244,7 +250,7 @@ export default function WeeklyReviewScreen(): React.JSX.Element {
           </Text>
         </Card>
 
-        <Card elevated style={styles.cardGap}>
+        <Card surface="hero" domain="ai" style={styles.cardGap}>
           <SectionHeader
             title="AI Root-Cause & Proposals"
             subtitle="Generate personalized Sunday Reset recommendations"
@@ -288,7 +294,8 @@ export default function WeeklyReviewScreen(): React.JSX.Element {
           ) : null}
         </Card>
       </ScrollView>
-    </SafeAreaView>
+      </SafeAreaView>
+    </AmbientCanvas>
   );
 }
 

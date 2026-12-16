@@ -66,7 +66,7 @@ export function FuelTab(): React.JSX.Element {
       </View>
 
       {/* Macros + Low Energy Mode */}
-      <Card style={styles.cardGap}>
+      <Card surface="hero" domain="fitness" style={styles.cardGap}>
         <View style={styles.rowBetween}>
           <View style={styles.rowCenter}>
             <Flame size={18} color={tokens.warning} />
@@ -115,7 +115,7 @@ export function FuelTab(): React.JSX.Element {
       </Card>
 
       {/* Hydration Quick-Add */}
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="fitness" style={styles.cardGap}>
         <View style={styles.rowBetween}>
           <View style={styles.rowCenter}>
             <Droplets size={18} color={tokens.info} />
@@ -155,7 +155,7 @@ export function FuelTab(): React.JSX.Element {
       />
 
       {/* Pinned Indian Staples + Custom Meal */}
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="fitness" style={styles.cardGap}>
         <SectionHeader
           title="1-Tap Indian Staples"
           subtitle="Tap to log instantly or add a custom meal"
@@ -209,7 +209,7 @@ export function FuelTab(): React.JSX.Element {
       </Card>
 
       {/* Today's Logged Meals */}
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="fitness" style={styles.cardGap}>
         <SectionHeader
           title={`Today's Meals (${ctrl.dayMeals.length})`}
           subtitle={

@@ -71,7 +71,7 @@ export function BioCheckInCard({
   };
 
   return (
-    <Card style={styles.cardGap}>
+    <Card surface="card" domain="fitness" style={styles.cardGap}>
       <SectionHeader
         title="Quick Bio Check-in"
         subtitle={

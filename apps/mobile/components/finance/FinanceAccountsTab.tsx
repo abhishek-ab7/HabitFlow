@@ -197,7 +197,7 @@ export function FinanceAccountsTab({
   return (
     <View style={styles.container}>
       {actionToolbar}
-      <Card elevated style={styles.summaryCard}>
+      <Card surface="hero" domain="finance" style={styles.summaryCard}>
         <View style={styles.summaryRow}>
           <View style={styles.summaryCol}>
             <Text style={[styles.summaryLabel, { color: tokens.mutedForeground }]}>Liquid Assets</Text>
@@ -225,7 +225,7 @@ export function FinanceAccountsTab({
         subtitle={`${standardAccounts.length} active account${standardAccounts.length === 1 ? '' : 's'}`}
       />
       {standardAccounts.map((acc) => (
-        <Card key={acc.id} onPress={() => openEditAccount(acc)} style={styles.accountCard}>
+        <Card key={acc.id} surface="card" domain="finance" onPress={() => openEditAccount(acc)} style={styles.accountCard}>
           <View style={styles.accountRow}>
             <View style={[styles.iconBox, { backgroundColor: tokens.muted }]}>
               <AccountTypeIcon type={acc.type} color={tokens.primary} />

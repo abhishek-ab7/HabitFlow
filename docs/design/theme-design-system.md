@@ -1,7 +1,7 @@
 # HabitFlow Multi-Material Theme & UI/UX Design System
 
-**Status:** Validated Design Specification  
-**Scope:** Web-first overhaul (`apps/web`) with shared token parity in `@habitflow/ui-tokens` (`packages/ui-tokens`) for `apps/mobile` compatibility  
+**Status:** Validated Design Specification (Web + Android Mobile Parity)  
+**Scope:** Full overhaul across Web (`apps/web`) and Android Mobile (`apps/mobile`), backed by shared tokens in `@habitflow/ui-tokens` (`packages/ui-tokens`) and persistence in `@habitflow/controllers` (`packages/controllers`)  
 **Date:** 2026-12-16  
 
 ---
@@ -14,10 +14,9 @@
 - **Key Constraints & Non-Functional Requirements:**
   - **Performance (60fps+ Smart Glass Budget):** Real GPU `backdrop-filter` is strictly limited to floating chrome (Header, MobileNav, Modals, Popovers, Quick Capture, Floating AI Coach — max 2–4 simultaneous active layers). Scrolling content cards use GPU-cheap layered translucent/satin fills, specular rim highlights, and static CSS ambient canvas meshes (zero JS animation loops). Zero-FOUC load via the `beforeInteractive` init script in `apps/web/src/app/layout.tsx`.
   - **Accessibility & Contrast:** Minimum WCAG AA contrast (4.5:1 text / 3:1 interactive controls) in both Light & Dark modes across all 4 Material Styles × 10 palettes, plus automatic `@media (prefers-reduced-transparency: reduce)` and `@media (prefers-reduced-motion: reduce)` fallbacks and a manual Settings performance/effects toggle.
-  - **Cross-App Compatibility:** `@habitflow/ui-tokens` stays strictly backward-compatible so `apps/mobile` compiles cleanly and inherits all 10 palettes without breaking.
+- **Cross-App Compatibility:** `@habitflow/ui-tokens` serves both `apps/web` (OKLCH CSS custom properties) and `apps/mobile` (`oklchToHex` via `resolveNativeTheme`), while `packages/controllers` persists `themeId`, `designStyle`, `accentId`, `mode`, and `reducedEffects` cleanly.
 - **Explicit Non-Goals:**
-  - No native Android blur/card redesign inside `apps/mobile` in this pass (Web-first, shared tokens remain synced).
-  - No Supabase database schema migrations or backend API changes (appearance preferences remain instant client-side `localStorage` with zero-FOUC hydration).
+  - No Supabase database schema migrations or backend API changes (appearance preferences remain instant client-side `localStorage` on web with zero-FOUC hydration and SQLite/Async KV on mobile).
   - No functional or business-logic changes to Habits, Finance, Fitness, Tasks, Goals, or Analytics calculations — pure UI/UX, theming, and visual craft.
 
 ---
@@ -167,3 +166,16 @@ Each domain binds a semantic `--domain-accent` token (harmonized for both Light 
    - Update `apps/web/src/providers/__tests__/theme-provider.test.tsx` to cover `designStyle`, `applySignatureTheme`, `reducedEffects`, DOM attributes (`data-style`, `data-theme`, `data-accent`, `data-effects`), storage persistence, and legacy migration.
 2. **Static & Build Gates:** Run `npm run typecheck`, `npm run lint`, `npm run test`, and `npm run build:web` to confirm both `apps/web` and `apps/mobile` remain error-free.
 3. **Live Visual Verification:** Inspect the running web app in the browser across **both Light and Dark modes** and **all 4 Material Styles** (Dashboard, Habits, Finance, Fitness, Settings Theme Studio, and Header Quick Picker) to verify contrast, card identity, chrome blur budget, and layout polish.
+
+---
+
+## 9. Android Mobile Parity Architecture (`apps/mobile` + `@habitflow/controllers`)
+
+- **Shared Persistence (`packages/controllers/src/stores/user-settings-store.ts`):**
+  - Persists `habitflow_theme_id` (default `'glacier-prism'`), `habitflow_design_style` (default `'liquid-glass'`), `habitflow_accent_id` (default `'theme'`, supporting all 11 accent overrides while keeping legacy Supabase `UserSettings.accent` constrained to `'mint' | 'cobalt' | 'forest' | 'ink'`), `habitflow_theme_mode` (`'light' | 'dark' | 'system'`), and `habitflow_reduced_effects`.
+- **Native Multi-Material Engine (`apps/mobile/theme/material-engine.ts` + `ThemeProvider.tsx`):**
+  - Pure-TypeScript `resolveMaterialRecipe()` translates all 4 Material Styles (`liquid-glass`, `frosted-aurora`, `material-expressive`, `precision-craft`), 5 Surface Roles (`hero`, `metric`, `card`, `subtle`, `chrome`), 7 Domain Accents (`resolveDomainAccent()`), specular rim colors, hero radial glows, AI iridescent rim stops, and floating vs docked tab bar geometry into zero-re-render native style specs derived from `resolveNativeTheme()` hex tokens.
+  - `ThemeProvider` resolves `'system'` brightness dynamically via `useColorScheme()`, exposes `applySignatureTheme()`, `resetAppearance()`, `setDesignStyle()`, and `setReducedEffects()`, and syncs Android `StatusBar` / `NavigationBar`.
+- **Zero-Native-Bloat GPU Rendering (`apps/mobile/components/ui/`):**
+  - `AmbientCanvas` renders a static single-SVG Skylight or dual-pool Aurora radial gradient mesh (sanitized `useId()` IDs) behind Liquid Glass / Frosted Aurora screens, and renders zero SVG nodes in Material 3 Expressive, Precision Craft, or Reduced Effects modes.
+  - `Card`, `SectionHeader`, `DomainPlinth`, `DomainBadge`, `Button`, `Chip`, `ProgressBar`, `ModalSheet`, `ScreenHeader`, `EmptyState`, Floating Chrome Tab Dock (`(tabs)/_layout.tsx`), `FloatingQuickActions`, `MoreSheet`, `ToastBanner`, `QuickThemeSheet`, and the interactive mobile Settings Theme Studio (`AppearanceThemeStudioCard` + `LiveThemePreviewStrip` + `SignatureThemeGallery` + `MaterialStyleSelector`) mirror all web interactions natively across every main screen.

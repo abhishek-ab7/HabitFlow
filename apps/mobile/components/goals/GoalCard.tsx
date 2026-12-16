@@ -104,7 +104,7 @@ export function GoalCard({
   };
 
   return (
-    <Card style={styles.card}>
+    <Card surface="card" domain="goals" style={styles.card}>
       <View style={styles.topRow}>
         <View style={styles.badgesRow}>
           <View style={[styles.badge, { backgroundColor: `${tokens.primary}20` }]}>

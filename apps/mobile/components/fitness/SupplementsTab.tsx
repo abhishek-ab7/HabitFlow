@@ -92,7 +92,7 @@ export function SupplementsTab(): React.JSX.Element {
 
   return (
     <View style={styles.container}>
-      <Card style={styles.cardGap}>
+      <Card surface="hero" domain="fitness" style={styles.cardGap}>
         <SectionHeader
           title="Supplement Stack & ROI"
           subtitle={`Est. ₹${summary.totalMonthlySpendInr.toLocaleString('en-IN')}/mo · ${summary.lowStockItems.length} low stock`}
@@ -117,8 +117,9 @@ export function SupplementsTab(): React.JSX.Element {
       </Card>
 
       {summary.items.length === 0 ? (
-        <Card>
+        <Card surface="card" domain="fitness">
           <EmptyState
+            domain="fitness"
             icon={<Pill size={26} color={tokens.primary} />}
             title="No active supplements"
             subtitle="Add whey, creatine, or vitamins to track remaining servings and ₹/serving ROI."
@@ -135,7 +136,7 @@ export function SupplementsTab(): React.JSX.Element {
           const roi = getRoiTone(item.roiStatus);
 
           return (
-            <Card key={supplement.id} style={styles.cardGap}>
+            <Card key={supplement.id} surface="card" domain="fitness" style={styles.cardGap}>
               <View style={styles.topRow}>
                 <View style={styles.titleCol}>
                   <Text style={[styles.suppName, { color: tokens.foreground }]} numberOfLines={1}>

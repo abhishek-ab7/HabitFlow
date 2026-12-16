@@ -83,7 +83,7 @@ export function FinanceAnalyticsTab({ snapshot }: FinanceAnalyticsTabProps): Rea
 
       {toolView === 'charts' ? (
         <>
-          <Card elevated style={styles.cardGap}>
+          <Card surface="hero" domain="finance" style={styles.cardGap}>
             <View style={styles.kpiRow}>
               <View style={styles.kpiBox}>
                 <Text style={[styles.kpiLabel, { color: tokens.mutedForeground }]}>Savings Rate</Text>
@@ -134,7 +134,7 @@ export function FinanceAnalyticsTab({ snapshot }: FinanceAnalyticsTabProps): Rea
             />
           </Card>
 
-          <Card style={styles.cardGap}>
+          <Card surface="card" domain="finance" style={styles.cardGap}>
             <SectionHeader
               title="Cashflow Spend Trend"
               subtitle={`Daily spending over ${snapshot.window.label.toLowerCase()}`}
@@ -147,7 +147,7 @@ export function FinanceAnalyticsTab({ snapshot }: FinanceAnalyticsTabProps): Rea
             />
           </Card>
 
-          <Card style={styles.cardGap}>
+          <Card surface="card" domain="finance" style={styles.cardGap}>
             <SectionHeader
               title="Top Spending Categories"
               subtitle={`Needs ${formatInr(finance.needsSpend)} · Discretionary ${formatInr(finance.discretionarySpend)}`}

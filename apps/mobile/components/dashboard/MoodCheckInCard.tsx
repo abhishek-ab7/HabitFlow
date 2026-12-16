@@ -54,9 +54,10 @@ export function MoodCheckInCard({
   );
 
   return (
-    <Card style={styles.card}>
+    <Card surface="card" domain="habits" style={styles.card}>
       <SectionHeader
         title="Mood Check-In"
+        domain="habits"
         subtitle={
           activeMood
             ? 'Logged for today · tap any mood to update'

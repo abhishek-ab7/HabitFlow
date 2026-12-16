@@ -107,7 +107,7 @@ export function RoutineQuitTab(): React.JSX.Element {
 
   return (
     <View style={styles.container}>
-      <Card style={styles.cardGap}>
+      <Card surface="hero" domain="habits" style={styles.cardGap}>
         <SectionHeader
           title="Quit Mode & Urge Surf"
           subtitle={
@@ -169,7 +169,7 @@ export function RoutineQuitTab(): React.JSX.Element {
         const doneCount = items.filter((h) => completedSet.has(h.id)).length;
 
         return (
-          <Card key={key} style={styles.cardGap}>
+          <Card key={key} surface="card" domain="habits" style={styles.cardGap}>
             <View style={styles.blockHeader}>
               <View style={styles.blockTitleRow}>
                 {renderAnchorIcon(key)}
@@ -220,8 +220,9 @@ export function RoutineQuitTab(): React.JSX.Element {
       })}
 
       {habits.filter((h) => !h.archived).length === 0 ? (
-        <Card>
+        <Card surface="card" domain="habits">
           <EmptyState
+            domain="habits"
             icon={<Sunrise size={26} color={tokens.warning} />}
             title="No routine habits yet"
             subtitle="Create habits in the Habits tab and assign anchor blocks (morning, work, gym, night)."

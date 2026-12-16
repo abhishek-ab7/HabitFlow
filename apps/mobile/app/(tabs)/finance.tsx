@@ -15,7 +15,7 @@ import { useFinanceOverviewController, useFinanceStore } from '@habitflow/contro
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { Chip, ScreenHeader } from '../../components/ui';
+import { AmbientCanvas, Chip, ScreenHeader } from '../../components/ui';
 import { BiometricFinanceGate } from '../../components/security/BiometricFinanceGate';
 import { SmsImportSheet } from '../../components/sms-capture/SmsImportSheet';
 import {
@@ -97,10 +97,12 @@ export default function FinanceTabScreen(): React.JSX.Element {
 
   return (
     <BiometricFinanceGate>
-      <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
-        <ScreenHeader
-          title="Finance"
-          subtitle={`${overview.accounts.length} accounts · INR Ledger`}
+      <AmbientCanvas domain="finance">
+        <SafeAreaView style={styles.safe} edges={['top']}>
+          <ScreenHeader
+            title="Finance"
+            domain="finance"
+            subtitle={`${overview.accounts.length} accounts · INR Ledger`}
           bordered={false}
           rightAction={
             <View style={styles.headerActions}>
@@ -245,7 +247,8 @@ export default function FinanceTabScreen(): React.JSX.Element {
           visible={smsSheetVisible}
           onClose={() => setSmsSheetVisible(false)}
         />
-      </SafeAreaView>
+        </SafeAreaView>
+      </AmbientCanvas>
     </BiometricFinanceGate>
   );
 }

@@ -74,9 +74,11 @@ export function TodayTasksCard({
   };
 
   return (
-    <Card style={styles.card}>
+    <Card surface="card" domain="tasks" style={styles.card}>
       <SectionHeader
         title="Today's Tasks"
+        domain="tasks"
+        icon={<ListTodo size={17} color={tokens.info} />}
         subtitle={
           totalOpen > 0 ? `${totalOpen} pending task${totalOpen === 1 ? '' : 's'}` : 'All caught up'
         }

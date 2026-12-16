@@ -7,7 +7,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { RADII, SPACING } from '@habitflow/ui-tokens';
+import { RADII, SPACING, type DomainKey } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 
 export type ProgressSemanticTone =
@@ -21,6 +21,7 @@ export interface ProgressBarProps {
   /** Value between 0 and 100 (automatically clamped). */
   progress: number;
   tone?: ProgressSemanticTone;
+  domain?: DomainKey;
   color?: string;
   height?: number;
   label?: string;
@@ -33,6 +34,7 @@ export interface ProgressBarProps {
 export function ProgressBar({
   progress,
   tone = 'primary',
+  domain,
   color,
   height = 8,
   label,
@@ -41,12 +43,12 @@ export function ProgressBar({
   style,
   accessibilityLabel,
 }: ProgressBarProps): React.JSX.Element {
-  const { tokens } = useAppTheme();
+  const { tokens, material, domainAccents } = useAppTheme();
   const clamped = Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : 0;
   const animValue = useRef(new Animated.Value(clamped)).current;
 
   useEffect(() => {
-    if (!animated) {
+    if (!animated || material.reducedEffects) {
       animValue.setValue(clamped);
       return;
     }
@@ -55,9 +57,11 @@ export function ProgressBar({
       duration: 280,
       useNativeDriver: false,
     }).start();
-  }, [clamped, animated, animValue]);
+  }, [clamped, animated, material.reducedEffects, animValue]);
 
-  const fillColor = color ?? tokens[tone];
+  const fillColor = color ?? (domain ? domainAccents[domain] : tokens[tone]);
+  const trackBg =
+    material.styleId === 'material-expressive' ? tokens.surfaceHighest : tokens.muted;
 
   const widthInterpolated = animValue.interpolate({
     inputRange: [0, 100],
@@ -94,7 +98,7 @@ export function ProgressBar({
           {
             height,
             borderRadius: RADII.full,
-            backgroundColor: tokens.muted,
+            backgroundColor: trackBg,
           },
         ]}
       >
@@ -108,7 +112,14 @@ export function ProgressBar({
               backgroundColor: fillColor,
             },
           ]}
-        />
+        >
+          {material.specular.enabled ? (
+            <View
+              pointerEvents="none"
+              style={[styles.sheen, { backgroundColor: 'rgba(255,255,255,0.28)' }]}
+            />
+          ) : null}
+        </Animated.View>
       </View>
     </View>
   );
@@ -133,6 +144,7 @@ const styles = StyleSheet.create({
   pct: {
     fontSize: 12,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   track: {
     width: '100%',
@@ -140,5 +152,14 @@ const styles = StyleSheet.create({
   },
   fill: {
     minWidth: 0,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  sheen: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
   },
 });

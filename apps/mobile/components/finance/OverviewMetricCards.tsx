@@ -35,7 +35,7 @@ export function OverviewMetricCards({
   return (
     <>
       <View style={styles.metricGrid}>
-        <Card style={styles.metricCard}>
+        <Card surface="metric" domain="finance" style={styles.metricCard}>
           <View style={styles.metricHeader}>
             <ArrowDownLeft size={15} color={tokens.success} />
             <Text style={[styles.metricLabel, { color: tokens.mutedForeground }]}>Income</Text>
@@ -45,7 +45,7 @@ export function OverviewMetricCards({
           </Text>
         </Card>
 
-        <Card style={styles.metricCard}>
+        <Card surface="metric" domain="finance" style={styles.metricCard}>
           <View style={styles.metricHeader}>
             <ArrowUpRight size={15} color={tokens.destructive} />
             <Text style={[styles.metricLabel, { color: tokens.mutedForeground }]}>Expense</Text>
@@ -55,7 +55,7 @@ export function OverviewMetricCards({
           </Text>
         </Card>
 
-        <Card style={styles.metricCard}>
+        <Card surface="metric" domain="finance" style={styles.metricCard}>
           <View style={styles.metricHeader}>
             <TrendingUp size={15} color={tokens.info} />
             <Text style={[styles.metricLabel, { color: tokens.mutedForeground }]}>Investment</Text>
@@ -65,7 +65,7 @@ export function OverviewMetricCards({
           </Text>
         </Card>
 
-        <Card style={styles.metricCard}>
+        <Card surface="metric" domain="finance" style={styles.metricCard}>
           <View style={styles.metricHeader}>
             <PiggyBank size={15} color={tokens.primary} />
             <Text style={[styles.metricLabel, { color: tokens.mutedForeground }]}>
@@ -84,7 +84,7 @@ export function OverviewMetricCards({
       </View>
 
       {cardOverview ? (
-        <Card style={styles.sectionCard}>
+        <Card surface="card" domain="finance" style={styles.sectionCard}>
           <SectionHeader
             title="Credit Card Utilization"
             subtitle={`${cardOverview.cardCount} card${cardOverview.cardCount > 1 ? 's' : ''}${cardOverview.nearestDue ? ` · Next due ${cardOverview.nearestDue}` : ''}`}

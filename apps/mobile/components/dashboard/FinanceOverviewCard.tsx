@@ -35,9 +35,11 @@ export function FinanceOverviewCard({
     budgetRatio >= 95 ? 'destructive' : budgetRatio >= 75 ? 'warning' : 'success';
 
   return (
-    <Card style={styles.card}>
+    <Card surface="hero" domain="finance" style={styles.card}>
       <SectionHeader
         title="Finance Overview"
+        domain="finance"
+        icon={<Wallet size={17} color={tokens.primary} />}
         subtitle={`${remainingDaysInMonth}d left in ${ctrl.selectedMonthKey}`}
         action={
           <Button

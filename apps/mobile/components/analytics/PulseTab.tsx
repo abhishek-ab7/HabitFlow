@@ -21,7 +21,7 @@ export function PulseTab({ snapshot }: PulseTabProps): React.JSX.Element {
 
   return (
     <View style={styles.container}>
-      <Card elevated style={styles.cardGap}>
+      <Card surface="hero" domain="analytics" style={styles.cardGap}>
         <View style={styles.heroTop}>
           <View style={styles.rowCenter}>
             <Sparkles size={18} color={tokens.primary} />
@@ -80,7 +80,7 @@ export function PulseTab({ snapshot }: PulseTabProps): React.JSX.Element {
         </View>
       </Card>
 
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="ai" style={styles.cardGap}>
         <View style={styles.resetHeader}>
           <View style={[styles.resetIcon, { backgroundColor: tokens.cardElevated, borderColor: tokens.border }]}>
             <CalendarCheck2 size={20} color={tokens.primary} />
@@ -102,7 +102,7 @@ export function PulseTab({ snapshot }: PulseTabProps): React.JSX.Element {
         />
       </Card>
 
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="analytics" style={styles.cardGap}>
         <SectionHeader
           title="Habit–Spend Correlation"
           subtitle="Daily spend on high-consistency vs low-consistency habit days"
@@ -141,7 +141,7 @@ export function PulseTab({ snapshot }: PulseTabProps): React.JSX.Element {
         ) : null}
       </Card>
 
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="analytics" style={styles.cardGap}>
         <SectionHeader
           title={`Cross-Domain Signals (${intelligence.alerts.length + finance.anomalies.length})`}
           subtitle="Correlations, triggers & spending anomalies"

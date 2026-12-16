@@ -49,7 +49,7 @@ export function YearInReviewTab({ snapshot }: YearInReviewTabProps): React.JSX.E
 
   return (
     <View style={styles.container}>
-      <Card elevated style={styles.cardGap}>
+      <Card surface="hero" domain="analytics" style={styles.cardGap}>
         <View style={styles.heroRow}>
           <View style={[styles.badge, { backgroundColor: tokens.primary }]}>
             <Sparkles size={20} color={tokens.primaryForeground} />
@@ -87,7 +87,7 @@ export function YearInReviewTab({ snapshot }: YearInReviewTabProps): React.JSX.E
         />
       </Card>
 
-      <Card style={styles.cardGap}>
+      <Card surface="card" domain="habits" style={styles.cardGap}>
         <SectionHeader
           title="Habits & Productivity"
           subtitle={`Top category: ${stats.topCategory} (${stats.topCategoryCount})`}
@@ -116,7 +116,7 @@ export function YearInReviewTab({ snapshot }: YearInReviewTabProps): React.JSX.E
       </Card>
 
       {finance.enabled ? (
-        <Card style={styles.cardGap}>
+        <Card surface="card" domain="finance" style={styles.cardGap}>
           <SectionHeader
             title="Finance Milestones"
             subtitle={`Net Worth: ${formatInr(finance.netWorth.netWorth)}`}
@@ -146,7 +146,7 @@ export function YearInReviewTab({ snapshot }: YearInReviewTabProps): React.JSX.E
       ) : null}
 
       {fitness.enabled ? (
-        <Card style={styles.cardGap}>
+        <Card surface="card" domain="fitness" style={styles.cardGap}>
           <SectionHeader
             title="Fitness Milestones"
             subtitle={`Junk-free streak: ${fitness.junkFreeStreakDays}d`}

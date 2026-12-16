@@ -10,7 +10,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { RADII, SPACING } from '@habitflow/ui-tokens';
+import { SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'destructive';
@@ -53,7 +53,7 @@ export function Button({
   textStyle,
   accessibilityLabel,
 }: ButtonProps): React.JSX.Element {
-  const { tokens } = useAppTheme();
+  const { tokens, material } = useAppTheme();
   const isDisabled = disabled || loading;
   const dims = SIZE_STYLES[size];
 
@@ -80,9 +80,9 @@ export function Button({
         };
       case 'secondary':
         return {
-          bg: tokens.secondary,
-          border: tokens.border,
-          fg: tokens.secondaryForeground,
+          bg: material.surfaces.subtle.backgroundColor,
+          border: material.surfaces.card.borderColor,
+          fg: tokens.foreground,
           ripple: tokens.accent,
         };
       case 'ghost':
@@ -100,7 +100,9 @@ export function Button({
           ripple: 'rgba(255,255,255,0.2)',
         };
     }
-  }, [variant, tokens]);
+  }, [variant, tokens, material]);
+
+  const showPrimarySheen = variant === 'primary' && material.specular.enabled && !isDisabled;
 
   return (
     <Pressable
@@ -115,14 +117,23 @@ export function Button({
         {
           minHeight: dims.height,
           paddingHorizontal: dims.paddingHorizontal,
+          borderRadius: material.radii.button,
           backgroundColor: palette.bg,
           borderColor: palette.border,
-          opacity: isDisabled ? 0.5 : pressed ? 0.85 : 1,
+          opacity: isDisabled ? 0.5 : pressed ? 0.88 : 1,
+          transform: pressed && !material.reducedEffects ? [{ scale: 0.98 }] : undefined,
         },
         fullWidth ? styles.fullWidth : undefined,
         style,
       ]}
     >
+      {showPrimarySheen ? (
+        <View
+          pointerEvents="none"
+          style={[styles.primarySheen, { backgroundColor: 'rgba(255,255,255,0.28)' }]}
+        />
+      ) : null}
+
       {loading ? (
         <ActivityIndicator size="small" color={palette.fg} />
       ) : (
@@ -147,15 +158,22 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: RADII.lg,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
     overflow: 'hidden',
+    position: 'relative',
   },
   fullWidth: {
     width: '100%',
+  },
+  primarySheen: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
   },
   content: {
     flexDirection: 'row',

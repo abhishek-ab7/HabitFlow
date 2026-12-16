@@ -4,6 +4,7 @@ import { KeyRound, Sparkles } from 'lucide-react-native';
 import { usePlatform } from '@habitflow/controllers';
 import { getByokGeminiKey, setByokGeminiKey } from '../../adapters/direct-gemini-client';
 import { useAppTheme } from '../../theme/ThemeProvider';
+import { Card } from '../ui';
 
 export function ByokGeminiCard(): React.JSX.Element {
   const { tokens } = useAppTheme();
@@ -56,7 +57,7 @@ export function ByokGeminiCard(): React.JSX.Element {
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
+    <Card surface="card" domain="ai" style={styles.card}>
       <View style={styles.titleRow}>
         <Sparkles size={16} color={tokens.primary} />
         <Text style={[styles.sectionTitle, { color: tokens.foreground }]}>
@@ -99,12 +100,12 @@ export function ByokGeminiCard(): React.JSX.Element {
           <Text style={[styles.btnText, { color: tokens.foreground }]}>Test AI</Text>
         </Pressable>
       </View>
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 10 },
+  card: { gap: 10 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sectionTitle: { fontSize: 14, fontWeight: '800' },
   meta: { fontSize: 12, lineHeight: 17 },

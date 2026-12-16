@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
+import { hexWithAlpha } from '../../theme/material-engine';
 import { useAppTheme } from '../../theme/ThemeProvider';
 
 export interface ChipProps {
@@ -36,7 +37,7 @@ export function Chip({
   style,
   accessibilityLabel,
 }: ChipProps): React.JSX.Element {
-  const { tokens } = useAppTheme();
+  const { tokens, material, isDark } = useAppTheme();
 
   const handlePress = useCallback(() => {
     if (disabled || !onPress) return;
@@ -47,9 +48,14 @@ export function Chip({
   }, [disabled, onPress, haptic]);
 
   const activeColor = color ?? tokens.primary;
-  const backgroundColor = selected ? activeColor : tokens.card;
-  const borderColor = selected ? activeColor : tokens.border;
+  const inactiveBg =
+    material.styleId === 'material-expressive'
+      ? material.surfaces.subtle.backgroundColor
+      : material.surfaces.card.backgroundColor;
+  const backgroundColor = selected ? activeColor : inactiveBg;
+  const borderColor = selected ? activeColor : material.surfaces.card.borderColor;
   const textColor = selected ? tokens.primaryForeground : tokens.foreground;
+  const radius = material.radii.chip;
 
   const content = (
     <View style={styles.inner}>
@@ -62,7 +68,9 @@ export function Chip({
           style={[
             styles.badge,
             {
-              backgroundColor: selected ? 'rgba(0,0,0,0.18)' : tokens.muted,
+              backgroundColor: selected
+                ? 'rgba(0,0,0,0.18)'
+                : hexWithAlpha(tokens.muted, isDark ? 0.9 : 0.85),
             },
           ]}
         >
@@ -84,7 +92,7 @@ export function Chip({
       <View
         style={[
           styles.chip,
-          { backgroundColor, borderColor, opacity: disabled ? 0.5 : 1 },
+          { borderRadius: radius, backgroundColor, borderColor, opacity: disabled ? 0.5 : 1 },
           style,
         ]}
         accessibilityLabel={accessibilityLabel ?? label}
@@ -105,9 +113,11 @@ export function Chip({
       style={({ pressed }) => [
         styles.chip,
         {
+          borderRadius: radius,
           backgroundColor,
           borderColor,
           opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
+          transform: pressed && !material.reducedEffects ? [{ scale: 0.97 }] : undefined,
         },
         style,
       ]}
@@ -119,7 +129,6 @@ export function Chip({
 
 const styles = StyleSheet.create({
   chip: {
-    borderRadius: RADII.full,
     borderWidth: 1,
     paddingHorizontal: SPACING.md,
     paddingVertical: 7,

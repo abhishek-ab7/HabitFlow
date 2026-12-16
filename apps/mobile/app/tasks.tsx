@@ -13,7 +13,7 @@ import {
 } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../theme/ThemeProvider';
-import { Chip, EmptyState, ScreenHeader } from '../components/ui';
+import { AmbientCanvas, Chip, EmptyState, ScreenHeader } from '../components/ui';
 import { EisenhowerMatrix, TaskCard, TaskFormSheet } from '../components/tasks';
 
 type StatusTab = 'today' | 'upcoming' | 'all' | 'done' | 'matrix';
@@ -21,7 +21,7 @@ type PriorityFilter = 'all' | Priority;
 
 export default function TasksScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
-  const { tokens } = useAppTheme();
+  const { tokens, material } = useAppTheme();
   const { notifier } = usePlatform();
 
   const tasks = useTaskStore((s) => s.tasks);
@@ -147,134 +147,139 @@ export default function TasksScreen(): React.JSX.Element {
   );
 
   return (
-    <SafeAreaView
-      style={[styles.safe, { backgroundColor: tokens.background }]}
-      edges={['top', 'bottom']}
-    >
-      <ScreenHeader
-        title="Tasks"
-        subtitle={`${activeCount} active · ${doneCount} completed`}
-        showBack
-        rightAction={
-          isTimerRunning ? (
-            <View style={[styles.timerChip, { backgroundColor: `${tokens.primary}20`, borderColor: tokens.primary }]}>
-              <Timer size={13} color={tokens.primary} />
-              <Text style={[styles.timerChipText, { color: tokens.primary }]}>
-                {formatPomodoroTime(timeLeft)}
-              </Text>
-            </View>
-          ) : undefined
-        }
-      />
-
-      <View style={[styles.filterBlock, { borderBottomColor: tokens.border }]}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipBar}
-        >
-          <Chip label="Today" selected={statusTab === 'today'} onPress={() => setStatusTab('today')} />
-          <Chip label="Upcoming" selected={statusTab === 'upcoming'} onPress={() => setStatusTab('upcoming')} />
-          <Chip
-            label="All"
-            badge={activeCount}
-            selected={statusTab === 'all'}
-            onPress={() => setStatusTab('all')}
-          />
-          <Chip
-            label="Done"
-            badge={doneCount}
-            selected={statusTab === 'done'}
-            onPress={() => setStatusTab('done')}
-          />
-          <Chip
-            label="Matrix"
-            selected={statusTab === 'matrix'}
-            onPress={() => setStatusTab('matrix')}
-          />
-        </ScrollView>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipBar}
-        >
-          <Chip
-            label="Any Priority"
-            selected={priorityFilter === 'all'}
-            onPress={() => setPriorityFilter('all')}
-          />
-          <Chip
-            label="High"
-            selected={priorityFilter === 'high'}
-            color={tokens.destructive}
-            onPress={() => setPriorityFilter('high')}
-          />
-          <Chip
-            label="Medium"
-            selected={priorityFilter === 'medium'}
-            color={tokens.warning}
-            onPress={() => setPriorityFilter('medium')}
-          />
-          <Chip
-            label="Low"
-            selected={priorityFilter === 'low'}
-            color={tokens.info}
-            onPress={() => setPriorityFilter('low')}
-          />
-        </ScrollView>
-      </View>
-
-      <View style={styles.listWrap}>
-        {statusTab === 'matrix' ? (
-          <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
-            <EisenhowerMatrix onSelectTask={handleEditTask} />
-          </ScrollView>
-        ) : (
-          <FlashList
-            data={filteredRootTasks}
-            keyExtractor={(item) => item.id}
-            renderItem={renderItem}
-            ItemSeparatorComponent={() => <View style={styles.separator} />}
-            contentContainerStyle={styles.listContent}
-            ListEmptyComponent={
-              <EmptyState
-                icon={<ListTodo size={26} color={tokens.primary} />}
-                title={statusTab === 'done' ? 'No completed tasks yet' : 'No tasks in this view'}
-                subtitle="Tap + New Task to add one with subtasks, priorities, and natural due dates."
-                ctaLabel="New Task"
-                onCtaPress={handleOpenCreate}
-              />
-            }
-          />
-        )}
-      </View>
-
-      <Pressable
-        onPress={handleOpenCreate}
-        accessibilityRole="button"
-        accessibilityLabel="New Task"
-        android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
-        style={[
-          styles.fab,
-          {
-            backgroundColor: tokens.primary,
-            bottom: Math.max(insets.bottom, 16) + 12,
-          },
-        ]}
+    <AmbientCanvas domain="tasks">
+      <SafeAreaView
+        style={styles.safe}
+        edges={['top', 'bottom']}
       >
-        <Plus size={20} color={tokens.primaryForeground} strokeWidth={2.6} />
-        <Text style={[styles.fabText, { color: tokens.primaryForeground }]}>New Task</Text>
-      </Pressable>
+        <ScreenHeader
+          title="Tasks"
+          domain="tasks"
+          subtitle={`${activeCount} active · ${doneCount} completed`}
+          showBack
+          rightAction={
+            isTimerRunning ? (
+              <View style={[styles.timerChip, { backgroundColor: `${tokens.primary}20`, borderColor: tokens.primary }]}>
+                <Timer size={13} color={tokens.primary} />
+                <Text style={[styles.timerChipText, { color: tokens.primary }]}>
+                  {formatPomodoroTime(timeLeft)}
+                </Text>
+              </View>
+            ) : undefined
+          }
+        />
 
-      <TaskFormSheet
-        visible={formOpen}
-        editingTask={editingTask}
-        onClose={() => setFormOpen(false)}
-        onSave={handleSaveTask}
-        onDelete={handleDeleteTask}
-      />
-    </SafeAreaView>
+        <View style={[styles.filterBlock, { borderBottomColor: tokens.border }]}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipBar}
+          >
+            <Chip label="Today" selected={statusTab === 'today'} onPress={() => setStatusTab('today')} />
+            <Chip label="Upcoming" selected={statusTab === 'upcoming'} onPress={() => setStatusTab('upcoming')} />
+            <Chip
+              label="All"
+              badge={activeCount}
+              selected={statusTab === 'all'}
+              onPress={() => setStatusTab('all')}
+            />
+            <Chip
+              label="Done"
+              badge={doneCount}
+              selected={statusTab === 'done'}
+              onPress={() => setStatusTab('done')}
+            />
+            <Chip
+              label="Matrix"
+              selected={statusTab === 'matrix'}
+              onPress={() => setStatusTab('matrix')}
+            />
+          </ScrollView>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipBar}
+          >
+            <Chip
+              label="Any Priority"
+              selected={priorityFilter === 'all'}
+              onPress={() => setPriorityFilter('all')}
+            />
+            <Chip
+              label="High"
+              selected={priorityFilter === 'high'}
+              color={tokens.destructive}
+              onPress={() => setPriorityFilter('high')}
+            />
+            <Chip
+              label="Medium"
+              selected={priorityFilter === 'medium'}
+              color={tokens.warning}
+              onPress={() => setPriorityFilter('medium')}
+            />
+            <Chip
+              label="Low"
+              selected={priorityFilter === 'low'}
+              color={tokens.info}
+              onPress={() => setPriorityFilter('low')}
+            />
+          </ScrollView>
+        </View>
+
+        <View style={styles.listWrap}>
+          {statusTab === 'matrix' ? (
+            <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
+              <EisenhowerMatrix onSelectTask={handleEditTask} />
+            </ScrollView>
+          ) : (
+            <FlashList
+              data={filteredRootTasks}
+              keyExtractor={(item) => item.id}
+              renderItem={renderItem}
+              ItemSeparatorComponent={() => <View style={styles.separator} />}
+              contentContainerStyle={styles.listContent}
+              ListEmptyComponent={
+                <EmptyState
+                  domain="tasks"
+                  icon={<ListTodo size={26} color={tokens.primary} />}
+                  title={statusTab === 'done' ? 'No completed tasks yet' : 'No tasks in this view'}
+                  subtitle="Tap + New Task to add one with subtasks, priorities, and natural due dates."
+                  ctaLabel="New Task"
+                  onCtaPress={handleOpenCreate}
+                />
+              }
+            />
+          )}
+        </View>
+
+        <Pressable
+          onPress={handleOpenCreate}
+          accessibilityRole="button"
+          accessibilityLabel="New Task"
+          android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
+          style={[
+            styles.fab,
+            {
+              borderRadius: material.radii.button === 9999 ? 9999 : RADII.xl,
+              backgroundColor: tokens.primary,
+              bottom: Math.max(insets.bottom, 16) + 12,
+            },
+          ]}
+        >
+          <Plus size={20} color={tokens.primaryForeground} strokeWidth={2.6} />
+          <Text style={[styles.fabText, { color: tokens.primaryForeground }]}>New Task</Text>
+        </Pressable>
+
+        <TaskFormSheet
+          visible={formOpen}
+          editingTask={editingTask}
+          onClose={() => setFormOpen(false)}
+          onSave={handleSaveTask}
+          onDelete={handleDeleteTask}
+        />
+      </SafeAreaView>
+    </AmbientCanvas>
   );
 }
 

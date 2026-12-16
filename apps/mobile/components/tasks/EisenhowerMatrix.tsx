@@ -83,8 +83,9 @@ export function EisenhowerMatrix({ onSelectTask }: EisenhowerMatrixProps): React
 
   if (activeTasks.length === 0) {
     return (
-      <Card>
+      <Card surface="card" domain="tasks">
         <EmptyState
+          domain="tasks"
           icon={<Grid2x2 size={24} color={tokens.primary} />}
           title="Eisenhower Matrix is clear"
           subtitle="Create tasks to organize them across Do First, Schedule, Delegate, and Eliminate."
@@ -119,6 +120,8 @@ export function EisenhowerMatrix({ onSelectTask }: EisenhowerMatrixProps): React
           return (
             <Card
               key={q.key}
+              surface="card"
+              domain="tasks"
               style={[
                 styles.quadrantCard,
                 focus === 'all' ? styles.halfCard : undefined,

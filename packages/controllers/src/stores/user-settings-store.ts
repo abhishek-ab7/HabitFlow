@@ -14,6 +14,13 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 const KV_THEME_ID = 'habitflow_theme_id';
 const KV_ACCENT_ID = 'habitflow_accent_id';
 const KV_THEME_MODE = 'habitflow_theme_mode';
+const KV_DESIGN_STYLE = 'habitflow_design_style';
+const KV_REDUCED_EFFECTS = 'habitflow_reduced_effects';
+
+const DEFAULT_THEME_ID = 'glacier-prism';
+const DEFAULT_ACCENT_ID = 'theme';
+const DEFAULT_DESIGN_STYLE = 'liquid-glass';
+const LEGACY_ACCENT_THEMES = new Set<string>(['mint', 'cobalt', 'forest', 'ink']);
 
 function buildDefaultSettings(userId: string): UserSettings {
   const now = getNowIso();
@@ -58,16 +65,20 @@ export interface ModuleVisibility {
 export interface UserSettingsState {
   settings: UserSettings | null;
   themeId: string;
-  accentId: AccentTheme;
+  accentId: string;
   mode: ThemeMode;
+  designStyle: string;
+  reducedEffects: boolean;
   isLoading: boolean;
   error: string | null;
 
   loadSettings: () => Promise<UserSettings>;
   updateSettings: (patch: Partial<UserSettings>) => Promise<UserSettings>;
   setThemeId: (themeId: string) => Promise<void>;
-  setAccentId: (accentId: AccentTheme) => Promise<void>;
+  setAccentId: (accentId: string) => Promise<void>;
   setMode: (mode: ThemeMode) => Promise<void>;
+  setDesignStyle: (designStyle: string) => Promise<void>;
+  setReducedEffects: (reduced: boolean) => Promise<void>;
   setModuleVisibility: (patch: Partial<ModuleVisibility>) => Promise<UserSettings>;
   awardXp: (deltaXp: number, bonusGems?: number) => Promise<UserSettings>;
   addGems: (deltaGems: number) => Promise<UserSettings>;
@@ -78,9 +89,11 @@ export interface UserSettingsState {
 
 export const useUserSettingsStore = create<UserSettingsState>((set, get) => ({
   settings: null,
-  themeId: 'aurora',
-  accentId: 'mint',
+  themeId: DEFAULT_THEME_ID,
+  accentId: DEFAULT_ACCENT_ID,
   mode: 'system',
+  designStyle: DEFAULT_DESIGN_STYLE,
+  reducedEffects: false,
   isLoading: false,
   error: null,
 
@@ -97,17 +110,30 @@ export const useUserSettingsStore = create<UserSettingsState>((set, get) => ({
         await table.add(current);
       }
 
-      const [savedThemeId, savedAccentId, savedMode] = await Promise.all([
-        Promise.resolve(kv.getItem(KV_THEME_ID)),
-        Promise.resolve(kv.getItem(KV_ACCENT_ID)),
-        Promise.resolve(kv.getItem(KV_THEME_MODE)),
-      ]);
+      const [savedThemeId, savedAccentId, savedMode, savedDesignStyle, savedReducedEffects] =
+        await Promise.all([
+          Promise.resolve(kv.getItem(KV_THEME_ID)),
+          Promise.resolve(kv.getItem(KV_ACCENT_ID)),
+          Promise.resolve(kv.getItem(KV_THEME_MODE)),
+          Promise.resolve(kv.getItem(KV_DESIGN_STYLE)),
+          Promise.resolve(kv.getItem(KV_REDUCED_EFFECTS)),
+        ]);
 
-      const themeId = savedThemeId || 'aurora';
-      const accentId = (savedAccentId as AccentTheme) || current.accent || 'mint';
+      const themeId = savedThemeId && savedThemeId !== 'aurora' ? savedThemeId : DEFAULT_THEME_ID;
+      const accentId = savedAccentId || DEFAULT_ACCENT_ID;
       const mode = (savedMode as ThemeMode) || current.theme || 'system';
+      const designStyle = savedDesignStyle || DEFAULT_DESIGN_STYLE;
+      const reducedEffects = savedReducedEffects === 'true';
 
-      set({ settings: current, themeId, accentId, mode, isLoading: false });
+      set({
+        settings: current,
+        themeId,
+        accentId,
+        mode,
+        designStyle,
+        reducedEffects,
+        isLoading: false,
+      });
       return current;
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load settings';
@@ -130,7 +156,6 @@ export const useUserSettingsStore = create<UserSettingsState>((set, get) => ({
     await table.update(existing.id, { ...patch, updatedAt: now });
     set({
       settings: updated,
-      accentId: updated.accent ?? get().accentId,
       mode: updated.theme ?? get().mode,
     });
     return updated;
@@ -146,8 +171,8 @@ export const useUserSettingsStore = create<UserSettingsState>((set, get) => ({
     const { kv } = getControllersRuntime();
     await Promise.resolve(kv.setItem(KV_ACCENT_ID, accentId));
     set({ accentId });
-    if (get().settings) {
-      await get().updateSettings({ accent: accentId });
+    if (get().settings && LEGACY_ACCENT_THEMES.has(accentId)) {
+      await get().updateSettings({ accent: accentId as AccentTheme });
     }
   },
 
@@ -158,6 +183,18 @@ export const useUserSettingsStore = create<UserSettingsState>((set, get) => ({
     if (get().settings) {
       await get().updateSettings({ theme: mode });
     }
+  },
+
+  setDesignStyle: async (designStyle) => {
+    const { kv } = getControllersRuntime();
+    await Promise.resolve(kv.setItem(KV_DESIGN_STYLE, designStyle));
+    set({ designStyle });
+  },
+
+  setReducedEffects: async (reducedEffects) => {
+    const { kv } = getControllersRuntime();
+    await Promise.resolve(kv.setItem(KV_REDUCED_EFFECTS, reducedEffects ? 'true' : 'false'));
+    set({ reducedEffects });
   },
 
   setModuleVisibility: async (patch) => {
@@ -200,9 +237,11 @@ export const useUserSettingsStore = create<UserSettingsState>((set, get) => ({
   resetStore: () =>
     set({
       settings: null,
-      themeId: 'aurora',
-      accentId: 'mint',
+      themeId: DEFAULT_THEME_ID,
+      accentId: DEFAULT_ACCENT_ID,
       mode: 'system',
+      designStyle: DEFAULT_DESIGN_STYLE,
+      reducedEffects: false,
       isLoading: false,
       error: null,
     }),

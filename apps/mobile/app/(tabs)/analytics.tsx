@@ -8,7 +8,7 @@ import { useLifeOsAnalytics } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { Chip, ScreenHeader } from '../../components/ui';
+import { AmbientCanvas, Chip, ScreenHeader } from '../../components/ui';
 import { PulseTab } from '../../components/analytics/PulseTab';
 import { HabitsAnalyticsTab } from '../../components/analytics/HabitsAnalyticsTab';
 import { FinanceAnalyticsTab } from '../../components/analytics/FinanceAnalyticsTab';
@@ -29,7 +29,7 @@ const RANGES: AnalyticsRangeKey[] = ['7d', '30d', '90d'];
 
 export default function AnalyticsTabScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
-  const { tokens } = useAppTheme();
+  const { tokens, material } = useAppTheme();
   const { triggerSync } = useMobileApp();
 
   const [activeTab, setActiveTab] = useState<AnalyticsTabId>('pulse');
@@ -76,85 +76,96 @@ export default function AnalyticsTabScreen(): React.JSX.Element {
     }
   };
 
-  return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
-      <ScreenHeader
-        title="Analytics Hub"
-        subtitle={`${snapshot.window.label} · Life OS Score ${Math.round(snapshot.lifeOsScore)}/100`}
-        rightAction={
-          <View style={styles.rangeRow}>
-            {RANGES.map((r) => (
-              <Chip
-                key={r}
-                label={r}
-                selected={range === r}
-                onPress={() => handleRangeChange(r)}
-              />
-            ))}
-          </View>
-        }
-      />
+  const segRadius = material.radii.chip === 9999 ? 9999 : material.radii.card;
+  const segBtnRadius = material.radii.chip === 9999 ? 9999 : Math.max(6, material.radii.subtle);
 
-      <View style={styles.segmentWrap}>
-        <View
-          style={[
-            styles.segmentBar,
-            { backgroundColor: tokens.card, borderColor: tokens.border },
-          ]}
-        >
-          {TABS.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <Pressable
-                key={tab.id}
-                onPress={() => handleTabChange(tab.id)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                style={[
-                  styles.segmentBtn,
-                  active ? { backgroundColor: tokens.primary } : null,
-                ]}
-              >
-                {renderTabIcon(tab.id, active)}
-                <Text
-                  numberOfLines={1}
+  return (
+    <AmbientCanvas domain="analytics">
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <ScreenHeader
+          title="Analytics Hub"
+          domain="analytics"
+          subtitle={`${snapshot.window.label} · Life OS Score ${Math.round(snapshot.lifeOsScore)}/100`}
+          rightAction={
+            <View style={styles.rangeRow}>
+              {RANGES.map((r) => (
+                <Chip
+                  key={r}
+                  label={r}
+                  selected={range === r}
+                  onPress={() => handleRangeChange(r)}
+                />
+              ))}
+            </View>
+          }
+        />
+
+        <View style={styles.segmentWrap}>
+          <View
+            style={[
+              styles.segmentBar,
+              {
+                borderRadius: segRadius,
+                backgroundColor: material.surfaces.card.backgroundColor,
+                borderColor: material.surfaces.card.borderColor,
+              },
+            ]}
+          >
+            {TABS.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <Pressable
+                  key={tab.id}
+                  onPress={() => handleTabChange(tab.id)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
                   style={[
-                    styles.segmentLabel,
-                    { color: active ? tokens.primaryForeground : tokens.mutedForeground },
+                    styles.segmentBtn,
+                    { borderRadius: segBtnRadius },
+                    active ? { backgroundColor: tokens.primary } : null,
                   ]}
                 >
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  {renderTabIcon(tab.id, active)}
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.segmentLabel,
+                      { color: active ? tokens.primaryForeground : tokens.mutedForeground },
+                    ]}
+                  >
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-      </View>
 
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: Math.max(insets.bottom, 24) + 28 },
-        ]}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              void handleRefresh();
-            }}
-            tintColor={tokens.primary}
-            colors={[tokens.primary]}
-          />
-        }
-        showsVerticalScrollIndicator={false}
-      >
-        {activeTab === 'pulse' ? <PulseTab snapshot={snapshot} /> : null}
-        {activeTab === 'habits' ? <HabitsAnalyticsTab snapshot={snapshot} /> : null}
-        {activeTab === 'finance' ? <FinanceAnalyticsTab snapshot={snapshot} /> : null}
-        {activeTab === 'fitness' ? <FitnessAnalyticsTab snapshot={snapshot} /> : null}
-        {activeTab === 'year' ? <YearInReviewTab snapshot={snapshot} /> : null}
-      </ScrollView>
-    </SafeAreaView>
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: Math.max(insets.bottom, 24) + (material.floatingTabBar ? 92 : 36) },
+          ]}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                void handleRefresh();
+              }}
+              tintColor={tokens.primary}
+              colors={[tokens.primary]}
+            />
+          }
+          showsVerticalScrollIndicator={false}
+        >
+          {activeTab === 'pulse' ? <PulseTab snapshot={snapshot} /> : null}
+          {activeTab === 'habits' ? <HabitsAnalyticsTab snapshot={snapshot} /> : null}
+          {activeTab === 'finance' ? <FinanceAnalyticsTab snapshot={snapshot} /> : null}
+          {activeTab === 'fitness' ? <FitnessAnalyticsTab snapshot={snapshot} /> : null}
+          {activeTab === 'year' ? <YearInReviewTab snapshot={snapshot} /> : null}
+        </ScrollView>
+      </SafeAreaView>
+    </AmbientCanvas>
   );
 }
 

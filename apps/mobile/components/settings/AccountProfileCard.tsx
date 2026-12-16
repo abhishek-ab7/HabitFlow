@@ -5,6 +5,7 @@ import { usePlatform, useUserSettingsStore } from '@habitflow/controllers';
 import { getMobileSupabaseClient } from '../../adapters/supabase-client';
 import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
+import { Card } from '../ui';
 import {
   MOBILE_AVATARS,
   normalizeUsername,
@@ -136,7 +137,7 @@ export function AccountProfileCard({
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
+    <Card surface="card" style={styles.card}>
       <Text style={[styles.sectionTitle, { color: tokens.foreground }]}>Profile &amp; Account</Text>
 
       <View style={styles.identityRow}>
@@ -278,12 +279,12 @@ export function AccountProfileCard({
           <Text style={[styles.actionBtnText, { color: tokens.foreground }]}>Password</Text>
         </Pressable>
       </View>
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 12 },
+  card: { gap: 12 },
   sectionTitle: { fontSize: 14, fontWeight: '800' },
   identityRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatarPreview: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },

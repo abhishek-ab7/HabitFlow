@@ -16,11 +16,13 @@ import { AddTransactionSheet } from './finance/AddTransactionSheet';
 export function FloatingQuickActions(): React.JSX.Element {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { tokens } = useAppTheme();
+  const { tokens, material, domainAccents } = useAppTheme();
   const { sensory } = usePlatform();
   const [expenseOpen, setExpenseOpen] = useState(false);
 
-  const bottomOffset = Math.max(insets.bottom, 8) + 74;
+  const bottomOffset = Math.max(insets.bottom, 8) + (material.floatingTabBar ? 82 : 74);
+  const chromeSpec = material.surfaces.chrome;
+  const secondaryRadius = material.styleId === 'precision-craft' ? 14 : 23;
 
   return (
     <>
@@ -39,9 +41,9 @@ export function FloatingQuickActions(): React.JSX.Element {
           style={[
             styles.voiceOrb,
             {
-              backgroundColor: tokens.primary,
-              borderColor: `${tokens.background}E6`,
-              shadowColor: tokens.primary,
+              backgroundColor: domainAccents.ai,
+              borderColor: material.specular.enabled ? '#ffffff66' : `${tokens.background}E6`,
+              shadowColor: domainAccents.ai,
             },
           ]}
         >
@@ -52,12 +54,12 @@ export function FloatingQuickActions(): React.JSX.Element {
             style={[
               styles.sparkleBadge,
               {
-                backgroundColor: tokens.card,
-                borderColor: tokens.primary,
+                backgroundColor: chromeSpec.backgroundColor,
+                borderColor: domainAccents.ai,
               },
             ]}
           >
-            <Sparkles size={10} color={tokens.primary} strokeWidth={2.5} />
+            <Sparkles size={10} color={domainAccents.ai} strokeWidth={2.5} />
           </View>
         </Pressable>
 
@@ -72,8 +74,9 @@ export function FloatingQuickActions(): React.JSX.Element {
           style={[
             styles.expenseFab,
             {
-              backgroundColor: tokens.card,
-              borderColor: tokens.border,
+              borderRadius: secondaryRadius,
+              backgroundColor: chromeSpec.backgroundColor,
+              borderColor: chromeSpec.borderColor,
             },
           ]}
         >
@@ -91,17 +94,18 @@ export function FloatingQuickActions(): React.JSX.Element {
           style={[
             styles.expenseFab,
             {
-              backgroundColor: tokens.card,
-              borderColor: tokens.border,
+              borderRadius: secondaryRadius,
+              backgroundColor: chromeSpec.backgroundColor,
+              borderColor: chromeSpec.borderColor,
             },
           ]}
         >
-          <ReceiptIndianRupee size={20} color={tokens.primary} strokeWidth={2.2} />
+          <ReceiptIndianRupee size={20} color={domainAccents.finance} strokeWidth={2.2} />
           <View
             style={[
               styles.plusBadge,
               {
-                backgroundColor: tokens.primary,
+                backgroundColor: domainAccents.finance,
                 borderColor: tokens.card,
               },
             ]}
@@ -163,7 +167,6 @@ const styles = StyleSheet.create({
   expenseFab: {
     width: 46,
     height: 46,
-    borderRadius: 23,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',

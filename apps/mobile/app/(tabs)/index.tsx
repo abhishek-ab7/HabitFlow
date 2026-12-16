@@ -8,7 +8,8 @@ import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { resolveProfileDisplayName } from '../../components/settings/account-profile-helpers';
-import { Card } from '../../components/ui';
+import { AmbientCanvas, Card } from '../../components/ui';
+import { QuickThemeSheet } from '../../components/theme/QuickThemeSheet';
 import {
   AiCoachCard,
   FinanceOverviewCard,
@@ -21,7 +22,7 @@ import {
 export default function HomeDashboardScreen(): React.JSX.Element {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { tokens } = useAppTheme();
+  const { tokens, material, domainAccents } = useAppTheme();
   const { userEmail, isOfflineDemo, triggerSync } = useMobileApp();
   const { sensory } = usePlatform();
   const vm = useDashboardViewModel();
@@ -32,6 +33,7 @@ export default function HomeDashboardScreen(): React.JSX.Element {
   const userSettings = useUserSettingsStore((s) => s.settings);
 
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+  const [quickThemeOpen, setQuickThemeOpen] = useState(false);
 
   const displayName = resolveProfileDisplayName({
     settingsUserName: userSettings?.userName,
@@ -72,109 +74,142 @@ export default function HomeDashboardScreen(): React.JSX.Element {
   }, [sensory, router]);
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: Math.max(insets.bottom, 16) + 84 },
-        ]}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={isManualRefreshing || vm.sync.isSyncing}
-            onRefresh={() => void handleRefresh()}
-            colors={[tokens.primary]}
-            progressBackgroundColor={tokens.card}
-          />
-        }
-      >
-        <MomentumHero
-          displayName={displayName}
-          completedHabits={vm.todayHabits.completedCount}
-          totalHabits={vm.todayHabits.totalActive}
-          completionRate={vm.todayHabits.completionRate}
-          activeStreak={activeStreak}
-          onPressSyncStatus={() => router.push('/sync-status')}
-          onPressSettings={() => router.push('/settings')}
-        />
-
-        <Pressable
-          onPress={openCapture}
-          accessibilityRole="button"
-          accessibilityLabel="Open 10-Second Universal Capture"
-          android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
-          style={({ pressed }) => [
-            styles.captureBanner,
-            { backgroundColor: tokens.primary, opacity: pressed ? 0.92 : 1 },
+    <AmbientCanvas>
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: Math.max(insets.bottom, 16) + (material.floatingTabBar ? 92 : 84) },
           ]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isManualRefreshing || vm.sync.isSyncing}
+              onRefresh={() => void handleRefresh()}
+              colors={[tokens.primary]}
+              progressBackgroundColor={tokens.card}
+            />
+          }
         >
-          <View style={styles.captureTextWrap}>
-            <View style={styles.captureTitleRow}>
-              <Mic size={15} color={tokens.primaryForeground} />
-              <Text style={[styles.captureTitle, { color: tokens.primaryForeground }]}>
-                10-Second Voice &amp; Text Capture
+          <MomentumHero
+            displayName={displayName}
+            completedHabits={vm.todayHabits.completedCount}
+            totalHabits={vm.todayHabits.totalActive}
+            completionRate={vm.todayHabits.completionRate}
+            activeStreak={activeStreak}
+            onPressSyncStatus={() => router.push('/sync-status')}
+            onPressQuickTheme={() => setQuickThemeOpen(true)}
+            onPressSettings={() => router.push('/settings')}
+          />
+
+          <Pressable
+            onPress={openCapture}
+            accessibilityRole="button"
+            accessibilityLabel="Open 10-Second Universal Capture"
+            android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
+            style={({ pressed }) => [
+              styles.captureBanner,
+              {
+                borderRadius: material.radii.card,
+                backgroundColor: tokens.primary,
+                opacity: pressed ? 0.92 : 1,
+              },
+            ]}
+          >
+            {material.specular.enabled ? (
+              <View
+                pointerEvents="none"
+                style={[styles.captureRim, { backgroundColor: 'rgba(255,255,255,0.28)' }]}
+              />
+            ) : null}
+            <View style={styles.captureTextWrap}>
+              <View style={styles.captureTitleRow}>
+                <Mic size={15} color={tokens.primaryForeground} />
+                <Text style={[styles.captureTitle, { color: tokens.primaryForeground }]}>
+                  10-Second Voice &amp; Text Capture
+                </Text>
+              </View>
+              <Text style={[styles.captureSub, { color: tokens.primaryForeground }]}>
+                Speak or type expenses, meals, water, workouts &amp; tasks
               </Text>
             </View>
-            <Text style={[styles.captureSub, { color: tokens.primaryForeground }]}>
-              Speak or type expenses, meals, water, workouts &amp; tasks
-            </Text>
-          </View>
-          <View style={styles.captureIcon}>
-            <Plus size={20} color={tokens.primaryForeground} strokeWidth={2.6} />
-          </View>
-        </Pressable>
+            <View
+              style={[
+                styles.captureIcon,
+                { borderRadius: material.radii.button === 9999 ? 9999 : RADII.lg },
+              ]}
+            >
+              <Plus size={20} color={tokens.primaryForeground} strokeWidth={2.6} />
+            </View>
+          </Pressable>
 
-        <MoodCheckInCard todayIso={vm.todayIso} />
+          <MoodCheckInCard todayIso={vm.todayIso} />
 
-        <TodayHabitsCard todayIso={vm.todayIso} />
+          <TodayHabitsCard todayIso={vm.todayIso} />
 
-        {vm.modules.showTasks ? <TodayTasksCard todayIso={vm.todayIso} /> : null}
+          {vm.modules.showTasks ? <TodayTasksCard todayIso={vm.todayIso} /> : null}
 
-        {vm.modules.showFinance ? <FinanceOverviewCard todayIso={vm.todayIso} /> : null}
+          {vm.modules.showFinance ? <FinanceOverviewCard todayIso={vm.todayIso} /> : null}
 
-        <AiCoachCard
-          todayIso={vm.todayIso}
-          displayName={displayName}
-          unfinishedTasksCount={vm.taskSummary.openCount}
-          habitNames={activeHabitNames}
+          <AiCoachCard
+            todayIso={vm.todayIso}
+            displayName={displayName}
+            unfinishedTasksCount={vm.taskSummary.openCount}
+            habitNames={activeHabitNames}
+          />
+
+          {vm.modules.showFitness && vm.dailyFuel ? (
+            <Card
+              surface="metric"
+              domain="fitness"
+              onPress={() => router.push('/(tabs)/fitness')}
+              style={styles.compactCard}
+            >
+              <View style={styles.compactHeader}>
+                <Flame size={16} color={domainAccents.fitness} />
+                <Text style={[styles.compactLabel, { color: tokens.mutedForeground }]}>
+                  Fitness &amp; Fuel Today
+                </Text>
+              </View>
+              <Text style={[styles.compactMetric, { color: tokens.foreground }]}>
+                {vm.dailyFuel.caloriesConsumed} / {vm.dailyFuel.calorieTarget} kcal
+              </Text>
+              <Text style={[styles.compactSub, { color: tokens.mutedForeground }]}>
+                Protein {Math.round(vm.dailyFuel.proteinConsumedG)}g · Water {vm.dailyFuel.waterMl}ml
+                · Steps {vm.dailyFuel.steps.toLocaleString('en-IN')}
+              </Text>
+            </Card>
+          ) : null}
+
+          {vm.modules.showGoals ? (
+            <Card
+              surface="metric"
+              domain="goals"
+              onPress={() => router.push('/goals')}
+              style={styles.compactCard}
+            >
+              <View style={styles.compactHeader}>
+                <Target size={16} color={domainAccents.goals} />
+                <Text style={[styles.compactLabel, { color: tokens.mutedForeground }]}>
+                  Focus Goals
+                </Text>
+              </View>
+              <Text style={[styles.compactMetric, { color: tokens.foreground }]}>
+                {vm.focusGoals.length} active focus
+              </Text>
+              <Text style={[styles.compactSub, { color: tokens.mutedForeground }]}>
+                {vm.milestonesCount} milestones tracked
+              </Text>
+            </Card>
+          ) : null}
+        </ScrollView>
+
+        <QuickThemeSheet
+          visible={quickThemeOpen}
+          onClose={() => setQuickThemeOpen(false)}
         />
-
-        {vm.modules.showFitness && vm.dailyFuel ? (
-          <Card onPress={() => router.push('/(tabs)/fitness')} style={styles.compactCard}>
-            <View style={styles.compactHeader}>
-              <Flame size={16} color={tokens.warning} />
-              <Text style={[styles.compactLabel, { color: tokens.mutedForeground }]}>
-                Fitness &amp; Fuel Today
-              </Text>
-            </View>
-            <Text style={[styles.compactMetric, { color: tokens.foreground }]}>
-              {vm.dailyFuel.caloriesConsumed} / {vm.dailyFuel.calorieTarget} kcal
-            </Text>
-            <Text style={[styles.compactSub, { color: tokens.mutedForeground }]}>
-              Protein {Math.round(vm.dailyFuel.proteinConsumedG)}g · Water {vm.dailyFuel.waterMl}ml
-              · Steps {vm.dailyFuel.steps.toLocaleString('en-IN')}
-            </Text>
-          </Card>
-        ) : null}
-
-        {vm.modules.showGoals ? (
-          <Card onPress={() => router.push('/goals')} style={styles.compactCard}>
-            <View style={styles.compactHeader}>
-              <Target size={16} color={tokens.info} />
-              <Text style={[styles.compactLabel, { color: tokens.mutedForeground }]}>
-                Focus Goals
-              </Text>
-            </View>
-            <Text style={[styles.compactMetric, { color: tokens.foreground }]}>
-              {vm.focusGoals.length} active focus
-            </Text>
-            <Text style={[styles.compactSub, { color: tokens.mutedForeground }]}>
-              {vm.milestonesCount} milestones tracked
-            </Text>
-          </Card>
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
+      </SafeAreaView>
+    </AmbientCanvas>
   );
 }
 
@@ -187,13 +222,20 @@ const styles = StyleSheet.create({
     gap: SPACING.md + 2,
   },
   captureBanner: {
-    borderRadius: RADII.xl,
     padding: SPACING.cardPadding,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: SPACING.md,
     overflow: 'hidden',
+    position: 'relative',
+  },
+  captureRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
   },
   captureTextWrap: {
     flex: 1,
@@ -215,7 +257,6 @@ const styles = StyleSheet.create({
   captureIcon: {
     width: 38,
     height: 38,
-    borderRadius: RADII.lg,
     backgroundColor: 'rgba(0,0,0,0.18)',
     alignItems: 'center',
     justifyContent: 'center',

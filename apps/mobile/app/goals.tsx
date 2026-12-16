@@ -14,7 +14,7 @@ import {
 import { useGoalStore, usePlatform } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../theme/ThemeProvider';
-import { Card, Chip, EmptyState, ProgressBar, ScreenHeader } from '../components/ui';
+import { AmbientCanvas, Card, Chip, EmptyState, ProgressBar, ScreenHeader } from '../components/ui';
 import { GoalCard, GoalFormSheet } from '../components/goals';
 
 type AreaFilter = 'all' | AreaOfLife;
@@ -32,7 +32,7 @@ const AREA_FILTERS: { id: AreaFilter; label: string }[] = [
 
 export default function GoalsScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
-  const { tokens } = useAppTheme();
+  const { tokens, material } = useAppTheme();
   const { notifier } = usePlatform();
 
   const goals = useGoalStore((s) => s.goals);
@@ -117,7 +117,7 @@ export default function GoalsScreen(): React.JSX.Element {
     return (
       <View style={styles.listHeader}>
         {focusGoals.length > 0 ? (
-          <Card elevated style={[styles.focusHero, { borderColor: tokens.warning }]}>
+          <Card surface="hero" domain="goals" style={[styles.focusHero, { borderColor: tokens.warning }]}>
             <View style={styles.focusHeaderRow}>
               <Star size={16} color={tokens.warning} fill={tokens.warning} />
               <Text style={[styles.focusLabel, { color: tokens.warning }]}>
@@ -212,61 +212,66 @@ export default function GoalsScreen(): React.JSX.Element {
   );
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top', 'bottom']}>
-      <ScreenHeader
-        title="Goals & Milestones"
-        subtitle={`${nonArchivedGoals.length} roadmaps tracked`}
-        showBack
-      />
+    <AmbientCanvas domain="goals">
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <ScreenHeader
+          title="Goals & Milestones"
+          domain="goals"
+          subtitle={`${nonArchivedGoals.length} roadmaps tracked`}
+          showBack
+        />
 
-      <FlashList
-        data={filteredGoals}
-        keyExtractor={(item) => item.id}
-        renderItem={renderItem}
-        ListHeaderComponent={renderListHeader}
-        ListEmptyComponent={
-          <EmptyState
-            icon={<Target size={26} color={tokens.warning} />}
-            title={statusFilter === 'completed' ? 'No completed goals yet' : 'No active goals'}
-            subtitle="Create a SMART goal with milestones to track long-term progress."
-            ctaLabel="+ New Goal"
-            onCtaPress={handleOpenCreate}
-          />
-        }
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
-        contentContainerStyle={{
-          paddingHorizontal: SPACING.pagePadding,
-          paddingTop: SPACING.md,
-          paddingBottom: Math.max(insets.bottom, 16) + 88,
-        }}
-        showsVerticalScrollIndicator={false}
-      />
+        <FlashList
+          data={filteredGoals}
+          keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          ListHeaderComponent={renderListHeader}
+          ListEmptyComponent={
+            <EmptyState
+              domain="goals"
+              icon={<Target size={26} color={tokens.warning} />}
+              title={statusFilter === 'completed' ? 'No completed goals yet' : 'No active goals'}
+              subtitle="Create a SMART goal with milestones to track long-term progress."
+              ctaLabel="+ New Goal"
+              onCtaPress={handleOpenCreate}
+            />
+          }
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          contentContainerStyle={{
+            paddingHorizontal: SPACING.pagePadding,
+            paddingTop: SPACING.md,
+            paddingBottom: Math.max(insets.bottom, 16) + 88,
+          }}
+          showsVerticalScrollIndicator={false}
+        />
 
-      <Pressable
-        onPress={handleOpenCreate}
-        accessibilityRole="button"
-        accessibilityLabel="Create new goal"
-        android_ripple={{ color: 'rgba(255,255,255,0.25)' }}
-        style={[
-          styles.fab,
-          {
-            backgroundColor: tokens.primary,
-            bottom: Math.max(insets.bottom, 16) + 16,
-          },
-        ]}
-      >
-        <Plus size={20} color={tokens.primaryForeground} />
-        <Text style={[styles.fabText, { color: tokens.primaryForeground }]}>New Goal</Text>
-      </Pressable>
+        <Pressable
+          onPress={handleOpenCreate}
+          accessibilityRole="button"
+          accessibilityLabel="Create new goal"
+          android_ripple={{ color: 'rgba(255,255,255,0.25)' }}
+          style={[
+            styles.fab,
+            {
+              borderRadius: material.radii.button === 9999 ? 9999 : RADII.xl,
+              backgroundColor: tokens.primary,
+              bottom: Math.max(insets.bottom, 16) + 16,
+            },
+          ]}
+        >
+          <Plus size={20} color={tokens.primaryForeground} />
+          <Text style={[styles.fabText, { color: tokens.primaryForeground }]}>New Goal</Text>
+        </Pressable>
 
-      <GoalFormSheet
-        visible={formOpen}
-        editingGoal={editingGoal}
-        onClose={() => setFormOpen(false)}
-        onSave={handleSaveGoal}
-        onDelete={handleDeleteGoal}
-      />
-    </SafeAreaView>
+        <GoalFormSheet
+          visible={formOpen}
+          editingGoal={editingGoal}
+          onClose={() => setFormOpen(false)}
+          onSave={handleSaveGoal}
+          onDelete={handleDeleteGoal}
+        />
+      </SafeAreaView>
+    </AmbientCanvas>
   );
 }
 

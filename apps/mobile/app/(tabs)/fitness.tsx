@@ -6,7 +6,7 @@ import { Dumbbell, Flame, Pill, Repeat, SlidersHorizontal } from 'lucide-react-n
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { ScreenHeader } from '../../components/ui';
+import { AmbientCanvas, ScreenHeader } from '../../components/ui';
 import { FuelTab, GymTab, RoutineQuitTab, SupplementsTab } from '../../components/fitness';
 import { FitnessProfileSheet } from '../../components/fitness/FitnessProfileSheet';
 
@@ -21,7 +21,7 @@ const TABS: { id: FitnessSubTab; label: string }[] = [
 
 export default function FitnessTabScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
-  const { tokens } = useAppTheme();
+  const { tokens, material } = useAppTheme();
   const { triggerSync } = useMobileApp();
 
   const [activeTab, setActiveTab] = useState<FitnessSubTab>('fuel');
@@ -58,84 +58,101 @@ export default function FitnessTabScreen(): React.JSX.Element {
     }
   };
 
+  const segRadius = material.radii.chip === 9999 ? 9999 : material.radii.card;
+  const segBtnRadius = material.radii.chip === 9999 ? 9999 : Math.max(6, material.radii.subtle);
+
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
-      <ScreenHeader
-        title="Fitness Hub"
-        subtitle="Fuel, workouts, supplement ROI & anchor routines"
-        bordered={false}
-        rightAction={
-          <Pressable
-            onPress={() => setProfileOpen(true)}
-            accessibilityLabel="Fitness Targets"
-            style={{ padding: 8, borderRadius: 10, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.card }}
+    <AmbientCanvas domain="fitness">
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <ScreenHeader
+          title="Fitness Hub"
+          domain="fitness"
+          subtitle="Fuel, workouts, supplement ROI & anchor routines"
+          bordered={false}
+          rightAction={
+            <Pressable
+              onPress={() => setProfileOpen(true)}
+              accessibilityLabel="Fitness Targets"
+              style={{
+                padding: 8,
+                borderRadius: material.radii.chip === 9999 ? 9999 : material.radii.input,
+                borderWidth: 1,
+                borderColor: material.surfaces.card.borderColor,
+                backgroundColor: material.surfaces.card.backgroundColor,
+              }}
+            >
+              <SlidersHorizontal size={17} color={tokens.foreground} />
+            </Pressable>
+          }
+        />
+
+        <View style={styles.segmentWrap}>
+          <View
+            style={[
+              styles.segmentBar,
+              {
+                borderRadius: segRadius,
+                backgroundColor: material.surfaces.card.backgroundColor,
+                borderColor: material.surfaces.card.borderColor,
+              },
+            ]}
           >
-            <SlidersHorizontal size={17} color={tokens.foreground} />
-          </Pressable>
-        }
-      />
-
-      <View style={styles.segmentWrap}>
-        <View
-          style={[
-            styles.segmentBar,
-            { backgroundColor: tokens.card, borderColor: tokens.border },
-          ]}
-        >
-          {TABS.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <Pressable
-                key={tab.id}
-                onPress={() => handleTabChange(tab.id)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                android_ripple={{ color: tokens.accent }}
-                style={[
-                  styles.segmentBtn,
-                  active ? { backgroundColor: tokens.primary } : undefined,
-                ]}
-              >
-                {renderTabIcon(tab.id, active)}
-                <Text
+            {TABS.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <Pressable
+                  key={tab.id}
+                  onPress={() => handleTabChange(tab.id)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  android_ripple={{ color: tokens.accent }}
                   style={[
-                    styles.segmentLabel,
-                    { color: active ? tokens.primaryForeground : tokens.mutedForeground },
+                    styles.segmentBtn,
+                    { borderRadius: segBtnRadius },
+                    active ? { backgroundColor: tokens.primary } : undefined,
                   ]}
-                  numberOfLines={1}
                 >
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  {renderTabIcon(tab.id, active)}
+                  <Text
+                    style={[
+                      styles.segmentLabel,
+                      { color: active ? tokens.primaryForeground : tokens.mutedForeground },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-      </View>
 
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: Math.max(insets.bottom, 16) + 84 },
-        ]}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void handleRefresh()}
-            tintColor={tokens.primary}
-            colors={[tokens.primary]}
-          />
-        }
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {activeTab === 'fuel' ? <FuelTab /> : null}
-        {activeTab === 'gym' ? <GymTab /> : null}
-        {activeTab === 'supps' ? <SupplementsTab /> : null}
-        {activeTab === 'routine' ? <RoutineQuitTab /> : null}
-      </ScrollView>
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: Math.max(insets.bottom, 16) + (material.floatingTabBar ? 92 : 84) },
+          ]}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void handleRefresh()}
+              tintColor={tokens.primary}
+              colors={[tokens.primary]}
+            />
+          }
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {activeTab === 'fuel' ? <FuelTab /> : null}
+          {activeTab === 'gym' ? <GymTab /> : null}
+          {activeTab === 'supps' ? <SupplementsTab /> : null}
+          {activeTab === 'routine' ? <RoutineQuitTab /> : null}
+        </ScrollView>
 
-      <FitnessProfileSheet visible={profileOpen} onClose={() => setProfileOpen(false)} />
-    </SafeAreaView>
+        <FitnessProfileSheet visible={profileOpen} onClose={() => setProfileOpen(false)} />
+      </SafeAreaView>
+    </AmbientCanvas>
   );
 }
 

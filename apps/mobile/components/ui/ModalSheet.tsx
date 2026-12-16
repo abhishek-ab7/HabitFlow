@@ -43,7 +43,7 @@ export function ModalSheet({
   contentStyle,
 }: ModalSheetProps): React.JSX.Element {
   const insets = useSafeAreaInsets();
-  const { tokens } = useAppTheme();
+  const { tokens, material, isDark } = useAppTheme();
 
   const body = scrollable ? (
     <ScrollView
@@ -57,6 +57,8 @@ export function ModalSheet({
     <View style={[styles.staticBody, contentStyle]}>{children}</View>
   );
 
+  const chromeSpec = material.surfaces.chrome;
+
   return (
     <Modal
       visible={visible}
@@ -67,7 +69,10 @@ export function ModalSheet({
     >
       <KeyboardAvoidingView style={styles.flex} behavior="height">
         <Pressable
-          style={styles.backdrop}
+          style={[
+            styles.backdrop,
+            { backgroundColor: isDark ? 'rgba(0,0,0,0.65)' : 'rgba(10,16,27,0.42)' },
+          ]}
           onPress={dismissOnBackdrop ? onClose : undefined}
         >
           <Pressable
@@ -76,12 +81,22 @@ export function ModalSheet({
               styles.sheet,
               {
                 maxHeight: maxHeightPercent,
-                backgroundColor: tokens.card,
-                borderColor: tokens.border,
+                borderTopLeftRadius: material.radii.sheet,
+                borderTopRightRadius: material.radii.sheet,
+                backgroundColor: chromeSpec.backgroundColor,
+                borderColor: chromeSpec.borderColor,
+                elevation: chromeSpec.elevation,
                 paddingBottom: Math.max(insets.bottom, SPACING.lg),
               },
             ]}
           >
+            {material.specular.enabled ? (
+              <View
+                pointerEvents="none"
+                style={[styles.specularRim, { backgroundColor: material.specular.chromeRimColor }]}
+              />
+            ) : null}
+
             <View style={styles.handleWrap}>
               <View style={[styles.handle, { backgroundColor: tokens.border }]} />
             </View>
@@ -141,15 +156,21 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
     justifyContent: 'flex-end',
   },
   sheet: {
-    borderTopLeftRadius: RADII['3xl'],
-    borderTopRightRadius: RADII['3xl'],
     borderWidth: 1,
     borderBottomWidth: 0,
     overflow: 'hidden',
+    position: 'relative',
+  },
+  specularRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    zIndex: 2,
   },
   handleWrap: {
     alignItems: 'center',

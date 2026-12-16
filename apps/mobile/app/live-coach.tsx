@@ -20,7 +20,7 @@ import {
 } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { getByokGeminiKey } from '../adapters/direct-gemini-client';
-import { Button, Card, Chip, ScreenHeader } from '../components/ui';
+import { AmbientCanvas, Button, Card, Chip, ScreenHeader } from '../components/ui';
 import { createAndroidLiveAudioBridge, isLiveAudioAvailable } from '../services/live-audio-bridge';
 import { refreshAllWidgets } from '../services/widget-refresh';
 import { useAppTheme } from '../theme/ThemeProvider';
@@ -104,11 +104,13 @@ export default function LiveCoachScreen(): React.JSX.Element {
   const activeError = permissionError ?? ctrl.error;
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView style={styles.flex} behavior="height">
-        <ScreenHeader
-          title="Live Voice Coach"
-          subtitle="Hands-free Gemini Live coaching & instant logging"
+    <AmbientCanvas domain="ai">
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <KeyboardAvoidingView style={styles.flex} behavior="height">
+          <ScreenHeader
+            title="Live Voice Coach"
+            domain="ai"
+            subtitle="Hands-free Gemini Live coaching & instant logging"
           rightAction={
             <Pressable
               onPress={handleClose}
@@ -124,7 +126,7 @@ export default function LiveCoachScreen(): React.JSX.Element {
         />
 
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <Card style={styles.orbCard}>
+          <Card surface="hero" domain="ai" style={styles.orbCard}>
             <View style={[styles.orbOuter, { borderColor: orbColor, backgroundColor: `${orbColor}1A` }]}>
               <View style={[styles.orbInner, { backgroundColor: orbColor }]}>
                 {ctrl.status === 'speaking' ? (
@@ -187,7 +189,7 @@ export default function LiveCoachScreen(): React.JSX.Element {
             </ScrollView>
           </View>
 
-          <Card style={styles.captionsCard}>
+          <Card surface="card" domain="ai" style={styles.captionsCard}>
             <Text style={[styles.sectionLabel, { color: tokens.mutedForeground }]}>Live Captions</Text>
             <ScrollView ref={captionsScrollRef} style={styles.captionsScroll} contentContainerStyle={styles.captionsContent} nestedScrollEnabled>
               {ctrl.transcripts.length === 0 ? (
@@ -218,7 +220,7 @@ export default function LiveCoachScreen(): React.JSX.Element {
           </Card>
 
           {ctrl.actionLog.length > 0 ? (
-            <Card style={styles.actionLogCard}>
+            <Card surface="card" domain="ai" style={styles.actionLogCard}>
               <Text style={[styles.sectionLabel, { color: tokens.mutedForeground }]}>Live Action Log</Text>
               {ctrl.actionLog.map((item) => (
                 <View key={item.id} style={[styles.actionRow, { borderTopColor: tokens.border }]}>
@@ -269,8 +271,9 @@ export default function LiveCoachScreen(): React.JSX.Element {
             <Send size={17} color={tokens.primaryForeground} />
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </AmbientCanvas>
   );
 }
 

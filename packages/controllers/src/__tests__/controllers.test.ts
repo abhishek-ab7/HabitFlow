@@ -329,6 +329,35 @@ describe('@habitflow/controllers stores', () => {
     expect(useMoodStore.getState().getMoodForDate('2026-12-01')?.mood).toBe('happy');
   });
 
+  it('useUserSettingsStore persists multi-material appearance preferences across reloads', async () => {
+    const initial = await useUserSettingsStore.getState().loadSettings();
+    expect(initial).toBeTruthy();
+    expect(useUserSettingsStore.getState().themeId).toBe('glacier-prism');
+    expect(useUserSettingsStore.getState().designStyle).toBe('liquid-glass');
+    expect(useUserSettingsStore.getState().accentId).toBe('theme');
+    expect(useUserSettingsStore.getState().reducedEffects).toBe(false);
+
+    await useUserSettingsStore.getState().setThemeId('velvet-aurora');
+    await useUserSettingsStore.getState().setDesignStyle('frosted-aurora');
+    await useUserSettingsStore.getState().setAccentId('glacier');
+    await useUserSettingsStore.getState().setMode('light');
+    await useUserSettingsStore.getState().setReducedEffects(true);
+
+    // Reload cleanly from KV store
+    useUserSettingsStore.getState().resetStore();
+    expect(useUserSettingsStore.getState().themeId).toBe('glacier-prism');
+    await useUserSettingsStore.getState().loadSettings();
+
+    const restored = useUserSettingsStore.getState();
+    expect(restored.themeId).toBe('velvet-aurora');
+    expect(restored.designStyle).toBe('frosted-aurora');
+    expect(restored.accentId).toBe('glacier');
+    expect(restored.mode).toBe('light');
+    expect(restored.reducedEffects).toBe(true);
+    // Non-legacy accent ('glacier') should NOT overwrite legacy core UserSettings.accent
+    expect(restored.settings?.accent).toBe('mint');
+  });
+
   it('useFinanceStore splitTransactionWithFriend supports multi-friend splits, ₹0 personal share, borrowed offsets, and reloads from storage', async () => {
     const card = await useFinanceStore.getState().createAccount({
       name: 'Slice Card',

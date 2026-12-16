@@ -20,7 +20,7 @@ import {
 import { useHabitStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
-import { Chip, EmptyState, ScreenHeader } from '../../components/ui';
+import { AmbientCanvas, Chip, EmptyState, ScreenHeader } from '../../components/ui';
 import { ArchivedHabitsSheet } from '../../components/habits/ArchivedHabitsSheet';
 import { HabitDailyCard } from '../../components/habits/HabitDailyCard';
 import { HabitFormSheet } from '../../components/habits/HabitFormSheet';
@@ -51,7 +51,7 @@ const ANCHOR_FILTERS: { value: HabitAnchorBlock | 'all'; label: string }[] = [
 ];
 
 export default function HabitsTabScreen(): React.JSX.Element {
-  const { tokens } = useAppTheme();
+  const { tokens, material } = useAppTheme();
   const todayIso = getIstIsoDate();
   const [todayYear, todayMonthOneBased] = todayIso.split('-').map(Number);
 
@@ -117,158 +117,204 @@ export default function HabitsTabScreen(): React.JSX.Element {
     setSheetOpen(true);
   };
 
+  const segRadius = material.radii.chip === 9999 ? 9999 : material.radii.input;
+  const segBtnRadius = material.radii.chip === 9999 ? 9999 : Math.max(6, material.radii.input - 4);
+
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]} edges={['top']}>
-      <ScreenHeader
-        title="Habits"
-        subtitle={`${progress.completedCount}/${progress.totalActive} today (${Math.round(progress.completionRate)}%)`}
-        rightAction={
-          <View style={styles.headerRow}>
-            {archivedHabits.length > 0 ? (
+    <AmbientCanvas domain="habits">
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <ScreenHeader
+          title="Habits"
+          domain="habits"
+          subtitle={`${progress.completedCount}/${progress.totalActive} today (${Math.round(progress.completionRate)}%)`}
+          rightAction={
+            <View style={styles.headerRow}>
+              {archivedHabits.length > 0 ? (
+                <Pressable
+                  onPress={() => setArchiveOpen(true)}
+                  style={[
+                    styles.archBtn,
+                    {
+                      borderRadius: material.radii.chip === 9999 ? 9999 : RADII.lg,
+                      backgroundColor: material.surfaces.card.backgroundColor,
+                      borderColor: material.surfaces.card.borderColor,
+                    },
+                  ]}
+                  accessibilityLabel="Archived Habits"
+                >
+                  <Archive size={16} color={tokens.foreground} />
+                </Pressable>
+              ) : null}
               <Pressable
-                onPress={() => setArchiveOpen(true)}
-                style={[styles.archBtn, { backgroundColor: tokens.card, borderColor: tokens.border }]}
-                accessibilityLabel="Archived Habits"
+                onPress={openCreateSheet}
+                testID="new-habit-btn"
+                accessibilityRole="button"
+                accessibilityLabel="New Habit"
+                android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
+                style={[
+                  styles.newBtn,
+                  {
+                    borderRadius: material.radii.button,
+                    backgroundColor: tokens.primary,
+                  },
+                ]}
               >
-                <Archive size={16} color={tokens.foreground} />
+                <Plus size={16} color={tokens.primaryForeground} strokeWidth={2.5} />
+                <Text style={[styles.newBtnText, { color: tokens.primaryForeground }]}>New Habit</Text>
               </Pressable>
-            ) : null}
+            </View>
+          }
+        />
+
+        <View style={styles.controlsWrap}>
+          <View
+            style={[
+              styles.segmentTrack,
+              {
+                borderRadius: segRadius,
+                backgroundColor: material.surfaces.card.backgroundColor,
+                borderColor: material.surfaces.card.borderColor,
+              },
+            ]}
+          >
             <Pressable
-              onPress={openCreateSheet}
-              testID="new-habit-btn"
+              onPress={() => setViewMode('daily')}
+              testID="view-daily-btn"
               accessibilityRole="button"
-              accessibilityLabel="New Habit"
-              android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
-              style={[styles.newBtn, { backgroundColor: tokens.primary }]}
+              accessibilityState={{ selected: viewMode === 'daily' }}
+              style={[
+                styles.segmentBtn,
+                { borderRadius: segBtnRadius },
+                viewMode === 'daily' ? { backgroundColor: tokens.primary } : undefined,
+              ]}
             >
-              <Plus size={16} color={tokens.primaryForeground} strokeWidth={2.5} />
-              <Text style={[styles.newBtnText, { color: tokens.primaryForeground }]}>New Habit</Text>
+              <LayoutList size={15} color={viewMode === 'daily' ? tokens.primaryForeground : tokens.mutedForeground} />
+              <Text style={[styles.segmentText, { color: viewMode === 'daily' ? tokens.primaryForeground : tokens.mutedForeground }]}>
+                Daily Cards
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setViewMode('grid')}
+              testID="view-grid-btn"
+              accessibilityRole="button"
+              accessibilityState={{ selected: viewMode === 'grid' }}
+              style={[
+                styles.segmentBtn,
+                { borderRadius: segBtnRadius },
+                viewMode === 'grid' ? { backgroundColor: tokens.primary } : undefined,
+              ]}
+            >
+              <CalendarDays size={15} color={viewMode === 'grid' ? tokens.primaryForeground : tokens.mutedForeground} />
+              <Text style={[styles.segmentText, { color: viewMode === 'grid' ? tokens.primaryForeground : tokens.mutedForeground }]}>
+                Month Grid
+              </Text>
             </Pressable>
           </View>
-        }
-      />
 
-      <View style={styles.controlsWrap}>
-        <View style={[styles.segmentTrack, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-          <Pressable
-            onPress={() => setViewMode('daily')}
-            testID="view-daily-btn"
-            accessibilityRole="button"
-            accessibilityState={{ selected: viewMode === 'daily' }}
-            style={[styles.segmentBtn, viewMode === 'daily' ? { backgroundColor: tokens.primary } : undefined]}
-          >
-            <LayoutList size={15} color={viewMode === 'daily' ? tokens.primaryForeground : tokens.mutedForeground} />
-            <Text style={[styles.segmentText, { color: viewMode === 'daily' ? tokens.primaryForeground : tokens.mutedForeground }]}>
-              Daily Cards
-            </Text>
-          </Pressable>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            {CATEGORY_FILTERS.map((cat) => (
+              <Chip key={cat.value} label={cat.label} selected={categoryFilter === cat.value} onPress={() => setCategoryFilter(cat.value)} />
+            ))}
+          </ScrollView>
 
-          <Pressable
-            onPress={() => setViewMode('grid')}
-            testID="view-grid-btn"
-            accessibilityRole="button"
-            accessibilityState={{ selected: viewMode === 'grid' }}
-            style={[styles.segmentBtn, viewMode === 'grid' ? { backgroundColor: tokens.primary } : undefined]}
-          >
-            <CalendarDays size={15} color={viewMode === 'grid' ? tokens.primaryForeground : tokens.mutedForeground} />
-            <Text style={[styles.segmentText, { color: viewMode === 'grid' ? tokens.primaryForeground : tokens.mutedForeground }]}>
-              Month Grid
-            </Text>
-          </Pressable>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            {ANCHOR_FILTERS.map((anc) => (
+              <Chip key={anc.value} label={anc.label} selected={anchorFilter === anc.value} onPress={() => setAnchorFilter(anc.value)} />
+            ))}
+          </ScrollView>
+
+          {viewMode === 'grid' ? (
+            <View
+              style={[
+                styles.monthBar,
+                {
+                  borderRadius: material.radii.subtle,
+                  backgroundColor: material.surfaces.card.backgroundColor,
+                  borderColor: material.surfaces.card.borderColor,
+                },
+              ]}
+            >
+              <Pressable
+                onPress={() => shiftMonth(-1)}
+                testID="month-prev-btn"
+                accessibilityRole="button"
+                accessibilityLabel="Previous month"
+                hitSlop={8}
+                style={[styles.monthArrow, { backgroundColor: tokens.muted }]}
+              >
+                <ChevronLeft size={18} color={tokens.foreground} />
+              </Pressable>
+              <Text style={[styles.monthTitle, { color: tokens.foreground }]}>
+                {formatMonthTitle(selectedYear, selectedMonth)}
+              </Text>
+              <Pressable
+                onPress={() => shiftMonth(1)}
+                testID="month-next-btn"
+                accessibilityRole="button"
+                accessibilityLabel="Next month"
+                hitSlop={8}
+                style={[styles.monthArrow, { backgroundColor: tokens.muted }]}
+              >
+                <ChevronRight size={18} color={tokens.foreground} />
+              </Pressable>
+            </View>
+          ) : null}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {CATEGORY_FILTERS.map((cat) => (
-            <Chip key={cat.value} label={cat.label} selected={categoryFilter === cat.value} onPress={() => setCategoryFilter(cat.value)} />
-          ))}
-        </ScrollView>
+        <View style={styles.body}>
+          {filteredHabits.length === 0 ? (
+            <EmptyState
+              domain="habits"
+              icon={<CheckSquare size={26} color={tokens.primary} />}
+              title={activeCount === 0 ? 'No habits yet' : 'No matching habits'}
+              subtitle={
+                activeCount === 0
+                  ? 'Create your first daily habit to start building momentum.'
+                  : 'Try clearing your category or anchor block filter.'
+              }
+              ctaLabel="+ New Habit"
+              onCtaPress={openCreateSheet}
+            />
+          ) : viewMode === 'daily' ? (
+            <FlashList
+              data={filteredHabits}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.listContent}
+              ItemSeparatorComponent={ListSeparator}
+              renderItem={({ item, index }) => (
+                <HabitDailyCard
+                  habit={item}
+                  todayIso={todayIso}
+                  allCompletions={completions}
+                  onEdit={openEditSheet}
+                  onMoveUp={index > 0 ? () => moveHabit(item.id, -1) : undefined}
+                  onMoveDown={
+                    index < filteredHabits.length - 1 ? () => moveHabit(item.id, 1) : undefined
+                  }
+                />
+              )}
+            />
+          ) : (
+            <HabitMonthGrid
+              habits={filteredHabits}
+              completions={completions}
+              year={selectedYear}
+              month={selectedMonth}
+              todayIso={todayIso}
+              onSelectHabit={openEditSheet}
+            />
+          )}
+        </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {ANCHOR_FILTERS.map((anc) => (
-            <Chip key={anc.value} label={anc.label} selected={anchorFilter === anc.value} onPress={() => setAnchorFilter(anc.value)} />
-          ))}
-        </ScrollView>
-
-        {viewMode === 'grid' ? (
-          <View style={[styles.monthBar, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
-            <Pressable
-              onPress={() => shiftMonth(-1)}
-              testID="month-prev-btn"
-              accessibilityRole="button"
-              accessibilityLabel="Previous month"
-              hitSlop={8}
-              style={[styles.monthArrow, { backgroundColor: tokens.muted }]}
-            >
-              <ChevronLeft size={18} color={tokens.foreground} />
-            </Pressable>
-            <Text style={[styles.monthTitle, { color: tokens.foreground }]}>
-              {formatMonthTitle(selectedYear, selectedMonth)}
-            </Text>
-            <Pressable
-              onPress={() => shiftMonth(1)}
-              testID="month-next-btn"
-              accessibilityRole="button"
-              accessibilityLabel="Next month"
-              hitSlop={8}
-              style={[styles.monthArrow, { backgroundColor: tokens.muted }]}
-            >
-              <ChevronRight size={18} color={tokens.foreground} />
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
-
-      <View style={styles.body}>
-        {filteredHabits.length === 0 ? (
-          <EmptyState
-            icon={<CheckSquare size={26} color={tokens.primary} />}
-            title={activeCount === 0 ? 'No habits yet' : 'No matching habits'}
-            subtitle={
-              activeCount === 0
-                ? 'Create your first daily habit to start building momentum.'
-                : 'Try clearing your category or anchor block filter.'
-            }
-            ctaLabel="+ New Habit"
-            onCtaPress={openCreateSheet}
-          />
-        ) : viewMode === 'daily' ? (
-          <FlashList
-            data={filteredHabits}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.listContent}
-            ItemSeparatorComponent={ListSeparator}
-            renderItem={({ item, index }) => (
-              <HabitDailyCard
-                habit={item}
-                todayIso={todayIso}
-                allCompletions={completions}
-                onEdit={openEditSheet}
-                onMoveUp={index > 0 ? () => moveHabit(item.id, -1) : undefined}
-                onMoveDown={
-                  index < filteredHabits.length - 1 ? () => moveHabit(item.id, 1) : undefined
-                }
-              />
-            )}
-          />
-        ) : (
-          <HabitMonthGrid
-            habits={filteredHabits}
-            completions={completions}
-            year={selectedYear}
-            month={selectedMonth}
-            todayIso={todayIso}
-            onSelectHabit={openEditSheet}
-          />
-        )}
-      </View>
-
-      <HabitFormSheet visible={sheetOpen} habit={editingHabit} onClose={() => setSheetOpen(false)} />
-      <ArchivedHabitsSheet
-        visible={archiveOpen}
-        archivedHabits={archivedHabits}
-        onClose={() => setArchiveOpen(false)}
-      />
-    </SafeAreaView>
+        <HabitFormSheet visible={sheetOpen} habit={editingHabit} onClose={() => setSheetOpen(false)} />
+        <ArchivedHabitsSheet
+          visible={archiveOpen}
+          archivedHabits={archivedHabits}
+          onClose={() => setArchiveOpen(false)}
+        />
+      </SafeAreaView>
+    </AmbientCanvas>
   );
 }
 

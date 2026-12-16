@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname, useRouter } from 'expo-router';
@@ -8,20 +8,25 @@ import {
   ChevronRight,
   Cloud,
   ListTodo,
+  Palette,
   Sparkles,
   Target,
   User,
   X,
 } from 'lucide-react-native';
 import { useUserSettingsStore } from '@habitflow/controllers';
+import type { DomainKey } from '@habitflow/ui-tokens';
+import { hexWithAlpha } from '../theme/material-engine';
 import { useAppTheme } from '../theme/ThemeProvider';
+import { DomainPlinth } from './ui/DomainPrimitives';
+import { QuickThemeSheet } from './theme/QuickThemeSheet';
 
 interface MoreMenuItem {
   href: '/habits' | '/tasks' | '/goals' | '/daily-brief' | '/analytics' | '/sync-status' | '/settings';
   label: string;
   description: string;
   icon: React.ComponentType<{ size?: number; color?: string }>;
-  tintKey: 'success' | 'info' | 'warning' | 'primary' | 'mutedForeground';
+  domain: DomainKey;
 }
 
 const MORE_ITEMS: MoreMenuItem[] = [
@@ -30,49 +35,49 @@ const MORE_ITEMS: MoreMenuItem[] = [
     label: 'Daily Brief',
     description: 'Morning Safe-Spend & MITs / Evening 30s Wrap-Up',
     icon: Sparkles,
-    tintKey: 'primary',
+    domain: 'ai',
   },
   {
     href: '/habits',
     label: 'Habits & Routines',
     description: 'Daily streaks, anti-habits & anchor blocks',
     icon: CheckSquare,
-    tintKey: 'success',
+    domain: 'habits',
   },
   {
     href: '/tasks',
     label: 'Tasks',
     description: 'Priorities, Eisenhower matrix & daily checklist',
     icon: ListTodo,
-    tintKey: 'info',
+    domain: 'tasks',
   },
   {
     href: '/goals',
     label: 'Goals',
     description: 'SMART goals, financial targets & roadmaps',
     icon: Target,
-    tintKey: 'warning',
+    domain: 'goals',
   },
   {
     href: '/analytics',
     label: 'Analytics',
     description: 'Spending correlations, pace charts & heatmaps',
     icon: BarChart3,
-    tintKey: 'primary',
+    domain: 'analytics',
   },
   {
     href: '/sync-status',
     label: 'Sync & Diagnostics',
     description: 'Cloud sync queue, outbox & conflict resolver',
     icon: Cloud,
-    tintKey: 'info',
+    domain: 'analytics',
   },
   {
     href: '/settings',
     label: 'Settings & Profile',
-    description: 'Appearance, notifications, backup & account',
+    description: 'Theme Studio, notifications, backup & account',
     icon: User,
-    tintKey: 'mutedForeground',
+    domain: 'ai',
   },
 ];
 
@@ -85,9 +90,10 @@ export function MoreSheet({ visible, onClose }: MoreSheetProps): React.JSX.Eleme
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const { tokens } = useAppTheme();
+  const { tokens, material, domainAccents, isDark } = useAppTheme();
   const settings = useUserSettingsStore((s) => s.settings);
   const getModuleVisibility = useUserSettingsStore((s) => s.getModuleVisibility);
+  const [quickThemeOpen, setQuickThemeOpen] = useState(false);
 
   const vis = React.useMemo(() => getModuleVisibility(), [settings, getModuleVisibility]);
 
@@ -101,96 +107,153 @@ export function MoreSheet({ visible, onClose }: MoreSheetProps): React.JSX.Eleme
     return MORE_ITEMS.filter((item) => rules[item.href] ?? true);
   }, [vis]);
 
+  const chromeSpec = material.surfaces.chrome;
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
+    <>
+      <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
         <Pressable
-          onPress={(e) => e.stopPropagation()}
           style={[
-            styles.sheet,
-            {
-              backgroundColor: tokens.card,
-              borderColor: tokens.border,
-              paddingBottom: Math.max(insets.bottom, 16) + 8,
-            },
+            styles.backdrop,
+            { backgroundColor: isDark ? 'rgba(0,0,0,0.65)' : 'rgba(10,16,27,0.42)' },
           ]}
+          onPress={onClose}
         >
-          <View style={styles.handleWrap}>
-            <View style={[styles.handle, { backgroundColor: tokens.border }]} />
-          </View>
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[
+              styles.sheet,
+              {
+                borderTopLeftRadius: material.radii.sheet,
+                borderTopRightRadius: material.radii.sheet,
+                backgroundColor: chromeSpec.backgroundColor,
+                borderColor: chromeSpec.borderColor,
+                elevation: chromeSpec.elevation,
+                paddingBottom: Math.max(insets.bottom, 16) + 8,
+              },
+            ]}
+          >
+            {material.specular.enabled ? (
+              <View
+                pointerEvents="none"
+                style={[styles.specularRim, { backgroundColor: material.specular.chromeRimColor }]}
+              />
+            ) : null}
 
-          <View style={[styles.header, { borderBottomColor: tokens.border }]}>
-            <View>
-              <Text style={[styles.title, { color: tokens.foreground }]}>More Workspaces</Text>
-              <Text style={[styles.subtitle, { color: tokens.mutedForeground }]}>
-                Access your productivity and personal growth toolkit
-              </Text>
+            <View style={styles.handleWrap}>
+              <View style={[styles.handle, { backgroundColor: tokens.border }]} />
             </View>
-            <Pressable
-              onPress={onClose}
-              accessibilityLabel="Close More sheet"
-              style={[styles.closeBtn, { backgroundColor: tokens.muted }]}
-            >
-              <X size={18} color={tokens.mutedForeground} />
-            </Pressable>
-          </View>
 
-          <ScrollView contentContainerStyle={styles.list}>
-            {visibleItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              const iconColor = tokens[item.tintKey];
-              return (
+            <View style={[styles.header, { borderBottomColor: tokens.border }]}>
+              <View style={styles.headerText}>
+                <Text style={[styles.title, { color: tokens.foreground }]}>More Workspaces</Text>
+                <Text style={[styles.subtitle, { color: tokens.mutedForeground }]}>
+                  Access your productivity and personal growth toolkit
+                </Text>
+              </View>
+              <View style={styles.headerRight}>
                 <Pressable
-                  key={item.href}
                   onPress={() => {
                     onClose();
-                    router.push(item.href);
+                    setQuickThemeOpen(true);
                   }}
+                  accessibilityLabel="Quick Appearance Switcher"
                   style={[
-                    styles.itemRow,
+                    styles.themeQuickBtn,
                     {
-                      backgroundColor: isActive ? tokens.accent : tokens.background,
-                      borderColor: isActive ? tokens.primary : tokens.border,
+                      borderRadius: material.radii.chip,
+                      backgroundColor: hexWithAlpha(tokens.primary, isDark ? 0.2 : 0.12),
+                      borderColor: hexWithAlpha(tokens.primary, 0.35),
                     },
                   ]}
                 >
-                  <View style={[styles.iconBadge, { backgroundColor: tokens.cardElevated, borderColor: tokens.border }]}>
-                    <Icon size={20} color={iconColor} />
-                  </View>
-                  <View style={styles.itemText}>
-                    <View style={styles.itemTitleRow}>
-                      <Text style={[styles.itemLabel, { color: tokens.foreground }]}>{item.label}</Text>
-                      {isActive ? (
-                        <Text style={[styles.activeTag, { color: tokens.primary }]}>Active</Text>
-                      ) : null}
-                    </View>
-                    <Text style={[styles.itemDesc, { color: tokens.mutedForeground }]} numberOfLines={1}>
-                      {item.description}
-                    </Text>
-                  </View>
-                  <ChevronRight size={18} color={tokens.mutedForeground} />
+                  <Palette size={14} color={tokens.primary} />
+                  <Text style={[styles.themeQuickText, { color: tokens.primary }]}>Theme</Text>
                 </Pressable>
-              );
-            })}
-          </ScrollView>
+
+                <Pressable
+                  onPress={onClose}
+                  accessibilityLabel="Close More sheet"
+                  style={[styles.closeBtn, { backgroundColor: tokens.muted }]}
+                >
+                  <X size={18} color={tokens.mutedForeground} />
+                </Pressable>
+              </View>
+            </View>
+
+            <ScrollView contentContainerStyle={styles.list}>
+              {visibleItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const iconColor = domainAccents[item.domain];
+                return (
+                  <Pressable
+                    key={item.href}
+                    onPress={() => {
+                      onClose();
+                      router.push(item.href);
+                    }}
+                    style={[
+                      styles.itemRow,
+                      {
+                        borderRadius: material.radii.subtle + 2,
+                        backgroundColor: isActive
+                          ? hexWithAlpha(iconColor, isDark ? 0.18 : 0.1)
+                          : material.surfaces.subtle.backgroundColor,
+                        borderColor: isActive ? iconColor : material.surfaces.subtle.borderColor,
+                      },
+                    ]}
+                  >
+                    <DomainPlinth domain={item.domain} size="md">
+                      <Icon size={18} color={iconColor} />
+                    </DomainPlinth>
+                    <View style={styles.itemText}>
+                      <View style={styles.itemTitleRow}>
+                        <Text style={[styles.itemLabel, { color: tokens.foreground }]}>{item.label}</Text>
+                        {isActive ? (
+                          <Text style={[styles.activeTag, { color: iconColor }]}>Active</Text>
+                        ) : null}
+                      </View>
+                      <Text style={[styles.itemDesc, { color: tokens.mutedForeground }]} numberOfLines={1}>
+                        {item.description}
+                      </Text>
+                    </View>
+                    <ChevronRight size={18} color={tokens.mutedForeground} />
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </Pressable>
         </Pressable>
-      </Pressable>
-    </Modal>
+      </Modal>
+
+      <QuickThemeSheet
+        visible={quickThemeOpen}
+        onClose={() => setQuickThemeOpen(false)}
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
     justifyContent: 'flex-end',
   },
   sheet: {
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
     borderWidth: 1,
+    borderBottomWidth: 0,
     maxHeight: '85%',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  specularRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    zIndex: 2,
   },
   handleWrap: {
     alignItems: 'center',
@@ -206,9 +269,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
     paddingHorizontal: 18,
     paddingBottom: 14,
     borderBottomWidth: 1,
+  },
+  headerText: {
+    flex: 1,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  themeQuickBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 1,
+  },
+  themeQuickText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   title: {
     fontSize: 16,
@@ -234,16 +318,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     padding: 12,
-    borderRadius: 14,
     borderWidth: 1,
-  },
-  iconBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   itemText: {
     flex: 1,

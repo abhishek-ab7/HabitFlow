@@ -138,8 +138,13 @@ export function HabitDailyCard({
   return (
     <>
       <Card
+        surface="card"
+        domain="habits"
         padded={false}
-        style={[styles.card, { borderColor: isCompleted ? tokens.success : tokens.border }]}
+        style={[
+          styles.card,
+          isCompleted ? { borderColor: tokens.success } : undefined,
+        ]}
       >
         <View style={styles.row}>
           <Pressable

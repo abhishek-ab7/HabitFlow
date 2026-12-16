@@ -4,6 +4,7 @@ import { AlertCircle, Check, CloudOff, RefreshCw } from 'lucide-react-native';
 import { useSyncStatusStore } from '@habitflow/controllers';
 import { useMobileApp } from '../../services/bootstrap';
 import { useAppTheme } from '../../theme/ThemeProvider';
+import { Card } from '../ui';
 import { formatRelativeSyncTime } from './SyncStatusBadge';
 
 export function SyncStatusPanel(): React.JSX.Element {
@@ -39,7 +40,7 @@ export function SyncStatusPanel(): React.JSX.Element {
   }
 
   return (
-    <View style={[styles.card, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
+    <Card surface="card" domain="analytics" style={styles.card}>
       <View style={styles.row}>
         <View style={styles.left}>
           <View style={[styles.iconBox, { backgroundColor: tokens.muted }]}>{icon}</View>
@@ -99,15 +100,12 @@ export function SyncStatusPanel(): React.JSX.Element {
           <Text style={[styles.errorText, { color: tokens.destructive }]}>{lastError}</Text>
         </View>
       ) : null}
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 14,
     gap: 12,
   },
   row: {

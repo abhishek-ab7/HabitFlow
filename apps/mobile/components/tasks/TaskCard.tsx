@@ -77,17 +77,16 @@ export function TaskCard({
 
   return (
     <Card
+      surface="card"
+      domain="tasks"
       padded={false}
-      style={[
-        styles.card,
-        {
-          borderColor: isFocusingThis
-            ? tokens.primary
-            : isOverdue
-              ? tokens.destructive
-              : tokens.border,
-        },
-      ]}
+      style={
+        isFocusingThis
+          ? { borderColor: tokens.primary }
+          : isOverdue
+            ? { borderColor: tokens.destructive }
+            : undefined
+      }
     >
       <View style={styles.mainRow}>
         <Pressable
@@ -239,7 +238,6 @@ export function TaskCard({
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: RADII.xl },
   mainRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
