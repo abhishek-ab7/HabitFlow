@@ -45,6 +45,13 @@ function useSpendingTrendSeries(params: {
   const transactions = useFinanceStore((s) => s.transactions);
   const budgets = useFinanceStore((s) => s.budgets);
   const accounts = useFinanceStore((s) => s.accounts);
+  const commitments = useFinanceStore((s) => s.commitments);
+  const recurringBills = useFinanceStore((s) => s.recurringBills);
+  const emiTrackers = useFinanceStore((s) => s.emiTrackers);
+  const sipPlans = useFinanceStore((s) => s.sipPlans);
+  const debtRecords = useFinanceStore((s) => s.debtRecords);
+  const debtInstallments = useFinanceStore((s) => s.debtInstallments);
+  const creditCardStatements = useFinanceStore((s) => s.creditCardStatements);
   const getSixMonthSpendingTrends = useFinanceStore((s) => s.getSixMonthSpendingTrends);
   const getYearlySpendingTrends = useFinanceStore((s) => s.getYearlySpendingTrends);
   const getDailySpendingPace = useFinanceStore((s) => s.getDailySpendingPace);
@@ -54,7 +61,19 @@ function useSpendingTrendSeries(params: {
   const summary = useMemo(
     () => getMonthlySummary(selectedMonth),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [getMonthlySummary, selectedMonth, transactions, categories, budgets]
+    [
+      getMonthlySummary,
+      selectedMonth,
+      transactions,
+      categories,
+      budgets,
+      commitments,
+      recurringBills,
+      emiTrackers,
+      sipPlans,
+      debtRecords,
+      debtInstallments,
+    ]
   );
   const paceData = useMemo(
     () => (params.chartMode === 'pace' ? getDailySpendingPace(selectedMonth) : []),
@@ -64,7 +83,22 @@ function useSpendingTrendSeries(params: {
   const forecastData = useMemo(
     () => (params.chartMode === 'forecast' ? getCashFlowForecast(params.forecastHorizon, params.includeBurn).points : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [params.chartMode, getCashFlowForecast, params.forecastHorizon, params.includeBurn, accounts, transactions, budgets]
+    [
+      params.chartMode,
+      getCashFlowForecast,
+      params.forecastHorizon,
+      params.includeBurn,
+      accounts,
+      transactions,
+      budgets,
+      commitments,
+      recurringBills,
+      emiTrackers,
+      sipPlans,
+      debtRecords,
+      debtInstallments,
+      creditCardStatements,
+    ]
   );
   const trendData = useMemo(
     () =>

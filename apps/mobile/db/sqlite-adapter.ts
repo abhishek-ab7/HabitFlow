@@ -1,5 +1,6 @@
 import {
   SYNC_TABLE_NAMES,
+  serializeDatabaseOperations,
   applyCreateSyncMeta,
   applyUpdateSyncMeta,
   type LocalDatabaseAdapter,
@@ -120,6 +121,33 @@ function createSqliteTableAdapter(
 
     async getAll(): Promise<StorageRecord[]> {
       return driver.all<PayloadRow>(`SELECT payload_json FROM ${table}`).map(parsePayload);
+    },
+
+    async getActive(userId, options): Promise<StorageRecord[]> {
+      // Older payloads can use snake_case keys without a materialized column.
+      const deleted = colByProp.has('deletedAt') ? 'deleted_at' : "json_extract(payload_json, '$.deletedAt')";
+      const predicates = [
+        `(${deleted} IS NULL OR ${deleted} = '')`,
+        "COALESCE(json_extract(payload_json, '$.deleted_at'), '') = ''",
+      ];
+      const params: SqliteBindValue[] = [];
+      if (userId) {
+        const legacyOwner = "json_extract(payload_json, '$.user_id')";
+        predicates.push(options?.includeUnowned
+          ? `(user_id = ? OR user_id = '' OR (user_id IS NULL AND COALESCE(${legacyOwner}, '') IN ('', ?)))`
+          : `(user_id = ? OR (user_id IS NULL AND ${legacyOwner} = ?))`);
+        params.push(userId, userId);
+      }
+      return driver.all<PayloadRow>(
+        `SELECT payload_json FROM ${table} WHERE ${predicates.join(' AND ')}`, params
+      ).map(parsePayload);
+    },
+
+    async getDirty(userId, includeUnmarked = false): Promise<StorageRecord[]> {
+      const dirty = includeUnmarked ? '(is_dirty = 1 OR is_dirty IS NULL)' : 'is_dirty = 1';
+      return driver.all<PayloadRow>(
+        `SELECT payload_json FROM ${table} WHERE user_id = ? AND ${dirty}`, [userId]
+      ).map(parsePayload);
     },
 
     async whereEquals(field, value): Promise<StorageRecord[]> {
@@ -250,18 +278,31 @@ function createSqliteTableAdapter(
     async bulkAdd(records: readonly StorageRecord[]): Promise<void> {
       if (records.length === 0) return;
       runInSavepoint(() => {
-        for (const record of records) {
-          const withMeta = applyCreateSyncMeta(record);
-          driver.run(insertSql, buildRowParams(withMeta));
-        }
+        driver.runBatch(insertSql, records.map((record) => buildRowParams(applyCreateSyncMeta(record))));
       });
     },
 
     async bulkPut(records: readonly StorageRecord[]): Promise<void> {
       if (records.length === 0) return;
       runInSavepoint(() => {
-        for (const record of records) {
-          putSync(record);
+        // Stay below SQLite's oldest supported host-parameter limit.
+        for (let start = 0; start < records.length; start += 500) {
+          const batch = records.slice(start, start + 500);
+          const ids = batch.map((row) => row.id);
+          const placeholders = ids.map(() => '?').join(', ');
+          const existing = new Map(driver.all<PayloadRow>(
+            `SELECT payload_json FROM ${table} WHERE id IN (${placeholders})`, ids
+          ).map((row) => {
+            const record = parsePayload(row);
+            return [record.id, record] as const;
+          }));
+          driver.runBatch(upsertSql, batch.map((row) => {
+            const previous = existing.get(row.id);
+            const next = previous ? { ...row, ...applyUpdateSyncMeta(previous, row) } : applyCreateSyncMeta(row);
+            // Repeated ids within this batch increment the generation at each write.
+            existing.set(next.id, next);
+            return buildRowParams(next);
+          }));
         }
       });
     },
@@ -269,9 +310,7 @@ function createSqliteTableAdapter(
     async bulkDelete(ids: readonly string[]): Promise<void> {
       if (ids.length === 0) return;
       runInSavepoint(() => {
-        for (const id of ids) {
-          driver.run(`DELETE FROM ${table} WHERE id = ?`, [id]);
-        }
+        driver.runBatch(`DELETE FROM ${table} WHERE id = ?`, ids.map((id) => [id]));
       });
     },
 
@@ -293,7 +332,6 @@ function createSqliteTableAdapter(
  */
 export function createSqliteDatabaseAdapter(driver: SqliteQueryDriver): LocalDatabaseAdapter {
   let savepointSeq = 0;
-  let txQueue: Promise<void> = Promise.resolve();
 
   const runInSavepoint = <R>(fn: () => R): R => {
     const sp = `hf_sp_${++savepointSeq}`;
@@ -317,37 +355,24 @@ export function createSqliteDatabaseAdapter(driver: SqliteQueryDriver): LocalDat
     tables[name] = createSqliteTableAdapter(driver, TABLE_SQL_SPECS[name], runInSavepoint);
   }
 
-  return {
+  return serializeDatabaseOperations({
     ...tables,
 
     getTable<T extends { id: string } = StorageRecord>(name: SyncTableName): TableAdapter<T> {
       return tables[name] as unknown as TableAdapter<T>;
     },
 
-    transaction<R>(_tableNames: readonly SyncTableName[], fn: () => Promise<R>): Promise<R> {
-      const run = async (): Promise<R> => {
-        const sp = `hf_tx_${++savepointSeq}`;
-        driver.exec(`SAVEPOINT ${sp}`);
-        try {
-          const result = await fn();
-          driver.exec(`RELEASE SAVEPOINT ${sp}`);
-          return result;
-        } catch (error) {
-          try {
-            driver.exec(`ROLLBACK TO SAVEPOINT ${sp}; RELEASE SAVEPOINT ${sp}`);
-          } catch {
-            // Ignore cleanup failure if transaction/savepoint was already unwound
-          }
-          throw error;
-        }
-      };
-
-      const queued = txQueue.then(run, run);
-      txQueue = queued.then(
-        () => undefined,
-        () => undefined,
-      );
-      return queued;
+    async transaction<R>(_tableNames: readonly SyncTableName[], fn: (tx: LocalDatabaseAdapter) => Promise<R>): Promise<R> {
+      const sp = `hf_tx_${++savepointSeq}`;
+      driver.exec(`SAVEPOINT ${sp}`);
+      try {
+        const result = await fn(this);
+        driver.exec(`RELEASE SAVEPOINT ${sp}`);
+        return result;
+      } catch (error) {
+        driver.exec(`ROLLBACK TO SAVEPOINT ${sp}; RELEASE SAVEPOINT ${sp}`);
+        throw error;
+      }
     },
 
     async clearAll(): Promise<void> {
@@ -357,5 +382,5 @@ export function createSqliteDatabaseAdapter(driver: SqliteQueryDriver): LocalDat
         }
       });
     },
-  };
+  });
 }

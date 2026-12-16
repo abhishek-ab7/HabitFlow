@@ -7,16 +7,6 @@ export interface SplitRepairResult {
 }
 
 const repairedUsers = new Set<string>();
-const inFlightSplitGroups = new Set<string>();
-
-export function registerInFlightSplitGroup(splitGroupId: string): void {
-  if (splitGroupId) inFlightSplitGroups.add(splitGroupId);
-}
-
-export function unregisterInFlightSplitGroup(splitGroupId: string): void {
-  if (splitGroupId) inFlightSplitGroups.delete(splitGroupId);
-}
-
 export function resetSplitRepairMigration(userId?: string) {
   if (userId) {
     repairedUsers.delete(userId);
@@ -257,7 +247,6 @@ async function processSingleSplitGroup(params: {
   now: string;
 }): Promise<{ repaired: boolean; cardAccountId?: string }> {
   const { splitGroupId, groupTxs, userAccounts, userDebts, fallbackDebtCatId, now } = params;
-  if (inFlightSplitGroups.has(splitGroupId)) return { repaired: false };
   await softDeleteDuplicateRepairedLegs({ splitGroupId, groupTxs, now });
   if (groupTxs.length !== 1) return { repaired: false };
 

@@ -1,4 +1,8 @@
 import type { FinanceTransaction, MonthlyFinanceSummary } from '@/lib/types';
+import {
+  isCountedInPersonalIncome,
+  isCountedInPersonalSpend,
+} from '@/lib/finance/transaction-classification';
 import { getPreviousMonthKey, type FinanceStore } from '../helpers';
 import { buildCategoryBreakdown } from './monthly-category-breakdown';
 import { computeUnpaidObligations, resolveBudgetTargets } from './monthly-summary-helpers';
@@ -59,11 +63,13 @@ export function computeMonthlySummary(
   const prevMonth = getPreviousMonthKey(targetMonth);
   const monthTxs = state.transactions.filter((t) => t.monthKey === targetMonth && !t.deletedAt);
   const prevMonthExpenses = state.transactions.filter(
-    (t) => t.monthKey === prevMonth && t.type === 'expense' && !t.deletedAt
+    (t) => t.monthKey === prevMonth && isCountedInPersonalSpend(t)
   );
 
-  const totalIncome = sumByType(monthTxs, 'income');
-  const expenseTxs = monthTxs.filter((t) => t.type === 'expense');
+  const totalIncome = monthTxs
+    .filter(isCountedInPersonalIncome)
+    .reduce((sum, t) => sum + t.amount, 0);
+  const expenseTxs = monthTxs.filter(isCountedInPersonalSpend);
   const totalSpent = expenseTxs.reduce((sum, t) => sum + t.amount, 0);
   const totalInvested = sumByType(monthTxs, 'investment');
   const needsReviewCount = monthTxs.filter((t) => Boolean(t.needsReview)).length;

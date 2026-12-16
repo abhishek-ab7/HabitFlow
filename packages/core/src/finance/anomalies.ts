@@ -21,6 +21,7 @@ import type {
   WorkoutSession,
 } from '../types';
 import { addDays, normalizeIsoDate } from './credit-card-cycles';
+import { isCountedInPersonalSpend } from './transaction-classification';
 import { calculate7DayRollingWeight } from '../fitness/shared-analytics';
 import { computeCrossDomainInsights } from '../intelligence/cross-domain-insights';
 import { getIstIsoDate } from '../date/ist';
@@ -62,7 +63,7 @@ function aggregateCategorySpends(selectedMonth: string, activeTxs: FinanceTransa
   const trailingByCat = new Map<string, Map<string, number>>();
 
   for (const tx of activeTxs) {
-    if (tx.type !== 'expense') continue;
+    if (!isCountedInPersonalSpend(tx)) continue;
     if (tx.monthKey === selectedMonth) {
       currentByCat.set(tx.categoryId, (currentByCat.get(tx.categoryId) || 0) + tx.amount);
     } else if (prevMonths.includes(tx.monthKey)) {

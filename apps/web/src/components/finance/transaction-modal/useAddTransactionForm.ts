@@ -11,8 +11,8 @@ import { toast } from 'sonner';
 import { isFitnessModuleEnabled } from '@/lib/workspace-modules';
 import { useGamificationStore } from '@/lib/stores/gamification-store';
 import { useAuth } from '@/providers/auth-provider';
-import { computeSuggestedTags, resolveAutoTitle, type FriendSplitRow, type SplitRow } from './tx-modal-types';
-import { distributeEqualFriendShares } from './tx-split-helpers';
+import { computeSuggestedTags, resolveAutoTitle, type SplitRow } from './tx-modal-types';
+import { useFriendSplitDraft } from '@habitflow/controllers';
 import { computeHalfSplitRows, executeTransactionSubmit } from './tx-submit-helpers';
 import { useTxSmartCapture } from './useTxSmartCapture';
 
@@ -74,10 +74,12 @@ export function useAddTransactionForm(params: {
   const [selectedSupplementId, setSelectedSupplementId] = useState('__new__');
   const [restockServingsStr, setRestockServingsStr] = useState('30');
 
-  const [isSplitEnabled, setIsSplitEnabled] = useState(false);
-  const [friendSplitRows, setFriendSplitRows] = useState<FriendSplitRow[]>([]);
-  const [friendSplitIncludeMe, setFriendSplitIncludeMe] = useState(true);
-  const [friendSplitAutoEqual, setFriendSplitAutoEqual] = useState(true);
+  const numericAmount = parseFloat(amountStr) || 0;
+  const {
+    isSplitEnabled, setIsSplitEnabled, friendSplitRows, friendSplitIncludeMe, addFriendSplitRow,
+    updateFriendSplitName, updateFriendSplitAmount, removeFriendSplitRow,
+    distributeFriendSplitsEqually, toggleFriendSplitIncludeMe,
+  } = useFriendSplitDraft(numericAmount);
   const [isCategorySheetOpen, setIsCategorySheetOpen] = useState(false);
   const [isLocalSmsOpen, setIsLocalSmsOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -140,9 +142,7 @@ export function useAddTransactionForm(params: {
     const hasLinksOrNotes = Boolean(editingTransaction?.linkedCommitmentId || editingTransaction?.linkedDebtId || editingTransaction?.notes);
     setShowMoreOptions(hasLinksOrNotes || Boolean(defaultCommitmentId || defaultDebtId));
     setIsSplitEnabled(false);
-    setFriendSplitRows([]);
-    setFriendSplitIncludeMe(true);
-    setFriendSplitAutoEqual(true);
+
     setIsCategorySplitEnabled(false);
     setSplitRows([]);
     setIsRecurringEnabled(false);
@@ -179,7 +179,6 @@ export function useAddTransactionForm(params: {
 
   const isFitnessEnabled = isFitnessModuleEnabled(useGamificationStore((s) => s.settings));
   const selectedCategory = activeCategories.find((c) => c.id === categoryId) || activeCategories[0];
-  const numericAmount = parseFloat(amountStr) || 0;
   const isNewExpense = !editingTransaction && type === 'expense';
   const bridgeKind = isFitnessEnabled && isNewExpense && !isCategorySplitEnabled ? classifyCategoryBridgeKind(selectedCategory) : 'none';
   const dietPreview = useMemo(() => estimateDietBridgePreview(title, numericAmount, bridgeKind === 'junk'), [title, numericAmount, bridgeKind]);
@@ -196,94 +195,17 @@ export function useAddTransactionForm(params: {
     setIsCategorySplitEnabled(next);
     if (!next) return void setSplitRows([]);
     setIsSplitEnabled(false);
-    setFriendSplitRows([]);
+
     setSplitRows(computeHalfSplitRows({ catId: categoryId, activeCategories, numericAmount }));
   };
 
-  const applyEqualFriendShares = (rows: FriendSplitRow[], includeMe: boolean): FriendSplitRow[] => {
-    if (rows.length === 0) return rows;
-    if (numericAmount <= 0) return rows.map((r) => ({ ...r, amountStr: '' }));
-    const shares = distributeEqualFriendShares(numericAmount, rows.length, includeMe);
-    return rows.map((r, idx) => ({ ...r, amountStr: String(shares[idx]) }));
-  };
-
   const toggleFriendSplit = () => {
-    const next = !isSplitEnabled;
-    setIsSplitEnabled(next);
-    if (!next) {
-      setFriendSplitRows([]);
-      setFriendSplitAutoEqual(true);
-      setFriendSplitIncludeMe(true);
-      return;
+    setIsSplitEnabled(!isSplitEnabled);
+    if (!isSplitEnabled) {
+      setIsCategorySplitEnabled(false);
+      setSplitRows([]);
     }
-    setIsCategorySplitEnabled(false);
-    setSplitRows([]);
-    setFriendSplitAutoEqual(true);
-    setFriendSplitIncludeMe(true);
-    const initialRow: FriendSplitRow = { id: crypto.randomUUID(), friendName: '', amountStr: '' };
-    setFriendSplitRows(applyEqualFriendShares([initialRow], true));
   };
-
-  const addFriendSplitRow = (prefillName = '') => {
-    setFriendSplitRows((prev) => {
-      const cleanPrefill = prefillName.trim();
-      const emptyIdx = cleanPrefill ? prev.findIndex((r) => !r.friendName.trim()) : -1;
-      if (cleanPrefill && emptyIdx >= 0) {
-        const updated = prev.map((r, i) => (i === emptyIdx ? { ...r, friendName: cleanPrefill } : r));
-        return friendSplitAutoEqual ? applyEqualFriendShares(updated, friendSplitIncludeMe) : updated;
-      }
-      const nextRows = [...prev, { id: crypto.randomUUID(), friendName: cleanPrefill, amountStr: '' }];
-      return friendSplitAutoEqual ? applyEqualFriendShares(nextRows, friendSplitIncludeMe) : nextRows;
-    });
-  };
-
-  const updateFriendSplitName = (id: string, name: string) => {
-    setFriendSplitRows((prev) => prev.map((r) => (r.id === id ? { ...r, friendName: name } : r)));
-  };
-
-  const updateFriendSplitAmount = (id: string, amountValue: string) => {
-    setFriendSplitAutoEqual(false);
-    setFriendSplitRows((prev) => prev.map((r) => (r.id === id ? { ...r, amountStr: amountValue } : r)));
-  };
-
-  const removeFriendSplitRow = (id: string) => {
-    setFriendSplitRows((prev) => {
-      if (prev.length <= 1) {
-        const cleared = [{ id: prev[0]?.id || crypto.randomUUID(), friendName: '', amountStr: '' }];
-        return friendSplitAutoEqual ? applyEqualFriendShares(cleared, friendSplitIncludeMe) : cleared;
-      }
-      const filtered = prev.filter((r) => r.id !== id);
-      return friendSplitAutoEqual ? applyEqualFriendShares(filtered, friendSplitIncludeMe) : filtered;
-    });
-  };
-
-  const distributeFriendSplitsEqually = () => {
-    setFriendSplitAutoEqual(true);
-    setFriendSplitRows((prev) => applyEqualFriendShares(prev, friendSplitIncludeMe));
-  };
-
-  const toggleFriendSplitIncludeMe = () => {
-    const nextInclude = !friendSplitIncludeMe;
-    setFriendSplitIncludeMe(nextInclude);
-    setFriendSplitAutoEqual(true);
-    setFriendSplitRows((prev) => applyEqualFriendShares(prev, nextInclude));
-  };
-
-  useEffect(() => {
-    if (!isSplitEnabled || !friendSplitAutoEqual || friendSplitRows.length === 0) return;
-    const expected = distributeEqualFriendShares(numericAmount, friendSplitRows.length, friendSplitIncludeMe);
-    const hasMismatch = friendSplitRows.some((r, idx) => {
-      const targetStr = numericAmount > 0 ? String(expected[idx]) : '';
-      return r.amountStr !== targetStr;
-    });
-    if (!hasMismatch) return;
-    setFriendSplitRows((prev) =>
-      prev.map((r, idx) => ({
-        ...r,
-        amountStr: numericAmount > 0 ? String(expected[idx]) : '',
-      }))
-    );
-  }, [numericAmount, isSplitEnabled, friendSplitAutoEqual, friendSplitIncludeMe, friendSplitRows]);
 
   const splitSum = useMemo(() => splitRows.reduce((acc, r) => acc + (parseFloat(r.amountStr) || 0), 0), [splitRows]);
   const splitRemaining = Math.round((numericAmount - splitSum) * 100) / 100;

@@ -3,6 +3,7 @@ import type { KeyValueStorageAdapter } from '@habitflow/core';
 import { createMemoryDatabaseAdapter } from '@habitflow/storage';
 import {
   configureControllersRuntime,
+  getControllersRuntime,
   POMODORO_DURATIONS,
   resetControllersRuntime,
   useFinanceStore,
@@ -462,4 +463,46 @@ describe('@habitflow/controllers stores', () => {
     await useFinanceStore.getState().loadFinance();
     expect(useFinanceStore.getState().debtRecords.length).toBeGreaterThanOrEqual(4);
   });
+  it('hydrates only the named finance tables and reverses both transfer legs exactly once', async () => {
+    const db = getControllersRuntime().db;
+    const finance = useFinanceStore.getState();
+    for (const [id, balance] of [['source', 100], ['target', 50]] as const) {
+      await db.financeAccounts.add({ id, userId, name: id, balance, type: 'bank' });
+    }
+    const reads = vi.spyOn(db, 'getTable');
+    await finance.loadFinance(['financeAccounts']);
+    expect(reads.mock.calls.map(([name]) => name)).toEqual(['financeAccounts']);
+    reads.mockRestore();
+    const row = await finance.createTransaction({
+      type: 'transfer', title: 'Transfer', date: '2026-12-01', amount: 15,
+      accountId: 'source', toAccountId: 'target', categoryId: 'transfer',
+    });
+    await finance.updateTransaction(row.id, { amount: 20 });
+    expect((await db.financeAccounts.get('source'))?.balance).toBe(80);
+    expect((await db.financeAccounts.get('target'))?.balance).toBe(70);
+    await Promise.all([finance.deleteTransaction(row.id), finance.deleteTransaction(row.id)]);
+    expect(useFinanceStore.getState().accounts.map((acc) => acc.balance)).toEqual([100, 50]);
+    expect((await db.financeTransactions.get(row.id))?.deletedAt).toBeTruthy();
+  });
+
+  it('publishes only committed tables once and suppresses rolled-back mutations', async () => {
+    const source = createMemoryDatabaseAdapter();
+    const triggerTables = vi.fn();
+    configureControllersRuntime({ db: source, kv: createMemoryKv(), getUserId: () => userId, triggerTables });
+    const { db } = getControllersRuntime();
+    await expect(db.transaction(['goals', 'tasks'], async (tx) => {
+      await tx.goals.add({ id: 'rolled-back', userId });
+      throw new Error('cancel');
+    })).rejects.toThrow('cancel');
+    expect(triggerTables).not.toHaveBeenCalled();
+    await db.transaction(['goals', 'milestones', 'tasks'], async (tx) => {
+      await tx.goals.add({ id: 'goal', userId });
+      await tx.transaction(['milestones'], async (nested) => {
+        await nested.milestones.add({ id: 'step', goalId: 'goal', userId });
+      });
+      await tx.goals.update('goal', { title: 'Changed' });
+    });
+    expect(triggerTables.mock.calls).toEqual([[['goals', 'milestones']]]);
+  });
+
 });

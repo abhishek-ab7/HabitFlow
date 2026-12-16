@@ -12,6 +12,10 @@ import type {
   MonthlyCommitment,
 } from '../../types';
 import { getPreviousMonthKey } from '../format-helpers';
+import {
+  isCountedInPersonalIncome,
+  isCountedInPersonalSpend,
+} from '../transaction-classification';
 
 const sumSignedCommitmentAmount = (txs: FinanceTransaction[]): number =>
   txs.reduce((sum, t) => sum + (t.type === 'income' ? -Number(t.amount || 0) : Number(t.amount || 0)), 0);
@@ -283,8 +287,8 @@ function computeSafeToSpendMonthly(params: {
 }
 
 function computeMonthlyCashflowTotals(monthTransactions: FinanceTransaction[]) {
-  const totalIncome = sumTxAmounts(monthTransactions.filter((t) => t.type === 'income'));
-  const expenseTransactions = monthTransactions.filter((t) => t.type === 'expense');
+  const totalIncome = sumTxAmounts(monthTransactions.filter(isCountedInPersonalIncome));
+  const expenseTransactions = monthTransactions.filter(isCountedInPersonalSpend);
   const totalSpent = sumTxAmounts(expenseTransactions);
   const totalInvested = sumTxAmounts(monthTransactions.filter((t) => t.type === 'investment'));
   const needsReviewCount = monthTransactions.filter((t) => Boolean(t.needsReview)).length;
@@ -321,7 +325,9 @@ export function calculateMonthlySummary(input: MonthlySummaryInput) {
   const { monthKey: targetMonth, transactions, categories, budgets, referenceDate } = input;
   const prevMonth = getPreviousMonthKey(targetMonth);
   const monthTransactions = transactions.filter((t) => t.monthKey === targetMonth && !t.deletedAt);
-  const prevMonthExpenses = transactions.filter((t) => t.monthKey === prevMonth && t.type === 'expense' && !t.deletedAt);
+  const prevMonthExpenses = transactions.filter(
+    (t) => t.monthKey === prevMonth && isCountedInPersonalSpend(t)
+  );
   const { totalIncome, expenseTransactions, totalSpent, totalInvested, needsReviewCount } =
     computeMonthlyCashflowTotals(monthTransactions);
 

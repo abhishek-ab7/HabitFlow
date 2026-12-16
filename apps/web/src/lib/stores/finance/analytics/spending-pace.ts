@@ -1,4 +1,5 @@
 import type { DailyPacePoint, FinanceTransaction } from '@/lib/types';
+import { isCountedInPersonalSpend } from '@/lib/finance/transaction-classification';
 import { getPreviousMonthKey, type FinanceStore } from '../helpers';
 
 function sumExpensesForDate(txs: FinanceTransaction[], dateStr: string): number {
@@ -18,9 +19,7 @@ function getMonthPaceMeta(targetMonth: string) {
 }
 
 function filterMonthExpenses(transactions: FinanceTransaction[], monthKey: string) {
-  return transactions.filter(
-    (t) => t.monthKey === monthKey && t.type === 'expense' && !t.deletedAt
-  );
+  return transactions.filter((t) => t.monthKey === monthKey && isCountedInPersonalSpend(t));
 }
 
 export function computeDailySpendingPace(

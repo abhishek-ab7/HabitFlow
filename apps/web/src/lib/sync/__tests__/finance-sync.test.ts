@@ -4,6 +4,12 @@ import { db } from '@/lib/db';
 import { FinanceSyncEngine } from '../engines/finance-sync';
 import { useFinanceStore } from '@/lib/stores/finance-store';
 
+// Store hydration can request a debounced background sync. Each test drives the
+// finance synchronizer explicitly so that a timer cannot reseed the next fixture.
+vi.mock('../sync-engine', () => ({
+  getSyncEngine: () => ({ triggerFinanceSync: vi.fn() }),
+}));
+
 // Mock Supabase Client
 const mockUpsert = vi.fn().mockResolvedValue({ error: null });
 const mockDelete = vi.fn().mockReturnValue({

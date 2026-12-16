@@ -1,3 +1,4 @@
+import type { SyncTableName } from '@habitflow/storage';
 import type {
   DailyFuelSummary,
   FitnessDailyLog,
@@ -28,7 +29,7 @@ export interface FitnessStoreState {
   isLoading: boolean;
   error: string | null;
 
-  loadFitness: () => Promise<void>;
+  loadFitness: (tables?: readonly SyncTableName[]) => Promise<void>;
   upsertProfile: (data: FitnessProfileFormData) => Promise<FitnessProfile>;
   upsertDailyLog: (date: string, patch: FitnessDailyLogPatch) => Promise<FitnessDailyLog>;
   addWater: (deltaMl: number, date?: string) => Promise<FitnessDailyLog>;

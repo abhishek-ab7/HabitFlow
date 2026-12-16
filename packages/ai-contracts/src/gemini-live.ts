@@ -1,3 +1,6 @@
+import { HABITFLOW_LIVE_TOOLS } from './live-tool-catalog';
+export { HABITFLOW_LIVE_TOOLS };
+
 /**
  * Shared Gemini Live API (v1beta WebSocket) protocol client & tool schemas.
  * Works identically in browser (apps/web) and React Native (apps/mobile).
@@ -92,175 +95,6 @@ export const HABITFLOW_LIVE_SYSTEM_INSTRUCTION =
   'or get_daily_summary (for an overview of today). ' +
   'When the user logs an expense/income, habit, water, meal, workout, task, or friend debt, call the matching write tool immediately and confirm briefly.';
 
-export const HABITFLOW_LIVE_TOOLS = [
-  {
-    functionDeclarations: [
-      {
-        name: 'get_daily_summary',
-        description:
-          "Read today's habits progress, safe-to-spend INR budget, total monthly income/spend, water/calories/protein/steps/weight, open tasks, and active goals.",
-        parameters: { type: 'OBJECT', properties: {} },
-      },
-      {
-        name: 'get_credit_cards_and_bills',
-        description:
-          'Read detailed credit card bill/statement amounts (billed due, unbilled spend, total outstanding, due date, credit limit, utilization), plus recurring bills, active EMIs, SIP plans, and monthly commitments.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            query: {
-              type: 'STRING',
-              description: 'Optional card/bill/EMI name filter, e.g. Slice, HDFC, Wifi',
-            },
-          },
-        },
-      },
-      {
-        name: 'get_friends_and_debts',
-        description:
-          'Read all friend splits, IOUs, money lent to friends, and money borrowed/owed with remaining amounts and notes.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            personName: { type: 'STRING', description: 'Optional friend name filter' },
-          },
-        },
-      },
-      {
-        name: 'get_accounts_and_transactions',
-        description:
-          'Read bank/UPI/wallet/card account balances, monthly category budgets, and recent transactions.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            query: { type: 'STRING', description: 'Optional merchant/category/account filter' },
-            limit: { type: 'NUMBER', description: 'Max transactions to return (default 15)' },
-          },
-        },
-      },
-      {
-        name: 'get_habits_tasks_goals_details',
-        description:
-          'Read detailed active/remaining habits with streaks, open tasks, active goals/milestones, and today’s meals, workouts, and supplements.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            domain: {
-              type: 'STRING',
-              enum: ['all', 'habits', 'tasks', 'goals', 'fitness'],
-            },
-          },
-        },
-      },
-      {
-        name: 'log_expense',
-        description: 'Log an expense or income transaction in INR.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            title: { type: 'STRING', description: 'Merchant or short title, e.g. Swiggy' },
-            amount: { type: 'NUMBER', description: 'Positive INR amount' },
-            txType: { type: 'STRING', enum: ['expense', 'income'] },
-            categoryName: { type: 'STRING', description: 'Category hint like Food, Transport, Shopping' },
-          },
-          required: ['title', 'amount'],
-        },
-      },
-      {
-        name: 'complete_habit',
-        description: 'Mark an active habit as completed for today by habit name.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            habitName: { type: 'STRING', description: 'Name or partial name of the habit' },
-          },
-          required: ['habitName'],
-        },
-      },
-      {
-        name: 'complete_task',
-        description: 'Mark an open task as completed by task title.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            taskTitle: { type: 'STRING', description: 'Title or partial title of the task' },
-          },
-          required: ['taskTitle'],
-        },
-      },
-      {
-        name: 'add_friend_debt_entry',
-        description: 'Record money lent to a friend or borrowed from a friend.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            personName: { type: 'STRING', description: 'Friend name' },
-            amount: { type: 'NUMBER', description: 'Positive INR amount' },
-            direction: {
-              type: 'STRING',
-              enum: ['lent', 'borrowed'],
-              description: "'lent' if they owe user, 'borrowed' if user owes them",
-            },
-            title: { type: 'STRING', description: 'Reason or description, e.g. Dinner split' },
-          },
-          required: ['personName', 'amount', 'direction'],
-        },
-      },
-      {
-        name: 'log_water',
-        description: 'Add water intake in milliliters for today.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            ml: { type: 'NUMBER', description: 'Water amount in ml, e.g. 500' },
-          },
-          required: ['ml'],
-        },
-      },
-      {
-        name: 'log_meal',
-        description: 'Log a meal with estimated calories and protein.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            name: { type: 'STRING' },
-            calories: { type: 'NUMBER' },
-            proteinG: { type: 'NUMBER' },
-            mealType: { type: 'STRING', enum: ['breakfast', 'lunch', 'dinner', 'snack'] },
-          },
-          required: ['name', 'calories'],
-        },
-      },
-      {
-        name: 'log_workout',
-        description: 'Log a workout session.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            title: { type: 'STRING' },
-            durationMinutes: { type: 'NUMBER' },
-            workoutType: { type: 'STRING', description: 'strength, cardio, yoga, walk, etc.' },
-          },
-          required: ['title', 'durationMinutes'],
-        },
-      },
-      {
-        name: 'create_task',
-        description: 'Create a new task or reminder.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            title: { type: 'STRING' },
-            priority: { type: 'STRING', enum: ['low', 'medium', 'high'] },
-            dueDate: { type: 'STRING', description: 'Optional YYYY-MM-DD date' },
-          },
-          required: ['title'],
-        },
-      },
-    ],
-  },
-] as const;
-
 export function buildGeminiLiveWsUrl(auth: GeminiLiveAuth): string {
   if (auth.kind === 'ephemeralToken') {
     return `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(auth.token)}`;
@@ -293,6 +127,8 @@ export function buildGeminiLiveSetupMessage(options?: GeminiLiveSetupOptions): R
     },
   };
 }
+
+let nextSyntheticCallId = 0;
 
 export function parseGeminiLiveServerMessage(raw: unknown): ParsedLiveServerMessage {
   const empty: ParsedLiveServerMessage = {
@@ -353,7 +189,7 @@ export function parseGeminiLiveServerMessage(raw: unknown): ParsedLiveServerMess
     for (const fc of toolCall.functionCalls) {
       if (typeof fc.name === 'string' && fc.name) {
         empty.toolCalls.push({
-          id: typeof fc.id === 'string' ? fc.id : `call_${Date.now()}`,
+          id: typeof fc.id === 'string' ? fc.id : `call_${Date.now()}_${++nextSyntheticCallId}`,
           name: fc.name,
           args: (fc.args && typeof fc.args === 'object' ? fc.args : {}) as Record<string, unknown>,
         });
@@ -401,11 +237,13 @@ export class GeminiLiveClient {
     }, 12_000);
 
     ws.onopen = () => {
+      if (this.ws !== ws) return;
       this.callbacks.onOpen?.();
       this.sendJson(buildGeminiLiveSetupMessage(setup));
     };
 
     ws.onmessage = (event) => {
+      if (this.ws !== ws) return;
       try {
         this.handleIncomingData(event.data);
       } catch (err) {
@@ -416,13 +254,15 @@ export class GeminiLiveClient {
     };
 
     ws.onerror = () => {
+      if (this.ws !== ws) return;
       this.clearSetupTimer();
       this.callbacks.onError?.('Gemini Live connection error');
     };
 
     ws.onclose = (event) => {
+      if (this.ws !== ws) return;
       this.clearSetupTimer();
-      if (this.ws === ws) this.ws = null;
+      this.ws = null;
       this.callbacks.onClose?.(event?.code ?? 1000, event?.reason ?? '');
     };
   }
@@ -467,7 +307,9 @@ export class GeminiLiveClient {
     this.clearSetupTimer();
     if (!this.ws) return;
     try {
-      this.ws.close(1000, 'client_disconnect');
+      const ws = this.ws;
+      this.ws = null;
+      ws.close(1000, 'client_disconnect');
     } catch {
       // Ignore already-closed socket
     }
@@ -509,25 +351,13 @@ export class GeminiLiveClient {
       this.dispatchParsedMessage(decoded);
       return;
     }
-    if (typeof Blob !== 'undefined' && data instanceof Blob) {
-      const readBlob =
-        typeof data.text === 'function'
-          ? data.text()
-          : typeof FileReader !== 'undefined'
-            ? new Promise<string>((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-                reader.onerror = () => reject(reader.error ?? new Error('Blob read failed'));
-                reader.readAsText(data);
-              })
-            : Promise.resolve('');
-      void readBlob
-        .then((text) => this.dispatchParsedMessage(text))
-        .catch((err) => {
-          this.callbacks.onError?.(
-            err instanceof Error ? err.message : 'Failed to decode Gemini Live Blob'
-          );
-        });
+    if (data && typeof data === 'object' && 'text' in data && typeof data.text === 'function') {
+      const ws = this.ws;
+      void Promise.resolve(data.text()).then(text => {
+        if (this.ws === ws) this.dispatchParsedMessage(text);
+      }).catch(() => {
+        if (this.ws === ws) this.callbacks.onError?.('Failed to decode Gemini Live frame');
+      });
       return;
     }
     this.dispatchParsedMessage(data);

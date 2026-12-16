@@ -30,20 +30,66 @@ function useOverviewViewModel() {
   const selectedMonth = useFinanceStore((s) => s.selectedMonth);
   const categories = useFinanceStore((s) => s.categories);
   const accounts = useFinanceStore((s) => s.accounts);
+  const budgets = useFinanceStore((s) => s.budgets);
   const commitments = useFinanceStore((s) => s.commitments);
   const transactions = useFinanceStore((s) => s.transactions);
+  const recurringBills = useFinanceStore((s) => s.recurringBills);
+  const emiTrackers = useFinanceStore((s) => s.emiTrackers);
+  const sipPlans = useFinanceStore((s) => s.sipPlans);
+  const debtRecords = useFinanceStore((s) => s.debtRecords);
+  const debtInstallments = useFinanceStore((s) => s.debtInstallments);
+  const creditCardStatements = useFinanceStore((s) => s.creditCardStatements);
   const getMonthlySummary = useFinanceStore((s) => s.getMonthlySummary);
   const getUpcomingFinancialObligations = useFinanceStore((s) => s.getUpcomingFinancialObligations);
   const getFilteredTransactions = useFinanceStore((s) => s.getFilteredTransactions);
   const getSpendingAnomalies = useFinanceStore((s) => s.getSpendingAnomalies);
 
-  const summary = getMonthlySummary(selectedMonth);
+  const summary = useMemo(
+    () => getMonthlySummary(selectedMonth),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      getMonthlySummary,
+      selectedMonth,
+      transactions,
+      budgets,
+      categories,
+      commitments,
+      emiTrackers,
+      debtRecords,
+      debtInstallments,
+      recurringBills,
+      sipPlans,
+    ]
+  );
   const anomalies = useMemo(
     () => getSpendingAnomalies(selectedMonth),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [getSpendingAnomalies, selectedMonth, transactions, accounts]
+    [
+      getSpendingAnomalies,
+      selectedMonth,
+      transactions,
+      accounts,
+      categories,
+      debtRecords,
+      recurringBills,
+      creditCardStatements,
+    ]
   );
-  const dueSoonList = getUpcomingFinancialObligations(10);
+  const dueSoonList = useMemo(
+    () => getUpcomingFinancialObligations(10),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      getUpcomingFinancialObligations,
+      emiTrackers,
+      transactions,
+      commitments,
+      debtRecords,
+      debtInstallments,
+      recurringBills,
+      accounts,
+      creditCardStatements,
+    ]
+  );
   const allMonthTransactions = getFilteredTransactions(selectedMonth);
 
   const hasBudget = summary.monthlyBudget > 0;

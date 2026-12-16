@@ -1,5 +1,5 @@
 import type { KeyValueStorageAdapter, NetworkLifecycleAdapter } from '@habitflow/core';
-import type { LocalDatabaseAdapter, SupabaseTableName } from '@habitflow/storage';
+import type { LocalDatabaseAdapter, SupabaseTableName, SyncTableName } from '@habitflow/storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type SyncDomainStatus = 'success' | 'partial_failure';
@@ -9,6 +9,7 @@ export interface SyncDomainResult {
   pulled: number;
   status: SyncDomainStatus;
   errors?: string[];
+  changedTables?: SyncTableName[];
 }
 
 export interface ISynchronizer {
@@ -27,6 +28,7 @@ export interface SyncReport {
   timestamp: string;
   globalStatus: 'healthy' | 'degraded' | 'failed';
   details: Record<string, SyncDomainReportDetail>;
+  changedTables?: SyncTableName[];
 }
 
 export type SyncStatus =
@@ -70,7 +72,7 @@ export interface SyncEngineConfig {
   domainTriggerDebounceMs?: number;
   resumeSyncCooldownMs?: number;
   onStatusChange?: (status: SyncStatus) => void;
-  onSyncComplete?: (report: SyncReport) => void;
+  onSyncComplete?: (report: SyncReport) => void | Promise<void>;
   onRealtimeTablesSynced?: (tables: SupabaseTableName[]) => void | Promise<void>;
 }
 
@@ -84,6 +86,7 @@ export interface SyncEngineInstance {
   queueOperation(op: Omit<PendingOperation, 'id' | 'timestamp' | 'retryCount'>): Promise<void>;
   processPendingOperations(): Promise<void>;
   syncAll(): Promise<SyncReport | null>;
+  triggerTables(tables: readonly SyncTableName[]): void;
   triggerFinanceSync(): void;
   triggerFitnessSync(): void;
   onSyncStatusChange(callback: (status: SyncStatus) => void): () => void;

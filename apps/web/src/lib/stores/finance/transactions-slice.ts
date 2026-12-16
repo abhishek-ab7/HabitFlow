@@ -179,7 +179,7 @@ async function bulkUpdateTransactionsImpl(
   await reconcileBulkUpdatedTxs(getState, ids, affectedDates);
 }
 
-export const createTransactionsSlice: FinanceSliceCreator<TransactionsSlice> = (_set, get) => ({
+export const createTransactionsSlice: FinanceSliceCreator<TransactionsSlice> = (set, get) => ({
   addTransaction: async (data) => {
     const userId = await resolveCurrentUserId(undefined, get().currentUserId);
     const now = new Date().toISOString();
@@ -298,7 +298,7 @@ export const createTransactionsSlice: FinanceSliceCreator<TransactionsSlice> = (
     }
   },
 
-  splitTransactionWithFriend: (params) => splitTransactionWithFriendImpl(get, params),
+  splitTransactionWithFriend: (params) => splitTransactionWithFriendImpl(set, get, params),
 
   importTransactionsCsv: (csvText, defaultAccountId) =>
     importTransactionsCsvImpl(get(), csvText, defaultAccountId),

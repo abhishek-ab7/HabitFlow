@@ -7,3 +7,5 @@ export * from './capture-state';
 export * from './coach-swarm-types';
 export * from './gemini-live';
 export * from './api-client';
+export * from './response-schemas';
+export { executeGeminiLiveToolCall, type LiveDomainStoresAdapter, type LiveActionDomain } from './live-tool-catalog';

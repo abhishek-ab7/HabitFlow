@@ -1,3 +1,5 @@
+import type { SyncTableName } from '@habitflow/storage';
+import { markDeleted } from '../vault-mutations';
 import { create } from 'zustand';
 import {
   calculateGoalStats,
@@ -9,7 +11,7 @@ import {
   type Milestone,
   type MilestoneFormData,
 } from '@habitflow/core';
-import { getControllersRuntime, notifyRuntimeSync, resolveRuntimeUserId } from '../runtime';
+import { getControllersRuntime, loadTableFields, resolveRuntimeUserId } from '../runtime';
 
 export interface GoalStoreState {
   goals: Goal[];
@@ -17,7 +19,7 @@ export interface GoalStoreState {
   isLoading: boolean;
   error: string | null;
 
-  loadGoals: () => Promise<void>;
+  loadGoals: (tables?: readonly SyncTableName[]) => Promise<void>;
   createGoal: (data: GoalFormData) => Promise<Goal>;
   editGoal: (id: string, patch: Partial<Goal>) => Promise<Goal | undefined>;
   deleteGoal: (id: string) => Promise<void>;
@@ -37,17 +39,16 @@ export const useGoalStore = create<GoalStoreState>((set, get) => ({
   isLoading: false,
   error: null,
 
-  loadGoals: async () => {
+  loadGoals: async (tables) => {
     set({ isLoading: true, error: null });
     try {
-      const { db } = getControllersRuntime();
-      const userId = resolveRuntimeUserId();
-      const [goals, milestones] = await Promise.all([
-        db.getTable<Goal>('goals').whereEquals('userId', userId),
-        db.getTable<Milestone>('milestones').whereEquals('userId', userId),
-      ]);
-      const sortedMilestones = [...milestones].sort((a, b) => a.order - b.order);
-      set({ goals, milestones: sortedMilestones, isLoading: false });
+      const uid = resolveRuntimeUserId();
+      const db = getControllersRuntime().db;
+      const fields = await loadTableFields<GoalStoreState>({
+        goals: async () => ({ goals: await db.getTable<Goal>('goals').getActive(uid) }),
+        milestones: async () => ({ milestones: (await db.getTable<Milestone>('milestones').getActive(uid)).sort((a, b) => a.order - b.order) }),
+      }, tables);
+      if (uid === resolveRuntimeUserId()) set({ ...fields, isLoading: false });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load goals';
       set({ error: message, isLoading: false });
@@ -92,10 +93,10 @@ export const useGoalStore = create<GoalStoreState>((set, get) => ({
         updatedAt: now,
       }));
 
-    await db.transaction(['goals', 'milestones'], async () => {
-      await db.getTable<Goal>('goals').add(goal);
+    await db.transaction(['goals', 'milestones'], async (tx) => {
+      await tx.getTable<Goal>('goals').add(goal);
       if (newMilestones.length > 0) {
-        await db.getTable<Milestone>('milestones').bulkAdd(newMilestones);
+        await tx.getTable<Milestone>('milestones').bulkAdd(newMilestones);
       }
     });
 
@@ -103,7 +104,6 @@ export const useGoalStore = create<GoalStoreState>((set, get) => ({
       goals: [...s.goals, goal],
       milestones: [...s.milestones, ...newMilestones],
     }));
-    notifyRuntimeSync('all');
     return goal;
   },
 
@@ -116,28 +116,21 @@ export const useGoalStore = create<GoalStoreState>((set, get) => ({
     await db.getTable<Goal>('goals').update(id, changes);
     const updated: Goal = { ...existing, ...changes };
     set((s) => ({ goals: s.goals.map((g) => (g.id === id ? updated : g)) }));
-    notifyRuntimeSync('all');
     return updated;
   },
 
   deleteGoal: async (id) => {
     const { db } = getControllersRuntime();
-    const childMilestoneIds = get()
-      .milestones.filter((m) => m.goalId === id)
-      .map((m) => m.id);
-
-    await db.transaction(['goals', 'milestones'], async () => {
-      await db.getTable<Goal>('goals').delete(id);
-      if (childMilestoneIds.length > 0) {
-        await db.getTable<Milestone>('milestones').bulkDelete(childMilestoneIds);
-      }
+    await db.transaction(['goals', 'milestones'], async (tx) => {
+      const children = await tx.milestones.whereEquals('goalId', id);
+      await markDeleted(tx, 'milestones', children.map((row) => row.id));
+      await markDeleted(tx, 'goals', [id]);
     });
 
     set((s) => ({
       goals: s.goals.filter((g) => g.id !== id),
       milestones: s.milestones.filter((m) => m.goalId !== id),
     }));
-    notifyRuntimeSync('all');
   },
 
   toggleFocus: async (id) => {
@@ -167,7 +160,6 @@ export const useGoalStore = create<GoalStoreState>((set, get) => ({
 
     await db.getTable<Milestone>('milestones').add(milestone);
     set((s) => ({ milestones: [...s.milestones, milestone] }));
-    notifyRuntimeSync('all');
     return milestone;
   },
 
@@ -182,7 +174,6 @@ export const useGoalStore = create<GoalStoreState>((set, get) => ({
     set((s) => ({
       milestones: s.milestones.map((m) => (m.id === milestoneId ? updated : m)),
     }));
-    notifyRuntimeSync('all');
     return updated;
   },
 
@@ -202,15 +193,13 @@ export const useGoalStore = create<GoalStoreState>((set, get) => ({
     set((s) => ({
       milestones: s.milestones.map((m) => (m.id === milestoneId ? updated : m)),
     }));
-    notifyRuntimeSync('all');
     return updated;
   },
 
   deleteMilestone: async (milestoneId) => {
     const { db } = getControllersRuntime();
-    await db.getTable<Milestone>('milestones').delete(milestoneId);
+    await markDeleted(db, 'milestones', [milestoneId]);
     set((s) => ({ milestones: s.milestones.filter((m) => m.id !== milestoneId) }));
-    notifyRuntimeSync('all');
   },
 
   getGoalMilestones: (goalId) =>

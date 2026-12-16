@@ -1,3 +1,4 @@
+import { acknowledgePush } from './acknowledge';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { LocalDatabaseAdapter, StorageRecord, SyncTableName } from '@habitflow/storage';
 import { shouldApplyRemoteRecord, upsertRowsWithColumnFallback } from '../column-fallback';
@@ -34,10 +35,6 @@ export interface CoreSyncDeps {
 
 const BATCH_SIZE = 50;
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
-
-function isDirtyRecord(record: Record<string, unknown>): boolean {
-  return record.isDirty === true || record.isDirty === 1;
-}
 
 function resolveLatestTimestamp(records: StorageRecord[], field: 'updatedAt' | 'updated_at'): string {
   let latest = '';
@@ -79,9 +76,19 @@ class IncrementalCoreTableSynchronizer implements ISynchronizer {
 
   private async pushDirty(userId: string): Promise<number> {
     const table = this.db.getTable(this.spec.localTable);
-    const allUserRows = await table.whereEquals('userId', userId);
-    const dirtyRows = allUserRows.filter((row) => isDirtyRecord(row));
+    const pending = await table.getDirty(userId);
+    const dirtyRows = pending.filter((row) => !row.deletedAt);
     let pushed = 0;
+
+    // Core server tables use physical deletes. The local tombstone is the durable
+    // outbox entry and survives restarts and retries until the server acknowledges.
+    for (const row of pending.filter((item) => item.deletedAt)) {
+      const { error } = await this.supabase.from(this.spec.remoteTable).delete()
+        .eq('id', row.id).eq('user_id', userId);
+      if (error) throw error;
+      await acknowledgePush(this.db, this.spec.localTable, [row], true);
+      pushed++;
+    }
 
     for (let i = 0; i < dirtyRows.length; i += BATCH_SIZE) {
       const batch = dirtyRows.slice(i, i + BATCH_SIZE);
@@ -108,9 +115,7 @@ class IncrementalCoreTableSynchronizer implements ISynchronizer {
         }
       }
 
-      await this.db.transaction([this.spec.localTable], async () => {
-        await Promise.all(batch.map((row) => table.update(row.id, { isDirty: false })));
-      });
+      await acknowledgePush(this.db, this.spec.localTable, batch);
       pushed += batch.length;
     }
 
@@ -133,13 +138,14 @@ class IncrementalCoreTableSynchronizer implements ISynchronizer {
     if (!Array.isArray(remoteData) || remoteData.length === 0) return 0;
 
     let pulled = 0;
-    await this.db.transaction([this.spec.localTable], async () => {
+    await this.db.transaction([this.spec.localTable], async (tx) => {
+      const table = tx.getTable(this.spec.localTable);
       for (const remote of remoteData) {
         let local = await table.get(remote.id);
         if (!local && this.spec.resolveConflict) {
-          local = await this.spec.resolveConflict(this.db, remote);
+          local = await this.spec.resolveConflict(tx, remote);
         }
-        if (!shouldApplyRemoteRecord(local as any, remote)) continue;
+        if (local?.isDirty || !shouldApplyRemoteRecord(local as any, remote)) continue;
         await table.put(this.spec.toLocal(remote, local));
         pulled++;
       }
@@ -150,7 +156,7 @@ class IncrementalCoreTableSynchronizer implements ISynchronizer {
   public async sync(userId: string): Promise<SyncDomainResult> {
     const pushed = await this.pushDirty(userId);
     const pulled = await this.pullRemote(userId);
-    return { pushed, pulled, status: 'success' };
+    return { pushed, pulled, status: 'success', changedTables: pulled || pushed ? [this.spec.localTable] : [] };
   }
 }
 
@@ -277,8 +283,7 @@ export class UserSettingsSyncEngine implements ISynchronizer {
   }
 
   public async sync(userId: string): Promise<SyncDomainResult> {
-    const localRows = await this.db.userSettings.whereEquals('userId', userId);
-    const dirtyRows = localRows.filter((s) => isDirtyRecord(s));
+    const dirtyRows = await this.db.userSettings.getDirty(userId);
     let pushed = 0;
 
     for (const settings of dirtyRows) {
@@ -290,7 +295,7 @@ export class UserSettingsSyncEngine implements ISynchronizer {
       if (error) {
         throw new Error(`[user_settings Push Failure]: ${String(error.message ?? error)}`);
       }
-      await this.db.userSettings.update(settings.id, { isDirty: false });
+      await acknowledgePush(this.db, 'userSettings', [settings]);
       pushed++;
     }
 
@@ -317,7 +322,7 @@ export class UserSettingsSyncEngine implements ISynchronizer {
     } else {
       await this.db.userSettings.add(mapped);
     }
-    return { pushed, pulled: 1, status: 'success' };
+    return { pushed, pulled: 1, status: 'success', changedTables: ['userSettings'] };
   }
 }
 

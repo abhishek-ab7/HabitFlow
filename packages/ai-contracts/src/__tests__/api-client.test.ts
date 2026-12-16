@@ -179,7 +179,42 @@ describe('createHabitFlowApiClient', () => {
     }
   });
 
-  it('routes all 15 AI methods to their exact /api/ai/* endpoints', async () => {
+  it('retries offline and timed-out cloud requests through the validated direct transport', async () => {
+    for (const offline of [true, false]) {
+      const generate = vi.fn(async () => ({ transcript: 'hello' }));
+      const client = createHabitFlowApiClient({
+        baseUrl: '', getAccessToken: async () => 'token', timeoutMs: 15,
+        fetchImpl: async (_url, init) => {
+          if (offline) throw new TypeError('Offline');
+          return new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', reject));
+        },
+        fallback: { getKey: async () => 'key', generate },
+      });
+      await expect(client.transcribeAudio({ audioBase64: 'AA==', mimeType: 'audio/m4a' }))
+        .resolves.toEqual({ transcript: 'hello' });
+      expect(generate).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('checks direct output and keeps cancellation and token issuance out of content generation', async () => {
+    const generate = vi.fn(async () => ({ transcript: 42 }));
+    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Offline'));
+    const client = createHabitFlowApiClient({
+      baseUrl: '', getAccessToken: async () => null, fetchImpl,
+      fallback: { getKey: async () => 'key', generate },
+    });
+    const body = { audioBase64: 'AA==', mimeType: 'audio/m4a' };
+    await expect(client.transcribeAudio(body)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const controller = new AbortController();
+    controller.abort();
+    await expect(client.transcribeAudio(body, { signal: controller.signal })).rejects.toThrow();
+    await expect(client.createLiveToken()).rejects.toMatchObject({ code: 'NETWORK_OFFLINE' });
+    expect(generate).toHaveBeenCalledOnce();
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it('routes all 16 methods and rejects malformed success payloads to their exact /api/ai/* endpoints', async () => {
     const calledPaths: string[] = [];
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
       calledPaths.push(String(input));
@@ -192,44 +227,48 @@ describe('createHabitFlowApiClient', () => {
       fetchImpl: fetchMock,
     });
 
-    await client.universalCapture({ text: 'paid 100' });
-    await client.transcribeAudio({ audioBase64: 'AA==', mimeType: 'audio/m4a' });
-    await client.financeQa({ question: 'spend?' });
-    await client.coachBriefing({ userData: {}, context: {} });
-    await client.weeklyReview({
-      todayIso: '2026-12-01',
-      weeklyCompletionRate: 80,
-      safeToSpendMonthly: 20000,
-      safeToSpendDaily: 700,
-      junkSpend14dInr: 400,
-      emptyKcal14d: 900,
-      workouts7dCount: 4,
-      avgSteps7d: 8500,
-      catalog: { habits: [], categories: [], tasks: [] },
-    });
-    await client.scanReceipt({ images: [{ data: 'AA==', mimeType: 'image/jpeg' }] });
-    await client.parseExpense({ rawText: 'zomato 320' });
-    await client.analyzeGoal({ goal: { id: 'g1', title: 'Run 10k' } });
-    await client.generateMilestones({
-      goal: { id: 'g1', title: 'Run 10k', deadline: '2027-01-01', areaOfLife: 'Health' },
-    });
-    await client.generateSubtasks({ title: 'Ship APK' });
-    await client.prioritizeTask({
-      task: { id: 't1', title: 'Fix sync' },
-      userContext: {},
-    });
-    await client.recommendHabits({
-      goals: [{ id: 'g1', title: 'Fitness', areaOfLife: 'Health' }],
-      currentHabits: [],
-    });
-    await client.suggestHabitStacks({
-      existingHabits: [
-        { id: 'h1', name: 'Water', category: 'Health', currentStreak: 5, completionRate: 90 },
-        { id: 'h2', name: 'Stretch', category: 'Health', currentStreak: 2, completionRate: 60 },
-      ],
-    });
-    await client.generateHabitDescription({ habit: { name: 'Read', category: 'Mind' } });
-    await client.personalizeQuote({ userContext: { userName: 'Abhishek' } });
+    const results = await Promise.allSettled([
+      client.universalCapture({ text: 'paid 100' }),
+      client.transcribeAudio({ audioBase64: 'AA==', mimeType: 'audio/m4a' }),
+      client.financeQa({ question: 'spend?' }),
+      client.coachBriefing({ userData: {}, context: {} }),
+      client.weeklyReview({
+        todayIso: '2026-12-01',
+        weeklyCompletionRate: 80,
+        safeToSpendMonthly: 20000,
+        safeToSpendDaily: 700,
+        junkSpend14dInr: 400,
+        emptyKcal14d: 900,
+        workouts7dCount: 4,
+        avgSteps7d: 8500,
+        catalog: { habits: [], categories: [], tasks: [] },
+      }),
+      client.scanReceipt({ images: [{ data: 'AA==', mimeType: 'image/jpeg' }] }),
+      client.parseExpense({ rawText: 'zomato 320' }),
+      client.analyzeGoal({ goal: { id: 'g1', title: 'Run 10k' } }),
+      client.generateMilestones({
+        goal: { id: 'g1', title: 'Run 10k', deadline: '2027-01-01', areaOfLife: 'Health' },
+      }),
+      client.generateSubtasks({ title: 'Ship APK' }),
+      client.prioritizeTask({
+        task: { id: 't1', title: 'Fix sync' },
+        userContext: {},
+      }),
+      client.recommendHabits({
+        goals: [{ id: 'g1', title: 'Fitness', areaOfLife: 'Health' }],
+        currentHabits: [],
+      }),
+      client.suggestHabitStacks({
+        existingHabits: [
+          { id: 'h1', name: 'Water', category: 'Health', currentStreak: 5, completionRate: 90 },
+          { id: 'h2', name: 'Stretch', category: 'Health', currentStreak: 2, completionRate: 60 },
+        ],
+      }),
+      client.generateHabitDescription({ habit: { name: 'Read', category: 'Mind' } }),
+      client.personalizeQuote({ userContext: { userName: 'Abhishek' } }),
+      client.createLiveToken(),
+    ]);
+    for (const result of results) expect(result).toMatchObject({ status: 'rejected', reason: { code: 'INVALID_RESPONSE' } });
 
     expect(calledPaths).toEqual([
       '/api/ai/universal-capture',
@@ -247,6 +286,7 @@ describe('createHabitFlowApiClient', () => {
       '/api/ai/suggest-habit-stacks',
       '/api/ai/generate-habit-description',
       '/api/ai/personalize-quote',
+      '/api/ai/live-token',
     ]);
   });
 });

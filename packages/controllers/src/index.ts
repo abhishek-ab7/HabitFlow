@@ -8,6 +8,7 @@ export {
   resetControllersRuntime,
   resolveRuntimeUserId,
   notifyRuntimeSync,
+  publishExternalMutation,
   type ControllersRuntime,
   type PomodoroCompleteInfo,
   type SyncTriggerDomain,
@@ -78,7 +79,10 @@ export {
   type FitnessStoreState,
 } from './stores/fitness-store';
 
+export { commitFriendSplit, applyFriendSplitToState } from './stores/finance-split-helpers';
+
 // Headless Controller Hooks
+export { useFriendSplitDraft } from './hooks/useFriendSplitDraft';
 export { useDashboardViewModel } from './hooks/useDashboardViewModel';
 export {
   useQuickCaptureController,
@@ -104,3 +108,6 @@ export {
   type LiveTranscriptEntry,
   type UseGeminiLiveControllerOptions,
 } from './hooks/useGeminiLiveController';
+
+export { insertFinanceTransaction, mutateHabitCompletion } from './vault-mutations';
+export { hydrateVaultStores, resetVaultStores } from './vault-stores';

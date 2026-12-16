@@ -240,4 +240,21 @@ describe('notification-actions (Smart Background Automation)', () => {
     expect(registered).toBe(true);
     expect(setNotificationCategoryAsync).toHaveBeenCalledTimes(2);
   });
+  it('commits a retried background payment once against its selected account', async () => {
+    const db = createMemoryDatabaseAdapter();
+    await db.financeAccounts.bulkAdd([
+      { id: 'default', userId: 'u1', balance: 1000, isDefault: true },
+      { id: 'selected', userId: 'u1', balance: 500 },
+    ]);
+    await db.emiTrackers.add({ id: 'emi', userId: 'u1', paidMonths: 1, tenureMonths: 2 });
+    const params = { db, userId: 'u1', title: 'Payment', amount: 100, alertId: 'a',
+      accountId: 'selected', emiId: 'emi', dueDate: '2026-12-01' };
+    const results = await Promise.all([executeBillMarkPaidAction(params), executeBillMarkPaidAction(params)]);
+    expect(results.filter((r) => r.created)).toHaveLength(1);
+    expect(await db.financeTransactions.count()).toBe(1);
+    expect((await db.financeAccounts.get('default'))?.balance).toBe(1000);
+    expect((await db.financeAccounts.get('selected'))?.balance).toBe(400);
+    expect(await db.emiTrackers.get('emi')).toMatchObject({ paidMonths: 2, status: 'completed', lastPaidMonthKey: '2026-12' });
+  });
+
 });

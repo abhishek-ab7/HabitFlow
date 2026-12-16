@@ -1,16 +1,17 @@
+import type { SyncTableName } from '@habitflow/storage';
+import { markDeleted, mutateHabitCompletion } from '../vault-mutations';
 import { create } from 'zustand';
 import {
   calculateHabitStats,
   generateUuid,
   getIstIsoDate,
   getNowIso,
-  type CompletionStatus,
   type Habit,
   type HabitCompletion,
   type HabitFormData,
   type HabitStats,
 } from '@habitflow/core';
-import { getControllersRuntime, notifyRuntimeSync, resolveRuntimeUserId } from '../runtime';
+import { getControllersRuntime, loadTableFields, resolveRuntimeUserId } from '../runtime';
 
 export interface TodayHabitProgress {
   date: string;
@@ -27,7 +28,7 @@ export interface HabitStoreState {
   isLoading: boolean;
   error: string | null;
 
-  loadHabits: () => Promise<void>;
+  loadHabits: (tables?: readonly SyncTableName[]) => Promise<void>;
   createHabit: (data: HabitFormData) => Promise<Habit>;
   editHabit: (id: string, patch: Partial<Habit>) => Promise<Habit | undefined>;
   archiveHabit: (id: string, archived?: boolean) => Promise<void>;
@@ -44,43 +45,15 @@ export interface HabitStoreState {
 }
 
 async function upsertHabitCompletion(
-  state: HabitStoreState,
   set: (fn: (s: HabitStoreState) => Partial<HabitStoreState>) => void,
   habitId: string,
   date: string,
-  patch: Partial<HabitCompletion> & { completed: boolean; status: CompletionStatus }
+  change: (existing?: HabitCompletion) => Partial<HabitCompletion>
 ): Promise<HabitCompletion> {
-  const { db } = getControllersRuntime();
-  const userId = resolveRuntimeUserId();
-  const table = db.getTable<HabitCompletion>('completions');
-  const cleanDate = date.slice(0, 10);
-  const now = getNowIso();
-
-  const existing = state.completions.find((c) => c.habitId === habitId && c.date === cleanDate);
-  if (existing) {
-    const changes: Partial<HabitCompletion> = { ...patch, updatedAt: now };
-    await table.update(existing.id, changes);
-    const updated: HabitCompletion = { ...existing, ...changes };
-    set((s) => ({
-      completions: s.completions.map((c) => (c.id === existing.id ? updated : c)),
-    }));
-    notifyRuntimeSync('all');
-    return updated;
-  }
-
-  const created: HabitCompletion = {
-    id: generateUuid(),
-    userId,
-    habitId,
-    date: cleanDate,
-    createdAt: now,
-    updatedAt: now,
-    ...patch,
-  };
-  await table.add(created);
-  set((s) => ({ completions: [...s.completions, created] }));
-  notifyRuntimeSync('all');
-  return created;
+  const row = await mutateHabitCompletion(getControllersRuntime().db, habitId, date.slice(0, 10), resolveRuntimeUserId(), change);
+  if (!row) throw new Error('Habit is unavailable');
+  set((s) => ({ completions: [...s.completions.filter((c) => c.id !== row.id), row] }));
+  return row;
 }
 
 export const useHabitStore = create<HabitStoreState>((set, get) => ({
@@ -89,17 +62,16 @@ export const useHabitStore = create<HabitStoreState>((set, get) => ({
   isLoading: false,
   error: null,
 
-  loadHabits: async () => {
+  loadHabits: async (tables) => {
     set({ isLoading: true, error: null });
     try {
-      const { db } = getControllersRuntime();
-      const userId = resolveRuntimeUserId();
-      const [habits, completions] = await Promise.all([
-        db.getTable<Habit>('habits').whereEquals('userId', userId),
-        db.getTable<HabitCompletion>('completions').whereEquals('userId', userId),
-      ]);
-      const sortedHabits = [...habits].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-      set({ habits: sortedHabits, completions, isLoading: false });
+      const uid = resolveRuntimeUserId();
+      const db = getControllersRuntime().db;
+      const fields = await loadTableFields<HabitStoreState>({
+        habits: async () => ({ habits: (await db.getTable<Habit>('habits').getActive(uid)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)) }),
+        completions: async () => ({ completions: await db.getTable<HabitCompletion>('completions').getActive(uid) }),
+      }, tables);
+      if (uid === resolveRuntimeUserId()) set({ ...fields, isLoading: false });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load habits';
       set({ error: message, isLoading: false });
@@ -141,7 +113,6 @@ export const useHabitStore = create<HabitStoreState>((set, get) => ({
 
     await table.add(habit);
     set((s) => ({ habits: [...s.habits, habit] }));
-    notifyRuntimeSync('all');
     return habit;
   },
 
@@ -156,7 +127,6 @@ export const useHabitStore = create<HabitStoreState>((set, get) => ({
     set((s) => ({
       habits: s.habits.map((h) => (h.id === id ? updated : h)),
     }));
-    notifyRuntimeSync('all');
     return updated;
   },
 
@@ -170,79 +140,77 @@ export const useHabitStore = create<HabitStoreState>((set, get) => ({
 
   deleteHabit: async (id) => {
     const { db } = getControllersRuntime();
-    await db.getTable<Habit>('habits').delete(id);
+    await db.transaction(['habits', 'completions'], async (tx) => {
+      const children = await tx.completions.whereEquals('habitId', id);
+      await markDeleted(tx, 'completions', children.map((row) => row.id));
+      await markDeleted(tx, 'habits', [id]);
+    });
     set((s) => ({
       habits: s.habits.filter((h) => h.id !== id),
+      completions: s.completions.filter((c) => c.habitId !== id),
     }));
-    notifyRuntimeSync('all');
   },
 
   reorderHabits: async (orderedIds) => {
     const { db } = getControllersRuntime();
-    const table = db.getTable<Habit>('habits');
     const now = getNowIso();
     const orderMap = new Map(orderedIds.map((id, idx) => [id, idx]));
 
-    await Promise.all(
-      orderedIds.map((id, idx) => table.update(id, { order: idx, updatedAt: now }))
-    );
+    await db.transaction(['habits'], async (tx) => {
+      for (const [order, id] of orderedIds.entries()) await tx.habits.update(id, { order, updatedAt: now });
+    });
 
     set((s) => ({
       habits: s.habits
         .map((h) => (orderMap.has(h.id) ? { ...h, order: orderMap.get(h.id)!, updatedAt: now } : h))
         .sort((a, b) => a.order - b.order),
     }));
-    notifyRuntimeSync('all');
   },
 
   toggleCompletion: async (habitId, date = getIstIsoDate()) => {
     const cleanDate = date.slice(0, 10);
-    const existing = get().completions.find((c) => c.habitId === habitId && c.date === cleanDate);
-    const nextCompleted = !(existing?.completed && existing.status !== 'rest' && existing.status !== 'frozen');
-    return upsertHabitCompletion(get(), set, habitId, cleanDate, {
-      completed: nextCompleted,
-      status: nextCompleted ? 'completed' : 'missed',
-      skipped: false,
+    return upsertHabitCompletion(set, habitId, cleanDate, (existing) => {
+      const done = !(existing?.completed && existing.status !== 'rest' && existing.status !== 'frozen');
+      return { completed: done, status: done ? 'completed' : 'missed', skipped: false };
     });
   },
 
   setRestDay: async (habitId, date = getIstIsoDate(), reason) => {
-    return upsertHabitCompletion(get(), set, habitId, date, {
+    return upsertHabitCompletion(set, habitId, date, () => ({
       completed: false,
       status: 'rest',
       skipped: true,
       restReason: reason,
-    });
+    }));
   },
 
   freezeHabitDay: async (habitId, date = getIstIsoDate()) => {
-    return upsertHabitCompletion(get(), set, habitId, date, {
+    return upsertHabitCompletion(set, habitId, date, () => ({
       completed: false,
       status: 'frozen',
       skipped: true,
-    });
+    }));
   },
 
   setCompletionValue: async (habitId, value, date = getIstIsoDate()) => {
     const habit = get().habits.find((h) => h.id === habitId);
     const target = habit?.targetValue ?? 1;
     const isCompleted = value >= target;
-    return upsertHabitCompletion(get(), set, habitId, date, {
+    return upsertHabitCompletion(set, habitId, date, () => ({
       value,
       completed: isCompleted,
       status: isCompleted ? 'completed' : 'missed',
       skipped: false,
-    });
+    }));
   },
 
   setCompletionNote: async (habitId, note, date = getIstIsoDate()) => {
     const cleanDate = date.slice(0, 10);
-    const existing = get().completions.find((c) => c.habitId === habitId && c.date === cleanDate);
-    return upsertHabitCompletion(get(), set, habitId, cleanDate, {
+    return upsertHabitCompletion(set, habitId, cleanDate, (existing) => ({
       completed: existing?.completed ?? false,
       status: existing?.status ?? (existing?.completed ? 'completed' : 'missed'),
       note,
-    });
+    }));
   },
 
   getHabitStats: (habitId, referenceDate = new Date()) => {

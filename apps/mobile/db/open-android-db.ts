@@ -1,6 +1,6 @@
 import type { KeyValueStorageAdapter } from '@habitflow/core';
 import type { LocalDatabaseAdapter } from '@habitflow/storage';
-import { createExpoSqliteDriver } from './driver';
+import { createExpoSqliteDriver, type SqliteQueryDriver } from './driver';
 import { runSqliteMigrations } from './migrations';
 import { createSqliteDatabaseAdapter } from './sqlite-adapter';
 import { createSqliteKvAdapter } from './sqlite-kv';
@@ -8,32 +8,31 @@ import { createSqliteKvAdapter } from './sqlite-kv';
 export interface AndroidHabitFlowDbHandle {
   db: LocalDatabaseAdapter;
   kv: KeyValueStorageAdapter;
-  close: () => void;
 }
 
-/**
- * Opens the Android Expo SQLite database (`habitflow.db`), executes idempotent
- * schema/index migrations, and returns the 27-table `LocalDatabaseAdapter`,
- * `_kv_meta`-backed `KeyValueStorageAdapter`, and a `close()` handle.
- */
-export function openAndroidHabitFlowDb(
-  dbName = 'habitflow.db'
-): AndroidHabitFlowDbHandle {
-  // Lazy require keeps `apps/mobile/db` importable in Node/Vitest without loading native expo-sqlite.
-  const { openDatabaseSync } = require('expo-sqlite') as typeof import('expo-sqlite');
-  const expoDb = openDatabaseSync(dbName);
-  const driver = createExpoSqliteDriver(expoDb);
+export function createVaultOpener(openDriver: (dbName: string) => SqliteQueryDriver) {
+  const databases = new Map<string, AndroidHabitFlowDbHandle>();
+  return (dbName = 'habitflow.db'): AndroidHabitFlowDbHandle => {
+    const existing = databases.get(dbName);
+    if (existing) return existing;
 
-  runSqliteMigrations((sql) => driver.exec(sql));
-
-  const db = createSqliteDatabaseAdapter(driver);
-  const kv = createSqliteKvAdapter(driver);
-
-  return {
-    db,
-    kv,
-    close: () => {
-      driver.close?.();
-    },
+    const driver = openDriver(dbName);
+    try {
+      runSqliteMigrations(driver);
+      const db = createSqliteDatabaseAdapter(driver);
+      const handle = { db, kv: createSqliteKvAdapter(driver, db) };
+      databases.set(dbName, handle);
+      return handle;
+    } catch (error) {
+      driver.close();
+      throw error;
+    }
   };
 }
+
+/** Foreground, widget and headless callers borrow the same connection and transaction queue. */
+export const openAndroidHabitFlowDb = createVaultOpener((dbName) => {
+  // Lazy import keeps storage parity tests independent of native Expo modules.
+  const { openDatabaseSync } = require('expo-sqlite') as typeof import('expo-sqlite');
+  return createExpoSqliteDriver(openDatabaseSync(dbName, { useNewConnection: true }));
+});

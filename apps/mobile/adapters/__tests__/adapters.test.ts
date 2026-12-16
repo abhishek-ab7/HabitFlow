@@ -154,7 +154,7 @@ describe('createAndroidApiClient', () => {
     });
 
     const mockFetch = vi.fn(async () => {
-      return new Response(JSON.stringify({ ok: true }), {
+      return new Response(JSON.stringify({ greeting: 'Hello', focus: 'Read', quote: 'Start today' }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       });
@@ -165,11 +165,11 @@ describe('createAndroidApiClient', () => {
       fetchImpl: mockFetch as unknown as typeof fetch,
     });
 
-    const result = await client.postJson<{ ok: boolean }>('/api/ai/coach', {
-      prompt: 'hello',
+    const result = await client.coachBriefing({
+      userData: {}, context: {},
     });
 
-    expect(result).toEqual({ ok: true });
+    expect(result).toMatchObject({ greeting: 'Hello', focus: 'Read' });
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
     const [calledUrl, calledInit] = mockFetch.mock.calls[0] as unknown as [string, RequestInit];

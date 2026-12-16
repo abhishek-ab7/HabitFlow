@@ -1,3 +1,5 @@
+import { FINANCE_TABLE_NAMES } from '@habitflow/storage';
+import { acknowledgePush } from './acknowledge';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { LocalDatabaseAdapter, SyncTableName } from '@habitflow/storage';
 import {
@@ -35,21 +37,7 @@ interface FinanceStepResult {
   hasError: boolean;
 }
 
-const FINANCE_TABLE_NAMES: readonly SyncTableName[] = [
-  'financeCategories',
-  'financeAccounts',
-  'financeTransactions',
-  'financeBudgets',
-  'monthlyCommitments',
-  'debtRecords',
-  'debtInstallments',
-  'emiTrackers',
-  'financeSipPlans',
-  'financeCategorizationRules',
-  'financeRecurringBills',
-  'financeNetWorthSnapshots',
-  'creditCardStatements',
-];
+
 
 async function syncEntity(
   deps: FinanceSyncDeps,
@@ -67,8 +55,7 @@ async function syncEntity(
   let hasError = false;
 
   try {
-    const userRows = await table.whereEquals('userId', userId);
-    const dirtyItems = userRows.filter((item) => item.isDirty !== false);
+    const dirtyItems = await table.getDirty(userId, true);
 
     for (const item of dirtyItems) {
       if (spec.trackMissingTable && isRemoteTableMissing(spec.remoteTable)) break;
@@ -80,13 +67,11 @@ async function syncEntity(
           .eq('user_id', userId);
 
         if (!error) {
-          await table.delete(item.id);
+          await acknowledgePush(deps.db, spec.localTable, [item], true);
           pushed++;
         } else if (spec.trackMissingTable && isMissingRelationError(error)) {
           markRemoteTableMissing(spec.remoteTable, logger);
           break;
-        } else if (spec.trackMissingTable) {
-          pushed++;
         } else {
           logger.error(`[FinanceSyncEngine] ${spec.label} remote delete failed:`, error);
           hasError = true;
@@ -107,7 +92,7 @@ async function syncEntity(
       }
 
       if (!error) {
-        await table.update(item.id, { isDirty: false });
+        await acknowledgePush(deps.db, spec.localTable, [item]);
         pushed++;
       } else if (spec.trackMissingTable && isMissingRelationError(error)) {
         markRemoteTableMissing(spec.remoteTable, logger);
@@ -149,7 +134,8 @@ async function syncEntity(
       logger.error(`[FinanceSyncEngine] ${spec.label} unexpected error:`, err);
       return { pushed, pulled, hasError: true };
     }
-    return { pushed, pulled, hasError };
+    logger.error(`[FinanceSyncEngine] ${spec.label} sync failed:`, err);
+    return { pushed, pulled, hasError: true };
   }
 }
 
@@ -163,15 +149,16 @@ export class FinanceSyncEngine implements ISynchronizer {
     this.logger = deps.logger ?? noopSyncLogger;
   }
 
-  public async migrateOrphanedRecords(userId: string): Promise<number> {
+  public async migrateOrphanedRecords(userId: string, tables = FINANCE_TABLE_NAMES): Promise<number> {
     if (!userId || userId === 'local-demo-user') return 0;
     const now = new Date().toISOString();
     const counts = await Promise.all(
-      FINANCE_TABLE_NAMES.map(async (tableName) => {
+      tables.map(async (tableName) => {
         const table = this.deps.db.getTable(tableName);
         const stranded = await table.whereEquals('userId', 'local-demo-user');
         if (stranded.length === 0) return 0;
-        await this.deps.db.transaction([tableName], async () => {
+        await this.deps.db.transaction([tableName], async (tx) => {
+          const table = tx.getTable(tableName);
           await Promise.all(
             stranded.map((item) =>
               table.update(item.id, {
@@ -189,12 +176,15 @@ export class FinanceSyncEngine implements ISynchronizer {
     return counts.reduce((sum, n) => sum + n, 0);
   }
 
-  public async sync(userId: string): Promise<SyncDomainResult> {
+  public async sync(userId: string, tables = FINANCE_TABLE_NAMES): Promise<SyncDomainResult> {
     if (!userId || userId === 'local-demo-user') {
       return { pushed: 0, pulled: 0, status: 'success' };
     }
 
-    await this.migrateOrphanedRecords(userId);
+    const changedTables = new Set<SyncTableName>();
+    await Promise.all(tables.map(async (table) => {
+      if (await this.migrateOrphanedRecords(userId, [table])) changedTables.add(table);
+    }));
     const specs = buildFinanceSpecs(this.logger);
 
     let pushed = 0;
@@ -208,10 +198,13 @@ export class FinanceSyncEngine implements ISynchronizer {
       }
     };
 
-    collect(await Promise.all(specs.tier1.map((s) => syncEntity(this.deps, userId, s))));
-    collect(await Promise.all(specs.tier2.map((s) => syncEntity(this.deps, userId, s))));
-    collect(await Promise.all(specs.tier3.map((s) => syncEntity(this.deps, userId, s))));
-
-    return { pushed, pulled, status: hasError ? 'partial_failure' : 'success' };
+    for (const tier of [specs.tier1, specs.tier2, specs.tier3]) {
+      collect(await Promise.all(tier.filter((spec) => tables.includes(spec.localTable)).map(async (spec) => {
+        const result = await syncEntity(this.deps, userId, spec);
+        if (result.pulled || result.pushed) changedTables.add(spec.localTable);
+        return result;
+      })));
+    }
+    return { pushed, pulled, changedTables: [...changedTables], status: hasError ? 'partial_failure' : 'success' };
   }
 }

@@ -3,6 +3,8 @@ import { vi } from 'vitest';
 import type { KeyValueStorageAdapter, NetworkLifecycleAdapter } from '@habitflow/core';
 import type { SupabaseClientLike } from '../index';
 
+type RealtimeHandler = (payload?: { eventType?: string; old?: { id?: string } }) => void;
+
 export interface MockSupabaseOptions {
   userId?: string | null;
   missingColumns?: Record<string, string[]>;
@@ -11,7 +13,7 @@ export interface MockSupabaseOptions {
 export function createMockSupabase(options: MockSupabaseOptions = {}) {
   const tables = new Map<string, Record<string, any>[]>();
   const missingCols = options.missingColumns ?? {};
-  const realtimeHandlers: Array<{ table: string; cb: () => void }> = [];
+  const realtimeHandlers: Array<{ table: string; cb: RealtimeHandler }> = [];
   const removedChannels: unknown[] = [];
 
   const getRows = (table: string) => {
@@ -107,7 +109,7 @@ export function createMockSupabase(options: MockSupabaseOptions = {}) {
     })) as any,
     channel: (() => {
       const ch: any = {
-        on: (_event: string, filter: { table: string }, cb: () => void) => {
+        on: (_event: string, filter: { table: string }, cb: RealtimeHandler) => {
           realtimeHandlers.push({ table: filter.table, cb });
           return ch;
         },

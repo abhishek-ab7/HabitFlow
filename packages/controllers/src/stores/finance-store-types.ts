@@ -1,3 +1,4 @@
+import type { SyncTableName } from '@habitflow/storage';
 import type {
   CreditCardStatement,
   DebtInstallment,
@@ -13,7 +14,7 @@ import type {
   FinanceTransaction,
   FinanceTransactionFormData,
   FinancialObligationItem,
-  FriendSplitEntryInput,
+  FriendSplitRequest,
   MonthlyCommitment,
   MonthlyFinanceSummary,
   NetWorthSummaryResult,
@@ -34,21 +35,7 @@ export interface SafeToSpendSnapshot {
   monthlyBudget: number;
 }
 
-export type SplitTransactionWithFriendParams =
-  | {
-      txData: FinanceTransactionFormData;
-      friendName: string;
-      friendShareAmount: number;
-      existingDebtId?: string;
-      splits?: never;
-    }
-  | {
-      txData: FinanceTransactionFormData;
-      splits: FriendSplitEntryInput[];
-      existingDebtId?: string;
-      friendName?: never;
-      friendShareAmount?: never;
-    };
+export type SplitTransactionWithFriendParams = FriendSplitRequest;
 
 export interface SplitTransactionWithFriendResult {
   transaction: FinanceTransaction;
@@ -75,7 +62,7 @@ export interface FinanceStoreState {
   isLoading: boolean;
   error: string | null;
 
-  loadFinance: () => Promise<void>;
+  loadFinance: (tables?: readonly SyncTableName[]) => Promise<void>;
   setSelectedMonthKey: (monthKey: string) => void;
 
   createAccount: (data: NewFinanceEntity<FinanceAccount>) => Promise<FinanceAccount>;

@@ -1,3 +1,4 @@
+import { markDeleted } from '../vault-mutations';
 import { create } from 'zustand';
 import {
   generateUuid,
@@ -8,7 +9,7 @@ import {
   type TaskFormData,
   type TaskStatus,
 } from '@habitflow/core';
-import { getControllersRuntime, notifyRuntimeSync, resolveRuntimeUserId } from '../runtime';
+import { getControllersRuntime, resolveRuntimeUserId } from '../runtime';
 
 export type TaskDueFilter = 'all' | 'today' | 'overdue' | 'upcoming' | 'no_date';
 
@@ -84,7 +85,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     try {
       const { db } = getControllersRuntime();
       const userId = resolveRuntimeUserId();
-      const rows = await db.getTable<Task>('tasks').whereEquals('userId', userId);
+      const rows = await db.getTable<Task>('tasks').getActive(userId);
       const sorted = [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at));
       set({ tasks: sorted, isLoading: false });
       return sorted;
@@ -130,7 +131,6 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
 
     await db.getTable<Task>('tasks').add(task);
     set((s) => ({ tasks: [task, ...s.tasks] }));
-    notifyRuntimeSync('all');
     return task;
   },
 
@@ -143,7 +143,6 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     await db.getTable<Task>('tasks').update(id, changes);
     const updated: Task = { ...existing, ...changes };
     set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? updated : t)) }));
-    notifyRuntimeSync('all');
     return updated;
   },
 
@@ -156,25 +155,27 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
 
   archiveTask: async (id) => {
     const { db } = getControllersRuntime();
-    const table = db.getTable<Task>('tasks');
     const now = getNowIso();
     const idsToArchive = collectDescendantIds(get().tasks, id);
     const idSet = new Set(idsToArchive);
 
-    await Promise.all(idsToArchive.map((tid) => table.update(tid, { status: 'archived', updated_at: now })));
+    await db.transaction(['tasks'], async (tx) => {
+      for (const tid of idsToArchive) await tx.tasks.update(tid, { status: 'archived', updated_at: now });
+    });
     set((s) => ({
       tasks: s.tasks.map((t) => (idSet.has(t.id) ? { ...t, status: 'archived', updated_at: now } : t)),
     }));
-    notifyRuntimeSync('all');
   },
 
   deleteTask: async (id) => {
     const { db } = getControllersRuntime();
-    const idsToDelete = collectDescendantIds(get().tasks, id);
-    const idSet = new Set(idsToDelete);
-    await db.getTable<Task>('tasks').bulkDelete(idsToDelete);
+    const idSet = await db.transaction(['tasks'], async (tx) => {
+      const rows = await tx.getTable<Task>('tasks').whereEquals('userId', resolveRuntimeUserId());
+      const ids = collectDescendantIds(rows, id);
+      await markDeleted(tx, 'tasks', ids);
+      return new Set(ids);
+    });
     set((s) => ({ tasks: s.tasks.filter((t) => !idSet.has(t.id)) }));
-    notifyRuntimeSync('all');
   },
 
   setFilters: (patch) => set((s) => ({ filters: { ...s.filters, ...patch } })),

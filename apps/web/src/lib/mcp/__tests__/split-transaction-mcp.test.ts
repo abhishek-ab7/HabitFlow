@@ -104,6 +104,31 @@ describe('MCP manage_transaction split_with_friend (single & multi-friend)', () 
     );
   });
 
+  it('offsets a borrowed balance, lends the excess and rejects a repeated conversion', async () => {
+    const today = getIstIsoDate();
+    const tool = registeredTools.get('manage_transaction')!;
+    const created = parseResult(await tool.handler({
+      action: 'create', title: 'Dinner', amount: 100, type: 'expense', accountId: bankId, date: today,
+    })).transaction;
+    tableStore.set('debt_records', [{
+      id: 'borrowed', user_id: mockAuthCtx.userId, person_name: ' Jane ', direction: 'borrowed',
+      principal_amount: 40, remaining_amount: 40, total_repaid_amount: 0, start_date: today,
+      status: 'active', bucket_type: 'everyday_split', generation_counter: 3,
+    }]);
+    const args = { action: 'split_with_friend', transactionId: created.id, friendName: 'Jane', friendShareAmount: 60 };
+    const result = parseResult(await tool.handler(args));
+    expect(result.friendTransactions.map((t: any) => t.amount)).toEqual([40, 20]);
+    expect(tableStore.get('debt_records')).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'borrowed', remaining_amount: 0, status: 'settled', generation_counter: 4 }),
+      expect.objectContaining({ direction: 'lent', remaining_amount: 20 }),
+    ]));
+    expect(tableStore.get('debt_installments')).toEqual([expect.objectContaining({
+      debt_id: 'borrowed', amount: 40, transaction_id: result.friendTransactions[0].id,
+    })]);
+    expect((await tool.handler(args)).isError).toBe(true);
+    expect(tableStore.get('finance_transactions')).toHaveLength(3);
+  });
+
   it('supports ₹0 personal share (friends owe 100%) without leaving a ₹0 transaction', async () => {
     const today = getIstIsoDate();
     const txTool = registeredTools.get('manage_transaction')!;

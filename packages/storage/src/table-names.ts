@@ -73,3 +73,24 @@ export const SUPABASE_TO_DEXIE_TABLE: Readonly<Record<SupabaseTableName, SyncTab
       ([dexieName, supabaseName]) => [supabaseName, dexieName]
     )
   ) as Record<SupabaseTableName, SyncTableName>;
+
+export const FINANCE_TABLE_NAMES: readonly SyncTableName[] = [
+  'financeCategories',
+  'financeAccounts',
+  'financeTransactions',
+  'financeBudgets',
+  'monthlyCommitments',
+  'debtRecords',
+  'debtInstallments',
+  'emiTrackers',
+  'financeSipPlans',
+  'financeCategorizationRules',
+  'financeRecurringBills',
+  'financeNetWorthSnapshots',
+  'creditCardStatements',
+];
+
+export const FITNESS_TABLES: readonly SyncTableName[] = [
+  'fitnessProfiles', 'fitnessDailyLogs', 'mealTemplates', 'mealLogs',
+  'workoutSessions', 'supplementInventory', 'supplementLogs',
+];

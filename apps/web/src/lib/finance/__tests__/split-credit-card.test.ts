@@ -800,6 +800,24 @@ describe('Split Credit Card Spends & Statement Reconciliation', () => {
     expect(state.getCreditCardSummary(sliceCard.id, txDate)!.unbilledSpend).toBe(150);
   });
 
+  test('a failed transaction leg rolls back the debt writes and leaves store state untouched', async () => {
+    const rejectLeg = () => { throw new Error('Failed transaction leg'); };
+    db.financeTransactions.hook('creating', rejectLeg);
+    try {
+      await expect(useFinanceStore.getState().splitTransactionWithFriend({
+        txData: { title: 'Dinner', amount: 100, type: 'expense', categoryId: foodCategory.id,
+          accountId: sliceCard.id, date: txDate },
+        friendName: 'Jane', friendShareAmount: 30,
+      })).rejects.toThrow('Failed transaction leg');
+    } finally {
+      db.financeTransactions.hook('creating').unsubscribe(rejectLeg);
+    }
+    expect(await db.debtRecords.count()).toBe(0);
+    expect(await db.financeTransactions.count()).toBe(0);
+    expect((await db.financeAccounts.get(sliceCard.id))?.balance).toBe(0);
+    expect(useFinanceStore.getState().debtRecords).toHaveLength(0);
+  });
+
   test('18. Split creation never triggers mid-flight repair migration or duplicates legs when repair tracker is unprimed', async () => {
     const store = useFinanceStore.getState();
     resetSplitRepairMigration();

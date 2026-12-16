@@ -91,6 +91,7 @@ function decodeBase64ToFloat32Pcm(base64Pcm: string): Float32Array<ArrayBuffer> 
 }
 
 export function createWebLiveAudioBridge(): LiveAudioBridge {
+  let captureGeneration = 0;
   let mediaStream: MediaStream | null = null;
   let captureCtx: AudioContext | null = null;
   let sourceNode: MediaStreamAudioSourceNode | null = null;
@@ -114,6 +115,7 @@ export function createWebLiveAudioBridge(): LiveAudioBridge {
   };
 
   const stopCapture = async (): Promise<void> => {
+    ++captureGeneration;
     if (processorNode) {
       processorNode.onaudioprocess = null;
       try {
@@ -161,7 +163,10 @@ export function createWebLiveAudioBridge(): LiveAudioBridge {
   const startCapture = async (
     onChunk: (base64Pcm16k: string) => void
   ): Promise<void> => {
-    await stopCapture();
+    const stopping = stopCapture();
+    const generation = captureGeneration;
+    await stopping;
+    if (generation !== captureGeneration) return;
 
     if (
       typeof navigator === 'undefined' ||
@@ -178,6 +183,10 @@ export function createWebLiveAudioBridge(): LiveAudioBridge {
         channelCount: 1,
       },
     });
+    if (generation !== captureGeneration) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
     mediaStream = stream;
 
     const Ctor = getAudioContextCtor();
@@ -187,6 +196,7 @@ export function createWebLiveAudioBridge(): LiveAudioBridge {
       await ctx.resume().catch(() => undefined);
     }
 
+    if (generation !== captureGeneration) return;
     const source = ctx.createMediaStreamSource(stream);
     const processor = ctx.createScriptProcessor(CAPTURE_BUFFER_SIZE, 1, 1);
     const silentGain = ctx.createGain();

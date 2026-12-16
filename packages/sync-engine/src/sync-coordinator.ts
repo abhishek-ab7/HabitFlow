@@ -51,6 +51,10 @@ export class SyncCoordinator {
           );
           const result = await synchronizer.sync(userId);
 
+          if (result.changedTables?.length) {
+            report.changedTables = [...new Set([...(report.changedTables ?? []), ...result.changedTables])];
+          }
+
           if (result.status === 'partial_failure') {
             failedDomains++;
             report.details[synchronizer.domainName] = {

@@ -1,15 +1,15 @@
 import {
   formatINR,
-  generateUuid,
   getLocalIsoDate,
-  getNowIso,
   type FinanceBudget,
   type FinanceTransaction,
   type Habit,
   type HabitCompletion,
   type KeyValueStorageAdapter,
 } from '@habitflow/core';
-import type { LocalDatabaseAdapter, StorageRecord } from '@habitflow/storage';
+import { mutateHabitCompletion, publishExternalMutation } from '@habitflow/controllers';
+import { recordBackgroundTransaction } from './notification-actions';
+import type { LocalDatabaseAdapter } from '@habitflow/storage';
 import { BIOMETRIC_LOCK_KV_KEY } from './alert-notifications';
 
 export { BIOMETRIC_LOCK_KV_KEY };
@@ -61,15 +61,6 @@ function normalizeIsoDate(todayIso?: string): string {
   return (todayIso ?? getLocalIsoDate()).slice(0, 10);
 }
 
-function filterOwnedActiveRows<T>(rows: StorageRecord[], userId?: string | null): T[] {
-  return rows.filter((row) => {
-    if (row.deletedAt) return false;
-    if (!userId) return true;
-    const owner = (row.userId ?? row.user_id) as string | undefined;
-    return !owner || owner === userId;
-  }) as unknown as T[];
-}
-
 function isCompletionDone(record: HabitCompletion | undefined): boolean {
   if (!record || record.status === 'rest' || record.status === 'frozen') return false;
   return Boolean(record.completed || record.status === 'completed');
@@ -88,16 +79,16 @@ export async function getHabitsWidgetSnapshot(
   const { db, userId, todayIso } = params;
   const cleanDate = normalizeIsoDate(todayIso);
   const [rawHabits, rawCompletions] = await Promise.all([
-    db.habits.getAll(),
-    db.completions.getAll(),
+    db.getTable<Habit>('habits').getActive(userId, { includeUnowned: true }),
+    db.getTable<HabitCompletion>('completions').getActive(userId, { includeUnowned: true }),
   ]);
 
-  const activeHabits = filterOwnedActiveRows<Habit>(rawHabits, userId)
+  const activeHabits = rawHabits
     .filter((habit) => !habit.archived)
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
 
   const completionByHabitId = new Map<string, HabitCompletion>();
-  for (const c of filterOwnedActiveRows<HabitCompletion>(rawCompletions, userId)) {
+  for (const c of rawCompletions) {
     if ((c.date ?? '').slice(0, 10) === cleanDate) completionByHabitId.set(c.habitId, c);
   }
 
@@ -125,34 +116,11 @@ export async function handleWidgetHabitToggle(
 ): Promise<HabitsWidgetSnapshot> {
   const { db, userId, habitId, todayIso } = params;
   const cleanDate = normalizeIsoDate(todayIso);
-  const now = getNowIso();
-  const existing = filterOwnedActiveRows<HabitCompletion>(await db.completions.getAll(), userId).find(
-    (c) => c.habitId === habitId && (c.date ?? '').slice(0, 10) === cleanDate
-  );
-
-  if (existing) {
-    const nextCompleted = !isCompletionDone(existing);
-    await db.completions.update(existing.id, {
-      completed: nextCompleted,
-      status: nextCompleted ? 'completed' : 'missed',
-      skipped: false,
-      updatedAt: now,
-    });
-  } else {
-    const habit = await db.habits.get(habitId);
-    await db.completions.add({
-      id: generateUuid(),
-      userId: userId ?? ((habit?.userId as string | undefined) || 'local-user'),
-      habitId,
-      date: cleanDate,
-      completed: true,
-      status: 'completed',
-      skipped: false,
-      createdAt: now,
-      updatedAt: now,
-    });
-  }
-
+  const row = await mutateHabitCompletion(db, habitId, cleanDate, userId, (existing) => {
+    const completed = !isCompletionDone(existing);
+    return { completed, status: completed ? 'completed' : 'missed', skipped: false };
+  });
+  if (row) await publishExternalMutation(db, ['completions']);
   return getHabitsWidgetSnapshot({ db, userId, todayIso: cleanDate });
 }
 
@@ -168,16 +136,16 @@ export async function getSafeSpendWidgetSnapshot(
   const monthKey = cleanDate.slice(0, 7);
 
   const [rawTransactions, rawBudgets, biometricLockValue] = await Promise.all([
-    db.financeTransactions.getAll(),
-    db.financeBudgets.getAll(),
+    db.getTable<FinanceTransaction>('financeTransactions').getActive(userId, { includeUnowned: true }),
+    db.getTable<FinanceBudget>('financeBudgets').getActive(userId, { includeUnowned: true }),
     Promise.resolve(kv?.getItem(BIOMETRIC_LOCK_KV_KEY) ?? null),
   ]);
 
-  const totalSpent = filterOwnedActiveRows<FinanceTransaction>(rawTransactions, userId)
+  const totalSpent = rawTransactions
     .filter((tx) => tx.type === 'expense' && (tx.monthKey || (tx.date ?? '').slice(0, 7)) === monthKey)
     .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
 
-  const monthBudget = filterOwnedActiveRows<FinanceBudget>(rawBudgets, userId).find(
+  const monthBudget = rawBudgets.find(
     (b) => b.monthKey === monthKey
   );
   const monthlyBudget =
@@ -219,50 +187,10 @@ export async function handleWidgetQuickExpense(
 ): Promise<SafeSpendWidgetSnapshot> {
   const { db, kv, userId, todayIso, amount, label } = params;
   const cleanDate = normalizeIsoDate(todayIso);
-  const cleanAmount = Number(amount);
-
-  if (Number.isFinite(cleanAmount) && cleanAmount > 0) {
-    const [rawAccounts, rawCategories] = await Promise.all([
-      db.financeAccounts.getAll(),
-      db.financeCategories.getAll(),
-    ]);
-
-    const activeAccounts = filterOwnedActiveRows<{ id: string; isDefault?: boolean }>(
-      rawAccounts as Array<{ id: string; userId?: string | null; deletedAt?: string | null; isDefault?: boolean }>,
-      userId
-    );
-    const activeCategories = filterOwnedActiveRows<{ id: string; type?: string }>(
-      rawCategories as Array<{ id: string; userId?: string | null; deletedAt?: string | null; type?: string }>,
-      userId
-    );
-
-    const accountId =
-      activeAccounts.find((a) => a.isDefault)?.id ?? activeAccounts[0]?.id ?? '';
-    const categoryId =
-      activeCategories.find((c) => c.type === 'expense')?.id ?? activeCategories[0]?.id ?? '';
-
-    const nowIso = getNowIso();
-    const record: FinanceTransaction = {
-      id: generateUuid(),
-      userId: userId ?? 'local',
-      title: label?.trim() || `Quick Expense ₹${Math.round(cleanAmount)}`,
-      amount: cleanAmount,
-      type: 'expense',
-      categoryId,
-      accountId,
-      date: cleanDate,
-      monthKey: cleanDate.slice(0, 7),
-      tags: [],
-      isRecurring: false,
-      needsReview: true,
-      notes: 'Logged from Android Quick Expense Widget',
-      createdAt: nowIso,
-      updatedAt: nowIso,
-      deletedAt: null,
-    };
-
-    await db.financeTransactions.put(record as unknown as StorageRecord);
-  }
-
+  await recordBackgroundTransaction({
+    db, userId, date: cleanDate, amount: Number(amount), type: 'expense', needsReview: true,
+    title: label?.trim() || `Quick Expense ₹${Math.round(amount)}`,
+    notes: 'Logged from Android Quick Expense Widget',
+  });
   return getSafeSpendWidgetSnapshot({ db, kv, userId, todayIso: cleanDate });
 }

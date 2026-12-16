@@ -1,15 +1,14 @@
 import {
-  generateUuid,
   getLocalIsoDate,
   getNowIso,
   type FinanceAccount,
   type FinanceCategory,
-  type FinanceRecurringBill,
+  type EmiTracker,
   type FinanceTransaction,
-  type HabitCompletion,
   type KeyValueStorageAdapter,
 } from '@habitflow/core';
-import type { LocalDatabaseAdapter, StorageRecord } from '@habitflow/storage';
+import { insertFinanceTransaction, mutateHabitCompletion, publishExternalMutation } from '@habitflow/controllers';
+import type { LocalDatabaseAdapter, SyncTableName } from '@habitflow/storage';
 import {
   BILL_REMINDERS_CHANNEL_ID,
   BILL_REMINDER_CATEGORY_ID,
@@ -74,208 +73,101 @@ function normalizeIsoDate(todayIso?: string): string {
   return (todayIso ?? getLocalIsoDate()).slice(0, 10);
 }
 
-function filterActive<T>(rows: StorageRecord[], userId?: string | null): T[] {
-  return rows.filter((row) => {
-    if (row.deletedAt) return false;
-    if (!userId) return true;
-    const owner = (row.userId ?? row.user_id) as string | undefined;
-    return !owner || owner === userId;
-  }) as unknown as T[];
+interface BackgroundTransaction {
+  db: LocalDatabaseAdapter;
+  userId?: string | null;
+  title: string;
+  type: 'expense' | 'income';
+  amount: number;
+  date: string;
+  notes: string;
+  marker?: string;
+  tags?: string[];
+  needsReview?: boolean;
+  accountId?: string;
+  billId?: string;
+  emiId?: string;
+  dueMonth?: string;
 }
 
-function isDone(record: HabitCompletion | undefined): boolean {
-  if (!record || record.status === 'rest' || record.status === 'frozen') return false;
-  return Boolean(record.completed || record.status === 'completed');
-}
-
-async function resolveDefaultAccountAndCategory(
-  db: LocalDatabaseAdapter,
-  txType: 'expense' | 'income',
-  userId?: string | null
-): Promise<{ account: FinanceAccount | null; categoryId: string }> {
-  const [rawAccounts, rawCategories] = await Promise.all([
-    db.financeAccounts.getAll(),
-    db.financeCategories.getAll(),
-  ]);
-  const accounts = filterActive<FinanceAccount>(rawAccounts, userId);
-  const categories = filterActive<FinanceCategory>(rawCategories, userId);
-  const account = accounts.find((a) => a.isDefault) ?? accounts[0] ?? null;
-  const categoryId =
-    categories.find((c) => c.type === txType)?.id ?? categories[0]?.id ?? '';
-  return { account, categoryId };
-}
-
-/**
- * Idempotently logs an approved UPI/SMS transaction into local SQLite
- * and updates the default account balance.
- */
-export async function executeUpiApproveAction(
-  input: UpiApproveActionInput
-): Promise<{ created: boolean; transactionId?: string }> {
-  const { db, userId, eventId, amount, merchant, type, snippet, todayIso } = input;
-  const cleanAmount = Number(amount);
-  if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
-    return { created: false };
-  }
-
-  const marker = `upi_approve:${eventId}`;
-  const existing = filterActive<FinanceTransaction>(
-    await db.financeTransactions.getAll(),
-    userId
-  ).find((tx) => (tx.notes ?? '').includes(marker));
-  if (existing) {
-    return { created: false, transactionId: existing.id };
-  }
-
-  const cleanDate = normalizeIsoDate(todayIso);
-  const nowIso = getNowIso();
-  const { account, categoryId } = await resolveDefaultAccountAndCategory(db, type, userId);
-  const id = generateUuid();
-
-  const record: FinanceTransaction = {
-    id,
-    userId: userId ?? 'local',
-    title: merchant.trim() || `UPI ${type === 'income' ? 'Credit' : 'Expense'}`,
-    amount: cleanAmount,
-    type,
-    categoryId,
-    accountId: account?.id ?? '',
-    date: cleanDate,
-    monthKey: cleanDate.slice(0, 7),
-    tags: ['upi-auto'],
-    isRecurring: false,
-    needsReview: false,
-    notes: `${marker}${snippet ? ` | ${snippet.slice(0, 120)}` : ''}`,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-    deletedAt: null,
-  };
-
-  await db.financeTransactions.put(record as unknown as StorageRecord);
-
-  if (account) {
-    const delta = type === 'income' ? cleanAmount : -cleanAmount;
-    await db.financeAccounts.update(account.id, {
-      balance: Number(account.balance ?? 0) + delta,
-      updatedAt: nowIso,
-    });
-  }
-
-  return { created: true, transactionId: id };
-}
-
-/**
- * Idempotently marks a habit as completed for today (used by notification
- * "Done" button and Pomodoro linked-habit auto-checkoff).
- */
-export async function executeHabitDoneAction(
-  input: HabitActionInput
-): Promise<{ updated: boolean }> {
-  const { db, userId, habitId, todayIso } = input;
-  if (!habitId) return { updated: false };
-  const cleanDate = normalizeIsoDate(todayIso);
-  const nowIso = getNowIso();
-
-  const existing = filterActive<HabitCompletion>(await db.completions.getAll(), userId).find(
-    (c) => c.habitId === habitId && (c.date ?? '').slice(0, 10) === cleanDate
-  );
-
-  if (existing) {
-    if (isDone(existing)) {
-      return { updated: false };
+export async function recordBackgroundTransaction(input: BackgroundTransaction): Promise<{ created: boolean; transactionId?: string }> {
+  if (!Number.isFinite(input.amount) || input.amount <= 0) return { created: false };
+  const { db, userId, type, date, billId, emiId } = input;
+  const changed: SyncTableName[] = ['financeTransactions', 'financeAccounts'];
+  if (billId) changed.push('financeRecurringBills');
+  if (emiId) changed.push('emiTrackers');
+  const result = await db.transaction([...changed, 'financeCategories'], async (tx) => {
+    const accounts = await tx.getTable<FinanceAccount>('financeAccounts').getActive(userId, { includeUnowned: true });
+    const account = input.accountId ? accounts.find((a) => a.id === input.accountId)
+      : accounts.find((a) => a.isDefault && !a.archived) ?? accounts.find((a) => !a.archived);
+    const owner = userId ?? account?.userId ?? 'local-user';
+    if (input.marker) {
+      const rows = await tx.getTable<FinanceTransaction>('financeTransactions').getActive(owner, { includeUnowned: true });
+      const existing = rows.find((t) => t.notes?.split(' | ')[0] === input.marker);
+      if (existing) return { created: false, transactionId: existing.id };
     }
-    await db.completions.update(existing.id, {
-      completed: true,
-      status: 'completed',
-      skipped: false,
-      updatedAt: nowIso,
-    });
-    return { updated: true };
-  }
 
-  const habit = await db.habits.get(habitId);
-  await db.completions.add({
-    id: generateUuid(),
-    userId: userId ?? ((habit?.userId as string | undefined) || 'local-user'),
-    habitId,
-    date: cleanDate,
-    completed: true,
-    status: 'completed',
-    skipped: false,
-    createdAt: nowIso,
-    updatedAt: nowIso,
+    const categories = await tx.getTable<FinanceCategory>('financeCategories').getActive(owner, { includeUnowned: true });
+    const category = categories.find((c) => !c.archived && c.type === type) ?? categories.find((c) => !c.archived);
+    const month = input.dueMonth ?? date.slice(0, 7);
+    const now = getNowIso();
+    if (billId) {
+      const bill = await tx.financeRecurringBills.get(billId);
+      if (bill && (bill.deletedAt || (bill.userId && bill.userId !== owner) || bill.lastPaidMonthKey === month)) {
+        return { created: false };
+      }
+      if (bill) await tx.financeRecurringBills.update(billId, { lastPaidAt: now, lastPaidMonthKey: month, updatedAt: now });
+    }
+    if (emiId) {
+      const table = tx.getTable<EmiTracker>('emiTrackers');
+      const emi = await table.get(emiId);
+      if (emi && (emi.deletedAt || (emi.userId && emi.userId !== owner) || emi.lastPaidMonthKey === month)) {
+        return { created: false };
+      }
+      if (emi) {
+        const paidMonths = (emi.paidMonths ?? 0) + 1;
+        await table.update(emiId, {
+          paidMonths, lastPaidMonthKey: month, updatedAt: now,
+          status: paidMonths >= emi.tenureMonths ? 'completed' : emi.status,
+        });
+      }
+    }
+    const { row } = await insertFinanceTransaction(tx, {
+      title: input.title, amount: input.amount, type, date, accountId: account?.id ?? '',
+      categoryId: category?.id ?? '', tags: input.tags, notes: input.notes, linkedEmiId: emiId,
+      needsReview: Boolean(input.needsReview), isRecurring: Boolean(billId || emiId || input.tags?.includes('bill-paid')),
+    }, owner);
+    return { created: true, transactionId: row.id };
   });
-
-  return { updated: true };
+  if (result.created) await publishExternalMutation(db, changed);
+  return result;
 }
 
-/**
- * Idempotently logs a bill/EMI payment from a notification "Mark Paid" action
- * and advances recurring bill / EMI status when matched.
- */
-export async function executeBillMarkPaidAction(
-  input: BillMarkPaidInput
-): Promise<{ created: boolean; transactionId?: string }> {
-  const { db, userId, alertId, title, amount, billId, emiId, accountId, todayIso } = input;
-  const cleanDate = normalizeIsoDate(todayIso);
-  const monthKey = cleanDate.slice(0, 7);
-  const marker = `bill_paid:${billId || emiId || alertId}:${monthKey}`;
+export function executeUpiApproveAction(input: UpiApproveActionInput) {
+  const marker = `upi_approve:${input.eventId}`;
+  return recordBackgroundTransaction({
+    ...input, date: normalizeIsoDate(input.todayIso), marker, tags: ['upi-auto'],
+    title: input.merchant.trim() || `UPI ${input.type === 'income' ? 'Credit' : 'Expense'}`,
+    notes: `${marker}${input.snippet ? ` | ${input.snippet.slice(0, 120)}` : ''}`,
+  });
+}
 
-  const existing = filterActive<FinanceTransaction>(
-    await db.financeTransactions.getAll(),
-    userId
-  ).find((tx) => (tx.notes ?? '').includes(marker));
-  if (existing) {
-    return { created: false, transactionId: existing.id };
-  }
+export async function executeHabitDoneAction(input: HabitActionInput): Promise<{ updated: boolean }> {
+  const row = await mutateHabitCompletion(input.db, input.habitId, normalizeIsoDate(input.todayIso), input.userId, (existing) =>
+    (existing?.completed || existing?.status === 'completed') && existing?.status !== 'rest' && existing?.status !== 'frozen'
+      ? null : { completed: true, status: 'completed', skipped: false });
+  if (row) await publishExternalMutation(input.db, ['completions']);
+  return { updated: Boolean(row) };
+}
 
-  const cleanAmount = Number(amount);
-  const nowIso = getNowIso();
-  const resolved = await resolveDefaultAccountAndCategory(db, 'expense', userId);
-  const targetAccountId = accountId || resolved.account?.id || '';
-  const id = generateUuid();
-
-  if (Number.isFinite(cleanAmount) && cleanAmount > 0) {
-    const record: FinanceTransaction = {
-      id,
-      userId: userId ?? 'local',
-      title: title.trim() || 'Bill Payment',
-      amount: cleanAmount,
-      type: 'expense',
-      categoryId: resolved.categoryId,
-      accountId: targetAccountId,
-      date: cleanDate,
-      monthKey,
-      tags: ['bill-paid'],
-      isRecurring: true,
-      needsReview: false,
-      notes: marker,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-      deletedAt: null,
-    };
-    await db.financeTransactions.put(record as unknown as StorageRecord);
-
-    if (resolved.account && resolved.account.id === targetAccountId) {
-      await db.financeAccounts.update(resolved.account.id, {
-        balance: Number(resolved.account.balance ?? 0) - cleanAmount,
-        updatedAt: nowIso,
-      });
-    }
-  }
-
-  if (billId) {
-    const bills = filterActive<FinanceRecurringBill>(await db.financeRecurringBills.getAll(), userId);
-    const match = bills.find((b) => b.id === billId);
-    if (match) {
-      await db.financeRecurringBills.update(match.id, {
-        lastPaidAt: nowIso,
-        updatedAt: nowIso,
-      });
-    }
-  }
-
-  return { created: true, transactionId: id };
+export function executeBillMarkPaidAction(input: BillMarkPaidInput) {
+  const date = normalizeIsoDate(input.todayIso);
+  const dueMonth = input.dueDate?.slice(0, 7) || date.slice(0, 7);
+  const marker = `bill_paid:${input.billId || input.emiId || input.alertId}:${dueMonth}`;
+  return recordBackgroundTransaction({
+    ...input, title: input.title.trim() || 'Bill Payment', type: 'expense', date, dueMonth,
+    marker, notes: marker, tags: ['bill-paid'],
+  });
 }
 
 /**

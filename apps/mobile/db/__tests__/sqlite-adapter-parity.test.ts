@@ -1,5 +1,6 @@
+import { createVaultOpener } from '../open-android-db';
 import Database from 'better-sqlite3';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEXIE_TO_SUPABASE_TABLE,
   SYNC_TABLE_NAMES,
@@ -12,7 +13,6 @@ import {
   type SupabaseClientLike,
 } from '@habitflow/sync-engine';
 import {
-  ALL_SQLITE_TABLES,
   createBetterSqliteDriver,
   createSqliteDatabaseAdapter,
   createSqliteKvAdapter,
@@ -22,9 +22,9 @@ import {
 function openInMemorySqlite() {
   const rawDb = new Database(':memory:');
   const driver = createBetterSqliteDriver(rawDb);
-  runSqliteMigrations((sql) => driver.exec(sql));
+  runSqliteMigrations(driver);
   const db = createSqliteDatabaseAdapter(driver);
-  const kv = createSqliteKvAdapter(driver);
+  const kv = createSqliteKvAdapter(driver, db);
   return { rawDb, driver, db, kv };
 }
 
@@ -133,7 +133,7 @@ describe('Android SQLite schema, migrations, and KV adapter', () => {
     openRawDbs.push(rawDb);
 
     // Re-running migrations must be idempotent
-    expect(() => runSqliteMigrations((sql) => driver.exec(sql))).not.toThrow();
+    expect(() => runSqliteMigrations(driver)).not.toThrow();
 
     const rows = driver.all<{ name: string }>(
       `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`
@@ -142,13 +142,94 @@ describe('Android SQLite schema, migrations, and KV adapter', () => {
 
     for (const syncName of SYNC_TABLE_NAMES) {
       expect(tableNames.has(DEXIE_TO_SUPABASE_TABLE[syncName])).toBe(true);
-      expect(ALL_SQLITE_TABLES[syncName]).toBeDefined();
     }
     expect(tableNames.has('_sync_outbox')).toBe(true);
     expect(tableNames.has('_kv_meta')).toBe(true);
-    expect(ALL_SQLITE_TABLES._sync_outbox).toBeDefined();
-    expect(ALL_SQLITE_TABLES._kv_meta).toBeDefined();
-    expect(Object.keys(ALL_SQLITE_TABLES)).toHaveLength(29);
+    expect(tableNames.size).toBe(29);
+  });
+
+  it('indexes an unversioned vault without replacing its rows and skips DDL on the next wake', async () => {
+    const { rawDb, driver, db } = openInMemorySqlite();
+    openRawDbs.push(rawDb);
+    await db.habits.add({ id: 'old', userId: 'owner' });
+    driver.exec('DROP INDEX idx_habits_user_id_is_dirty; PRAGMA user_version = 0');
+    runSqliteMigrations(driver);
+    expect(await db.habits.get('old')).toMatchObject({ id: 'old', generationCounter: 1 });
+    const plan = driver.all<{ detail: string }>(
+      'EXPLAIN QUERY PLAN SELECT payload_json FROM habits WHERE user_id = ? AND is_dirty = 1', ['owner']
+    );
+    expect(plan.some(({ detail }) => detail.includes('idx_habits_user_id_is_dirty'))).toBe(true);
+    const exec = vi.spyOn(driver, 'exec');
+    runSqliteMigrations(driver);
+    expect(exec.mock.calls.some(([sql]) => /CREATE TABLE/i.test(sql))).toBe(false);
+  });
+
+  it('shares one connection per filename and retries an interrupted first open', async () => {
+    let fail = true;
+    const openDriver = vi.fn(() => {
+      const raw = new Database(':memory:');
+      const driver = createBetterSqliteDriver(raw);
+      if (fail) {
+        fail = false;
+        vi.spyOn(driver, 'exec').mockImplementationOnce(() => { throw new Error('open failed'); });
+      } else {
+        openRawDbs.push(raw);
+      }
+      return driver;
+    });
+    const open = createVaultOpener(openDriver);
+    expect(() => open()).toThrow('open failed');
+    const handle = open();
+    await handle.db.habits.add({ id: 'shared' });
+    expect(open()).toBe(handle);
+    expect(open('another.db')).not.toBe(handle);
+    expect(openDriver).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps concurrent writes outside rolled-back savepoints and isolates nested failures', async () => {
+    const { rawDb, db, kv } = openInMemorySqlite();
+    openRawDbs.push(rawDb);
+    let started!: () => void;
+    let release!: () => void;
+    const running = new Promise<void>((resolve) => { started = resolve; });
+    const resume = new Promise<void>((resolve) => { release = resolve; });
+    const outer = db.transaction(['habits'], async (tx) => {
+      await tx.habits.add({ id: 'parent' });
+      await expect(tx.transaction(['habits'], async (nested) => {
+        await nested.habits.add({ id: 'nested' });
+        throw new Error('nested rollback');
+      })).rejects.toThrow('nested rollback');
+      expect(await tx.habits.get('nested')).toBeUndefined();
+      expect(await tx.habits.get('parent')).toBeDefined();
+      started();
+      await resume;
+      throw new Error('parent rollback');
+    });
+    await running;
+    const write = db.habits.put({ id: 'independent' });
+    const preference = kv.setItem('independent-key', 'saved');
+    release();
+    await expect(outer).rejects.toThrow('parent rollback');
+    await Promise.all([write, preference]);
+    expect((await db.habits.getAll()).map((row) => row.id)).toEqual(['independent']);
+    expect(kv.getItem('independent-key')).toBe('saved');
+  });
+
+  it('loads existing generations in chunks and increments repeated ids across chunk boundaries', async () => {
+    const { rawDb, driver, db } = openInMemorySqlite();
+    openRawDbs.push(rawDb);
+    await db.habits.add({ id: 'duplicate' });
+    const reads = vi.spyOn(driver, 'all');
+    const writes = vi.spyOn(driver, 'runBatch');
+    await db.habits.bulkPut([
+      { id: 'duplicate' },
+      ...Array.from({ length: 499 }, (_, i) => ({ id: String(i) })),
+      { id: 'duplicate' },
+      { id: 'duplicate' },
+    ]);
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(writes).toHaveBeenCalledTimes(2);
+    expect((await db.habits.get('duplicate'))?.generationCounter).toBe(4);
   });
 
   it('preserves deeply nested and optional fields losslessly via payload_json', async () => {
@@ -173,19 +254,19 @@ describe('Android SQLite schema, migrations, and KV adapter', () => {
     expect(loaded?.metadata).toEqual({ device: 'pixel-9', tags: ['push', 'pr'] });
   });
 
-  it('supports getItem, setItem, overwrite, and removeItem on createSqliteKvAdapter', () => {
+  it('supports getItem, setItem, overwrite, and removeItem on createSqliteKvAdapter', async () => {
     const { rawDb, kv } = openInMemorySqlite();
     openRawDbs.push(rawDb);
 
     expect(kv.getItem('sync:cursor:habits')).toBeNull();
 
-    kv.setItem('sync:cursor:habits', '2026-03-15T10:00:00.000Z');
+    await kv.setItem('sync:cursor:habits', '2026-03-15T10:00:00.000Z');
     expect(kv.getItem('sync:cursor:habits')).toBe('2026-03-15T10:00:00.000Z');
 
-    kv.setItem('sync:cursor:habits', '2026-03-15T12:30:00.000Z');
+    await kv.setItem('sync:cursor:habits', '2026-03-15T12:30:00.000Z');
     expect(kv.getItem('sync:cursor:habits')).toBe('2026-03-15T12:30:00.000Z');
 
-    kv.removeItem('sync:cursor:habits');
+    await kv.removeItem('sync:cursor:habits');
     expect(kv.getItem('sync:cursor:habits')).toBeNull();
   });
 });
@@ -286,11 +367,11 @@ describe('Cross-device fitnessDailyLogs sync across two SQLite instances', () =>
     try {
       const results = await Promise.all(
         Array.from({ length: 12 }, (_, idx) =>
-          db.transaction(['habits'], async () => {
+          db.transaction(['habits'], async (tx) => {
             // Yield across microtasks/macrotasks to simulate async Supabase network I/O
             // inside concurrent SyncCoordinator domain synchronizers.
             await new Promise((resolve) => setTimeout(resolve, idx % 3 === 0 ? 6 : 1));
-            await db.habits.put({
+            await tx.habits.put({
               id: `concurrent-h-${idx}`,
               userId: 'user-tx-test',
               name: `Habit ${idx}`,

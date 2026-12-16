@@ -1,3 +1,5 @@
+import { FITNESS_TABLES } from '@habitflow/storage';
+import { acknowledgePush } from './acknowledge';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { FitnessDailyLog } from '@habitflow/core';
 import type { LocalDatabaseAdapter, StorageRecord, SyncTableName } from '@habitflow/storage';
@@ -42,10 +44,7 @@ export interface FitnessSyncDeps {
   logger?: SyncLogger;
 }
 
-const FITNESS_TABLES: readonly SyncTableName[] = [
-  'fitnessProfiles', 'fitnessDailyLogs', 'mealTemplates', 'mealLogs',
-  'workoutSessions', 'supplementInventory', 'supplementLogs',
-];
+
 const CHUNK_SIZE = 50;
 
 function compareFitnessRecency(
@@ -87,7 +86,7 @@ async function pushDirtyRows(
   const logger = deps.logger ?? noopSyncLogger;
   if (isRemoteTableMissing(remoteTable)) return 0;
   const table = deps.db.getTable(localTable);
-  const rows = (await table.whereEquals('userId', userId)).filter((r) => Boolean(r.isDirty));
+  const rows = await table.getDirty(userId);
   if (rows.length === 0) return 0;
 
   const payloads = rows.map((row) => toRemote(row, userId));
@@ -106,7 +105,7 @@ async function pushDirtyRows(
       throw error;
     }
   }
-  for (const row of rows) await table.update(row.id, { isDirty: false });
+  await acknowledgePush(deps.db, localTable, rows);
   return rows.length;
 }
 
@@ -144,18 +143,21 @@ export class FitnessSyncEngine implements ISynchronizer {
     this.logger = deps.logger ?? noopSyncLogger;
   }
 
-  public async migrateOrphanedRecords(userId: string): Promise<void> {
-    if (!userId || userId === 'local-demo-user') return;
+  public async migrateOrphanedRecords(userId: string, tables = FITNESS_TABLES): Promise<SyncTableName[]> {
+    if (!userId || userId === 'local-demo-user') return [];
+    const changed: SyncTableName[] = [];
     await Promise.all(
-      FITNESS_TABLES.map(async (tableName) => {
+      tables.map(async (tableName) => {
         const table = this.deps.db.getTable(tableName);
         const orphans = await table.whereEquals('userId', 'local-demo-user');
         if (orphans.length === 0) return;
-        await this.deps.db.transaction([tableName], async () => {
-          await Promise.all(orphans.map((o) => table.update(o.id, { userId, isDirty: true })));
+        await this.deps.db.transaction([tableName], async (tx) => {
+          await Promise.all(orphans.map((o) => tx.getTable(tableName).update(o.id, { userId, isDirty: true })));
         });
+        changed.push(tableName);
       })
     );
+    return changed;
   }
 
   private async deduplicateProfiles(userId: string): Promise<void> {
@@ -270,29 +272,35 @@ export class FitnessSyncEngine implements ISynchronizer {
     }
   }
 
-  public async sync(userId: string): Promise<SyncDomainResult> {
+  public async sync(userId: string, tables = FITNESS_TABLES): Promise<SyncDomainResult> {
     if (!userId || userId === 'local-demo-user') {
       return { pushed: 0, pulled: 0, status: 'success', errors: [] };
     }
     const errors: string[] = [];
-    await this.migrateOrphanedRecords(userId);
+    const changedTables = new Set(await this.migrateOrphanedRecords(userId, tables));
+    const run = async (table: SyncTableName, fn: () => Promise<{ pushed: number; pulled: number }>) => {
+      if (!tables.includes(table)) return { pushed: 0, pulled: 0 };
+      const result = await this.runStep(fn, errors);
+      if (result.pulled || result.pushed) changedTables.add(table);
+      return result;
+    };
 
     const tier1 = await Promise.all([
-      this.runStep(() => this.syncProfiles(userId), errors),
-      this.runStep(() => this.syncDailyLogs(userId), errors),
-      this.runStep(() => this.syncStandard(userId, 'mealTemplates', 'meal_templates', mapMealTemplateToRemote, mapMealTemplateToLocal), errors),
-      this.runStep(() => this.syncStandard(userId, 'workoutSessions', 'workout_sessions', mapWorkoutToRemote, mapWorkoutToLocal), errors),
-      this.runStep(() => this.syncStandard(userId, 'supplementInventory', 'supplement_inventory', mapSupplementToRemote, mapSupplementToLocal), errors),
+      run('fitnessProfiles', () => this.syncProfiles(userId)),
+      run('fitnessDailyLogs', () => this.syncDailyLogs(userId)),
+      run('mealTemplates', () => this.syncStandard(userId, 'mealTemplates', 'meal_templates', mapMealTemplateToRemote, mapMealTemplateToLocal)),
+      run('workoutSessions', () => this.syncStandard(userId, 'workoutSessions', 'workout_sessions', mapWorkoutToRemote, mapWorkoutToLocal)),
+      run('supplementInventory', () => this.syncStandard(userId, 'supplementInventory', 'supplement_inventory', mapSupplementToRemote, mapSupplementToLocal)),
     ]);
     const tier2 = await Promise.all([
-      this.runStep(() => this.syncStandard(userId, 'mealLogs', 'meal_logs', mapMealLogToRemote, mapMealLogToLocal), errors),
-      this.runStep(() => this.syncStandard(userId, 'supplementLogs', 'supplement_logs', mapSupplementLogToRemote, mapSupplementLogToLocal), errors),
+      run('mealLogs', () => this.syncStandard(userId, 'mealLogs', 'meal_logs', mapMealLogToRemote, mapMealLogToLocal)),
+      run('supplementLogs', () => this.syncStandard(userId, 'supplementLogs', 'supplement_logs', mapSupplementLogToRemote, mapSupplementLogToLocal)),
     ]);
 
     const totals = [...tier1, ...tier2].reduce(
       (acc, r) => ({ pushed: acc.pushed + r.pushed, pulled: acc.pulled + r.pulled }),
       { pushed: 0, pulled: 0 }
     );
-    return { pushed: totals.pushed, pulled: totals.pulled, status: errors.length > 0 ? 'partial_failure' : 'success', errors };
+    return { changedTables: [...changedTables], pushed: totals.pushed, pulled: totals.pulled, status: errors.length > 0 ? 'partial_failure' : 'success', errors };
   }
 }

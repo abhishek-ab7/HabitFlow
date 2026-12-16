@@ -7,7 +7,7 @@ import {
   type AccentTheme,
   type UserSettings,
 } from '@habitflow/core';
-import { getControllersRuntime, notifyRuntimeSync, resolveRuntimeUserId } from '../runtime';
+import { getControllersRuntime, resolveRuntimeUserId } from '../runtime';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -133,7 +133,6 @@ export const useUserSettingsStore = create<UserSettingsState>((set, get) => ({
       accentId: updated.accent ?? get().accentId,
       mode: updated.theme ?? get().mode,
     });
-    notifyRuntimeSync('all');
     return updated;
   },
 

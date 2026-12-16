@@ -1,3 +1,4 @@
+import { HabitFlowApiError, type HabitFlowApiClientConfig } from '@habitflow/ai-contracts';
 import * as SecureStore from 'expo-secure-store';
 
 export const BYOK_GEMINI_KEY_STORAGE = 'habitflow_byok_gemini_key';
@@ -20,110 +21,17 @@ export async function getByokGeminiKey(): Promise<string | null> {
 export async function setByokGeminiKey(key: string): Promise<void> {
   const clean = key.trim();
   if (!clean) {
-    cachedKey = null;
     await SecureStore.deleteItemAsync(BYOK_GEMINI_KEY_STORAGE);
+    cachedKey = null;
     return;
   }
-  cachedKey = clean;
   await SecureStore.setItemAsync(BYOK_GEMINI_KEY_STORAGE, clean);
+  cachedKey = clean;
 }
 
 interface GeminiPart {
   text?: string;
   inline_data?: { mime_type: string; data: string };
-}
-
-async function callGeminiJson<T>(
-  apiKey: string,
-  parts: GeminiPart[],
-  fetchImpl: typeof fetch = globalThis.fetch
-): Promise<T> {
-  const res = await fetchImpl(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.3 },
-    }),
-  });
-
-  const payload = (await res.json().catch(() => null)) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    error?: { message?: string };
-  } | null;
-
-  if (!res.ok) {
-    throw new Error(payload?.error?.message || `Gemini API error (${res.status})`);
-  }
-
-  const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-  if (!rawText) {
-    throw new Error('Gemini returned an empty response');
-  }
-  const cleanJson = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-  return JSON.parse(cleanJson) as T;
-}
-
-function buildPromptForRoute(path: string, body: Record<string, unknown>): GeminiPart[] {
-  if (path === '/api/ai/transcribe-audio') {
-    const audioBase64 = String(body.audioBase64 ?? '');
-    const mimeType = String(body.mimeType ?? 'audio/mp4');
-    return [
-      {
-        text: 'Transcribe this personal life log (expenses, meals, workouts, water, steps, tasks) into clean plain text. Return JSON: {"transcript":"..."}.',
-      },
-      { inline_data: { mime_type: mimeType, data: audioBase64 } },
-    ];
-  }
-
-  if (path === '/api/ai/scan-receipt') {
-    const imageBase64 = String(body.imageBase64 ?? '');
-    const mimeType = String(body.mimeType ?? 'image/jpeg');
-    return [
-      {
-        text: 'Extract Indian receipt details as JSON: {"title":string,"amount":number,"date":"YYYY-MM-DD","merchant":string,"category":string,"confidence":number}.',
-      },
-      { inline_data: { mime_type: mimeType, data: imageBase64 } },
-    ];
-  }
-
-  if (path === '/api/ai/coach') {
-    return [
-      {
-        text: `You are HabitFlow Coach. Return concise JSON matching: {"greeting":string,"focus":string,"energyTip":string,"insight":string,"actionPlan":string[],"quote":string}. Context: ${JSON.stringify(body)}`,
-      },
-    ];
-  }
-
-  if (path === '/api/ai/finance-qa') {
-    return [
-      {
-        text: `You are HabitFlow Personal Finance Advisor (INR ₹). Answer concisely in JSON: {"answer":string,"highlights":string[],"followUps":string[]}. Input: ${JSON.stringify(body)}`,
-      },
-    ];
-  }
-
-  if (path === '/api/ai/parse-expense') {
-    return [
-      {
-        text: `Parse this expense/income text into JSON: {"success":true,"parsed":{"title":string,"amount":number,"type":"expense"|"income","category":string,"merchant":string,"date":"YYYY-MM-DD"}}. Input: ${JSON.stringify(body)}`,
-      },
-    ];
-  }
-
-  if (path === '/api/ai/universal-capture') {
-    return [
-      {
-        text: `Parse this Hinglish/English life log into JSON matching: {"summary":string,"actions":[{"kind":"expense","title":string,"amount":number,"txType":"expense"|"income","categoryName":string,"accountName":string,"isJunkFood":boolean},{"kind":"meal","name":string,"calories":number,"proteinG":number,"carbsG":number,"fatG":number,"mealType":"breakfast"|"lunch"|"dinner"|"snack","isJunk":boolean},{"kind":"workout","title":string,"workoutType":string,"durationMinutes":number,"estimatedCaloriesBurned":number},{"kind":"bio","waterDeltaMl":number,"stepsDelta":number,"sleepHours":number,"weightKg":number},{"kind":"supplement","supplementName":string,"servings":number},{"kind":"task","title":string,"priority":"low"|"medium"|"high","dueDate":"YYYY-MM-DD"}]}. Only include actions actually mentioned in the text. Input: ${JSON.stringify(body)}`,
-      },
-    ];
-  }
-
-  return [
-    {
-      text: `Respond with valid JSON appropriate for endpoint ${path}. Input: ${JSON.stringify(body)}`,
-    },
-  ];
 }
 
 export function normalizeUniversalCaptureResponse(raw: unknown): Record<string, unknown> {
@@ -133,16 +41,18 @@ export function normalizeUniversalCaptureResponse(raw: unknown): Record<string, 
     ? obj.actions
     : Array.isArray(obj.drafts)
       ? obj.drafts
-      : [];
+      : undefined;
+  if (!rawItems) throw new Error('Missing capture actions');
 
   const actions = rawItems
-    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
     .map((item, idx) => {
+      if (!item || typeof item !== 'object') throw new Error('Invalid capture action');
       const id = typeof item.id === 'string' && item.id ? item.id : `gemini-${Date.now()}-${idx}`;
       const date = typeof item.date === 'string' && item.date ? item.date : todayIso;
       const kind = String(item.kind ?? '').toLowerCase();
 
       if (kind === 'expense') {
+        if (!Number.isFinite(Number(item.amount)) || Number(item.amount) <= 0) throw new Error('Invalid expense amount');
         const txType = item.txType === 'income' || item.txType === 'investment' ? item.txType : 'expense';
         return {
           id,
@@ -216,6 +126,7 @@ export function normalizeUniversalCaptureResponse(raw: unknown): Record<string, 
         };
       }
 
+      if (kind !== 'task') throw new Error('Unrecognized capture action');
       const priority = item.priority === 'low' || item.priority === 'high' ? item.priority : 'medium';
       return {
         id,
@@ -240,21 +151,51 @@ export function normalizeUniversalCaptureResponse(raw: unknown): Record<string, 
   };
 }
 
-export async function executeDirectGeminiFallback<TResponse>(
-  path: string,
-  body: unknown,
+type DirectRequest = Parameters<NonNullable<HabitFlowApiClientConfig['fallback']>['generate']>[0];
+
+export async function executeDirectGeminiFallback(
+  { apiKey, path, signal, body, responseSchema }: DirectRequest,
   fetchImpl: typeof fetch = globalThis.fetch
-): Promise<TResponse> {
-  const apiKey = await getByokGeminiKey();
-  if (!apiKey) {
-    throw new Error(
-      'Cloud AI unavailable (401/Offline). Add your Gemini API key in Settings -> AI Provider.'
-    );
+): Promise<unknown> {
+  const input = (body ?? {}) as Record<string, unknown>;
+  const { audioBase64, images, ...context } = input;
+  const parts: GeminiPart[] = [{
+    text: `Perform HabitFlow's ${path.split('/').pop()} operation. Return JSON matching this schema: ${JSON.stringify(responseSchema)}. Context: ${JSON.stringify(context)}`,
+  }];
+  if (path === '/api/ai/transcribe-audio' && typeof audioBase64 === 'string') {
+    parts.push({ inline_data: { mime_type: String(input.mimeType), data: audioBase64 } });
   }
-  const parts = buildPromptForRoute(path, (body ?? {}) as Record<string, unknown>);
-  const raw = await callGeminiJson<unknown>(apiKey, parts, fetchImpl);
-  if (path === '/api/ai/universal-capture') {
-    return normalizeUniversalCaptureResponse(raw) as unknown as TResponse;
+  if (path === '/api/ai/scan-receipt' && Array.isArray(images)) {
+    for (const image of images) {
+      parts.push({ inline_data: { mime_type: image.mimeType, data: image.data } });
+    }
   }
-  return raw as TResponse;
+
+  const res = await fetchImpl(GEMINI_ENDPOINT, {
+    method: 'POST', signal,
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      contents: [{ parts }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.3 },
+    }),
+  });
+  if (!res.ok) {
+    throw new HabitFlowApiError({
+      code: res.status === 429 ? 'RATE_LIMITED' : res.status === 401 || res.status === 403 ? 'UNAUTHORIZED' : 'AI_UNAVAILABLE',
+      status: res.status, message: `Direct Gemini request failed (${res.status})`,
+    });
+  }
+  try {
+    const payload = await res.json();
+    const content = payload.candidates[0].content.parts.map((part: GeminiPart) => part.text ?? '').join('');
+    const result: unknown = JSON.parse(content.trim().replace(/^```json\s*/i, '').replace(/```$/i, ''));
+    if (path === '/api/ai/universal-capture' && result && typeof result === 'object' &&
+        'drafts' in result && Array.isArray(result.drafts) && !('actions' in result)) {
+      return normalizeUniversalCaptureResponse(result);
+    }
+    return result;
+  } catch (err) {
+    if (signal.aborted) throw err;
+    throw new HabitFlowApiError({ code: 'INVALID_RESPONSE', status: res.status, message: 'Invalid JSON from Gemini' });
+  }
 }

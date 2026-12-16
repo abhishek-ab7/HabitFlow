@@ -1,3 +1,4 @@
+import { ACTIVE_USER_KV_KEY } from '@habitflow/storage';
 import { AppRegistry, Platform } from 'react-native';
 import { openAndroidHabitFlowDb } from '../db';
 import {
@@ -18,13 +19,10 @@ import { refreshAllWidgets } from './widget-refresh';
 
 let initialized = false;
 
-async function withHeadlessDb<T>(fn: (db: ReturnType<typeof openAndroidHabitFlowDb>['db']) => Promise<T>): Promise<T> {
+async function withHeadlessDb<T>(fn: (db: ReturnType<typeof openAndroidHabitFlowDb>['db'], userId: string) => Promise<T>): Promise<T> {
   const handle = openAndroidHabitFlowDb();
-  try {
-    return await fn(handle.db);
-  } finally {
-    handle.close();
-  }
+  const owner = await handle.kv.getItem(ACTIVE_USER_KV_KEY);
+  return fn(handle.db, owner ?? 'local-user');
 }
 
 export async function replayQueuedNativeActions(): Promise<number> {
@@ -41,11 +39,11 @@ export async function replayQueuedNativeActions(): Promise<number> {
   if (!Array.isArray(actions) || actions.length === 0) return 0;
 
   let processed = 0;
-  await withHeadlessDb(async (db) => {
+  await withHeadlessDb(async (db, userId) => {
     for (const action of actions) {
       if (!action?.actionId) continue;
       try {
-        await executePendingNativeAction(db, action);
+        await executePendingNativeAction(db, action, userId);
         mod.ackPendingNotificationAction(action.actionId);
         processed += 1;
       } catch {
@@ -65,7 +63,7 @@ export async function handleNotificationResponseAction(
   data: Record<string, unknown>
 ): Promise<boolean> {
   if (actionIdentifier === HABIT_ACTION_DONE && typeof data.habitId === 'string') {
-    await withHeadlessDb((db) => executeHabitDoneAction({ db, habitId: data.habitId as string }));
+    await withHeadlessDb((db, userId) => executeHabitDoneAction({ db, userId, habitId: data.habitId as string }));
     await refreshAllWidgets();
     return true;
   }
@@ -82,9 +80,9 @@ export async function handleNotificationResponseAction(
   }
 
   if (actionIdentifier === BILL_ACTION_MARK_PAID) {
-    await withHeadlessDb((db) =>
+    await withHeadlessDb((db, userId) =>
       executeBillMarkPaidAction({
-        db,
+        db, userId,
         alertId: String(data.alertId ?? ''),
         title: String(data.title ?? 'Bill Payment'),
         amount: Number(data.amount ?? 0),
@@ -135,7 +133,7 @@ export function registerHabitFlowAutomationTasks(): void {
       habitId: typeof taskData.habitId === 'string' ? taskData.habitId : undefined,
     };
 
-    await withHeadlessDb((db) => executePendingNativeAction(db, payload));
+    await withHeadlessDb((db, userId) => executePendingNativeAction(db, payload, userId));
     getAutomationNativeModule()?.ackPendingNotificationAction(actionId);
     await refreshAllWidgets();
   });

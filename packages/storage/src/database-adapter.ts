@@ -16,6 +16,10 @@ export interface WhereRangeOptions {
 export interface TableAdapter<T extends { id: string } = StorageRecord> {
   get(id: string): Promise<T | undefined>;
   getAll(): Promise<T[]>;
+  /** Without an owner filter, return all live rows. */
+  getActive(userId?: string | null, options?: { includeUnowned?: boolean }): Promise<T[]>;
+  /** Dirty rows for one owner, optionally including pre-sync rows without a mark. */
+  getDirty(userId: string, includeUnmarked?: boolean): Promise<T[]>;
   whereEquals<K extends keyof T & string>(field: K, value: T[K]): Promise<T[]>;
   whereCompound(
     fields: readonly (keyof T & string)[],
@@ -68,6 +72,7 @@ export interface LocalDatabaseAdapter {
   readonly supplementLogs: TableAdapter<StorageRecord>;
 
   getTable<T extends { id: string } = StorageRecord>(name: SyncTableName): TableAdapter<T>;
-  transaction<R>(tableNames: readonly SyncTableName[], fn: () => Promise<R>): Promise<R>;
+  /** Use the scoped adapter for every operation (including nested transactions) in fn. */
+  transaction<R>(tableNames: readonly SyncTableName[], fn: (tx: LocalDatabaseAdapter) => Promise<R>): Promise<R>;
   clearAll(): Promise<void>;
 }

@@ -9,19 +9,15 @@ import React, {
 } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import * as Crypto from 'expo-crypto';
+import { ACTIVE_USER_KV_KEY } from '@habitflow/storage';
 import { setUuidGenerator } from '@habitflow/core';
 import {
   PlatformProvider,
   configureControllersRuntime,
-  useFinanceStore,
-  useFitnessStore,
-  useGoalStore,
-  useHabitStore,
-  useMoodStore,
-  usePomodoroStore,
+  resetControllersRuntime,
+  hydrateVaultStores,
+  resetVaultStores,
   useSyncStatusStore,
-  useTaskStore,
-  useUserSettingsStore,
   type PlatformContextValue,
   type SyncTriggerDomain,
 } from '@habitflow/controllers';
@@ -54,30 +50,6 @@ export interface MobileAppContextValue {
 }
 
 const MobileAppContext = createContext<MobileAppContextValue | null>(null);
-
-async function hydrateAllStores(): Promise<void> {
-  await Promise.allSettled([
-    useUserSettingsStore.getState().loadSettings(),
-    useHabitStore.getState().loadHabits(),
-    useTaskStore.getState().loadTasks(),
-    useGoalStore.getState().loadGoals(),
-    useMoodStore.getState().loadMoodLogs(),
-    useFinanceStore.getState().loadFinance(),
-    useFitnessStore.getState().loadFitness(),
-  ]);
-}
-
-function resetAllStores(): void {
-  useUserSettingsStore.getState().resetStore();
-  useHabitStore.getState().resetStore();
-  useTaskStore.getState().resetStore();
-  useGoalStore.getState().resetStore();
-  useMoodStore.getState().resetStore();
-  useFinanceStore.getState().resetStore();
-  useFitnessStore.getState().resetStore();
-  usePomodoroStore.getState().resetStore();
-  useSyncStatusStore.getState().resetSyncStatus();
-}
 
 function applySyncStatus(status: SyncStatus, pendingCount: number): void {
   const store = useSyncStatusStore.getState();
@@ -135,7 +107,6 @@ export function MobileAppProvider({
     const engine = syncEngineRef.current;
     if (!engine) return;
     await engine.syncAll();
-    await hydrateAllStores();
   }, []);
 
   useEffect(() => {
@@ -156,9 +127,12 @@ export function MobileAppProvider({
       kv: opened.kv,
       getUserId: () => userIdRef.current,
       triggerSync: dispatchSync,
+      triggerTables: (tables) => syncEngineRef.current?.triggerTables(tables),
+      hydrateTables: hydrateVaultStores,
     });
 
     const engine = createSyncEngine({
+      userId: null,
       db: opened.db,
       kv: opened.kv,
       network: lifecycle,
@@ -173,10 +147,8 @@ export function MobileAppProvider({
       onStatusChange: (status) => {
         applySyncStatus(status, engine.getPendingOperations().length);
       },
-      onRealtimeTablesSynced: async () => {
-        if (active) {
-          await hydrateAllStores();
-        }
+      onSyncComplete: async (report) => {
+        if (active && report.changedTables?.length) await hydrateVaultStores(report.changedTables);
       },
     });
     syncEngineRef.current = engine;
@@ -196,14 +168,17 @@ export function MobileAppProvider({
       nextEmail: string | null
     ): Promise<void> => {
       if (!active) return;
+      const changedUser = userIdRef.current !== nextUserId;
       userIdRef.current = nextUserId;
+      await opened.kv.setItem(ACTIVE_USER_KV_KEY, nextUserId ?? 'local-user');
+      if (!active || nextUserId !== userIdRef.current) return;
       setUserId(nextUserId);
       setUserEmail(nextEmail);
       engine.setUserId(nextUserId);
 
-      if (nextUserId) {
+      if (changedUser && nextUserId) {
         setIsOfflineDemo(false);
-        await hydrateAllStores();
+        await hydrateVaultStores();
       }
     };
 
@@ -233,13 +208,13 @@ export function MobileAppProvider({
       void supabase.auth.stopAutoRefresh();
       engine.dispose();
       syncEngineRef.current = null;
-      opened.close();
+      resetControllersRuntime();
     };
   }, [runtimeObjects]);
 
   const enterOfflineDemo = useCallback((): void => {
     setIsOfflineDemo(true);
-    void hydrateAllStores();
+    void hydrateVaultStores();
   }, []);
 
   const signOut = useCallback(async (): Promise<void> => {
@@ -247,17 +222,18 @@ export function MobileAppProvider({
       await signOutAndroid();
     } finally {
       userIdRef.current = null;
+      await runtimeObjects.opened.kv.setItem(ACTIVE_USER_KV_KEY, 'local-user');
       setUserId(null);
       setUserEmail(null);
       setIsOfflineDemo(false);
       syncEngineRef.current?.setUserId(null);
-      resetAllStores();
+      resetVaultStores();
     }
-  }, []);
+  }, [runtimeObjects]);
 
   const clearAllLocalData = useCallback(async (): Promise<void> => {
     await runtimeObjects.opened.db.clearAll();
-    resetAllStores();
+    resetVaultStores();
     runtimeObjects.notifier.info('Local data cleared');
   }, [runtimeObjects]);
 

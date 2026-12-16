@@ -4,9 +4,34 @@ import {
   distributeEqualFriendShares,
   getUniqueFriendNames,
   normalizeFriendSplitEntries,
+  planFriendSplit,
+  type DebtRecord,
 } from '../index';
 
 describe('friend-split-helpers', () => {
+  it('offsets outstanding borrowed debts in date order before increasing a lent balance', () => {
+    const debt: DebtRecord = {
+      id: 'older', userId: 'me', personName: 'Jane', direction: 'borrowed', title: 'Dinner',
+      principalAmount: 20, totalRepaidAmount: 0, remainingAmount: 20, startDate: '2026-12-01',
+      repaymentSchedule: 'flexible', status: 'active', bucketType: 'everyday_split',
+      color: '#fff', createdAt: '', updatedAt: '',
+    };
+    let nextId = 0;
+    const result = planFriendSplit({
+      txData: { title: 'Lunch', amount: 100, type: 'expense', accountId: 'bank', categoryId: 'food', date: '2026-12-10' },
+      friendName: 'Jane', friendShareAmount: 60,
+    }, {
+      userId: 'me', now: '2026-12-10', newId: () => String(nextId++), categories: [],
+      debtRecords: [
+        { ...debt, id: 'lent', direction: 'lent' },
+        { ...debt, id: 'newer', startDate: '2026-12-03' }, debt,
+      ],
+    });
+    expect(result.installments.map(i => i.debtId)).toEqual(['older', 'newer']);
+    expect(result.debt).toMatchObject({ id: 'lent', remainingAmount: 40 });
+    expect(result.transactions.map(t => t.amount)).toEqual([40, 20, 20, 20]);
+  });
+
   it('distributes equal shares in whole rupees and absorbs remainder cleanly', () => {
     expect(distributeEqualFriendShares(100, 2, true)).toEqual([33, 33]);
     expect(distributeEqualFriendShares(100, 2, false)).toEqual([50, 50]);

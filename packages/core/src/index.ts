@@ -32,9 +32,12 @@ export * from './finance/qa-handlers-lifeos';
 export * from './finance/forecast';
 export * from './finance/anomalies';
 export * from './finance/shared-analytics';
+export * from './finance/transaction-classification';
 export * from './finance/debt-payoff-sim';
 export * from './finance/bill-calendar-events';
 export * from './finance/friend-split-helpers';
+export * from './finance/friend-split-draft';
+export * from './finance/friend-split-plan';
 
 // Fitness pure engines
 export * from './fitness/shared-analytics';

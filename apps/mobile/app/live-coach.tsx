@@ -13,15 +13,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Mic, MicOff, Phone, PhoneOff, Radio, RotateCcw, Send, Sparkles, Volume2, X } from 'lucide-react-native';
-import { GEMINI_LIVE_VOICES, type GeminiLiveAuth } from '@habitflow/ai-contracts';
+import { GEMINI_LIVE_VOICES } from '@habitflow/ai-contracts';
 import {
-  useFinanceStore,
-  useFitnessStore,
   useGeminiLiveController,
-  useGoalStore,
-  useHabitStore,
   usePlatform,
-  useTaskStore,
 } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { getByokGeminiKey } from '../adapters/direct-gemini-client';
@@ -49,22 +44,8 @@ export default function LiveCoachScreen(): React.JSX.Element {
   const audioBridge = useMemo(() => createAndroidLiveAudioBridge(), []);
   const nativeAudioReady = useMemo(() => isLiveAudioAvailable(), []);
 
-  const resolveAuth = useCallback(async (): Promise<{ auth: GeminiLiveAuth; model?: string }> => {
-    const byokKey = await getByokGeminiKey();
-    if (byokKey) return { auth: { kind: 'apiKey', apiKey: byokKey } };
-    try {
-      const res = await api.createLiveToken();
-      if (res?.token) return { auth: { kind: 'ephemeralToken', token: res.token }, model: res.model };
-    } catch {
-      // Fall through to actionable BYOK guidance
-    }
-    throw new Error(
-      'No Gemini Live credentials found. Add your free Gemini API key in Settings -> AI Provider.'
-    );
-  }, [api]);
-
   const ctrl = useGeminiLiveController({
-    resolveAuth,
+    credentials: { readKey: getByokGeminiKey, createToken: api.createLiveToken },
     audioBridge,
     onDataMutated: () => {
       void refreshAllWidgets();
@@ -73,19 +54,6 @@ export default function LiveCoachScreen(): React.JSX.Element {
 
   const isActive =
     ctrl.status === 'connecting' || ctrl.status === 'listening' || ctrl.status === 'speaking';
-
-  useEffect(() => {
-    const fin = useFinanceStore.getState();
-    if (!fin.accounts.length) void fin.loadFinance().catch(() => undefined);
-    const hab = useHabitStore.getState();
-    if (!hab.habits.length) void hab.loadHabits().catch(() => undefined);
-    const fit = useFitnessStore.getState();
-    if (!fit.dailyLogs.length && !fit.mealLogs.length) void fit.loadFitness().catch(() => undefined);
-    const tsk = useTaskStore.getState();
-    if (!tsk.tasks.length) void tsk.loadTasks().catch(() => undefined);
-    const gl = useGoalStore.getState();
-    if (!gl.goals.length) void gl.loadGoals().catch(() => undefined);
-  }, []);
 
   useEffect(() => {
     captionsScrollRef.current?.scrollToEnd({ animated: true });

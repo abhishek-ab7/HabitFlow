@@ -14,8 +14,7 @@ import {
   type SupplementLog,
   type WorkoutSession,
 } from '@habitflow/core';
-import { getControllersRuntime, notifyRuntimeSync, resolveRuntimeUserId } from '../runtime';
-import { loadActiveUserRows } from './finance-store-helpers';
+import { getControllersRuntime, loadTableFields, resolveRuntimeUserId } from '../runtime';
 import type { FitnessStoreState } from './fitness-store-types';
 
 export type { FitnessStoreState };
@@ -35,32 +34,21 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
   isLoading: false,
   error: null,
 
-  loadFitness: async () => {
+  loadFitness: async (tables) => {
     set({ isLoading: true, error: null });
     try {
       const uid = resolveRuntimeUserId();
-      const [
-        profiles, dailyLogs, mealTemplates, mealLogs, workoutSessions, supplementInventory, supplementLogs,
-      ] = await Promise.all([
-        loadActiveUserRows<FitnessProfile>('fitnessProfiles', uid),
-        loadActiveUserRows<FitnessDailyLog>('fitnessDailyLogs', uid),
-        loadActiveUserRows<MealTemplate>('mealTemplates', uid),
-        loadActiveUserRows<MealLog>('mealLogs', uid),
-        loadActiveUserRows<WorkoutSession>('workoutSessions', uid),
-        loadActiveUserRows<SupplementInventory>('supplementInventory', uid),
-        loadActiveUserRows<SupplementLog>('supplementLogs', uid),
-      ]);
-
-      set({
-        profile: profiles[0] ?? null,
-        dailyLogs: [...dailyLogs].sort((a, b) => b.date.localeCompare(a.date)),
-        mealTemplates: [...mealTemplates].sort((a, b) => a.order - b.order),
-        mealLogs: [...mealLogs].sort((a, b) => b.loggedAt.localeCompare(a.loggedAt)),
-        workoutSessions: [...workoutSessions].sort((a, b) => b.date.localeCompare(a.date)),
-        supplementInventory,
-        supplementLogs: [...supplementLogs].sort((a, b) => b.takenAt.localeCompare(a.takenAt)),
-        isLoading: false,
-      });
+      const db = getControllersRuntime().db;
+      const fields = await loadTableFields<FitnessStoreState>({
+        fitnessProfiles: async () => ({ profile: (await db.getTable<FitnessProfile>('fitnessProfiles').getActive(uid))[0] ?? null }),
+        fitnessDailyLogs: async () => ({ dailyLogs: (await db.getTable<FitnessDailyLog>('fitnessDailyLogs').getActive(uid)).sort((a, b) => b.date.localeCompare(a.date)) }),
+        mealTemplates: async () => ({ mealTemplates: (await db.getTable<MealTemplate>('mealTemplates').getActive(uid)).sort((a, b) => a.order - b.order) }),
+        mealLogs: async () => ({ mealLogs: (await db.getTable<MealLog>('mealLogs').getActive(uid)).sort((a, b) => b.loggedAt.localeCompare(a.loggedAt)) }),
+        workoutSessions: async () => ({ workoutSessions: (await db.getTable<WorkoutSession>('workoutSessions').getActive(uid)).sort((a, b) => b.date.localeCompare(a.date)) }),
+        supplementInventory: async () => ({ supplementInventory: await db.getTable<SupplementInventory>('supplementInventory').getActive(uid) }),
+        supplementLogs: async () => ({ supplementLogs: (await db.getTable<SupplementLog>('supplementLogs').getActive(uid)).sort((a, b) => b.takenAt.localeCompare(a.takenAt)) }),
+      }, tables);
+      if (uid === resolveRuntimeUserId()) set({ ...fields, isLoading: false });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : 'Failed to load fitness data', isLoading: false });
       throw err;
@@ -79,7 +67,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
       await table.update(existing.id, changes);
       const updated: FitnessProfile = { ...existing, ...changes };
       set({ profile: updated });
-      notifyRuntimeSync('fitness');
       return updated;
     }
 
@@ -101,7 +88,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     };
     await table.add(created);
     set({ profile: created });
-    notifyRuntimeSync('fitness');
     return created;
   },
 
@@ -118,7 +104,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
       await table.update(existing.id, changes);
       const updated: FitnessDailyLog = { ...existing, ...changes };
       set((s) => ({ dailyLogs: s.dailyLogs.map((l) => (l.id === existing.id ? updated : l)) }));
-      notifyRuntimeSync('fitness');
       return updated;
     }
 
@@ -135,7 +120,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     };
     await table.add(created);
     set((s) => ({ dailyLogs: [created, ...s.dailyLogs].sort((a, b) => b.date.localeCompare(a.date)) }));
-    notifyRuntimeSync('fitness');
     return created;
   },
 
@@ -169,7 +153,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     };
     await db.getTable<MealTemplate>('mealTemplates').add(created);
     set((s) => ({ mealTemplates: [...s.mealTemplates, created].sort((a, b) => a.order - b.order) }));
-    notifyRuntimeSync('fitness');
     return created;
   },
 
@@ -177,7 +160,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     const now = getNowIso();
     await getControllersRuntime().db.getTable<MealTemplate>('mealTemplates').update(id, { deletedAt: now, updatedAt: now });
     set((s) => ({ mealTemplates: s.mealTemplates.filter((t) => t.id !== id) }));
-    notifyRuntimeSync('fitness');
   },
 
   logMeal: async (data) => {
@@ -206,7 +188,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     };
     await getControllersRuntime().db.getTable<MealLog>('mealLogs').add(meal);
     set((s) => ({ mealLogs: [meal, ...s.mealLogs] }));
-    notifyRuntimeSync('fitness');
     return meal;
   },
 
@@ -217,7 +198,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     const updated: MealLog = { ...existing, ...patch, updatedAt: now };
     await getControllersRuntime().db.getTable<MealLog>('mealLogs').update(id, updated);
     set((s) => ({ mealLogs: s.mealLogs.map((m) => (m.id === id ? updated : m)) }));
-    notifyRuntimeSync('fitness');
     return updated;
   },
 
@@ -225,7 +205,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     const now = getNowIso();
     await getControllersRuntime().db.getTable<MealLog>('mealLogs').update(id, { deletedAt: now, updatedAt: now });
     set((s) => ({ mealLogs: s.mealLogs.filter((m) => m.id !== id) }));
-    notifyRuntimeSync('fitness');
   },
 
   logWorkout: async (data) => {
@@ -248,7 +227,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     };
     await getControllersRuntime().db.getTable<WorkoutSession>('workoutSessions').add(session);
     set((s) => ({ workoutSessions: [session, ...s.workoutSessions] }));
-    notifyRuntimeSync('fitness');
     return session;
   },
 
@@ -256,7 +234,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     const now = getNowIso();
     await getControllersRuntime().db.getTable<WorkoutSession>('workoutSessions').update(id, { deletedAt: now, updatedAt: now });
     set((s) => ({ workoutSessions: s.workoutSessions.filter((w) => w.id !== id) }));
-    notifyRuntimeSync('fitness');
   },
 
   addSupplement: async (data) => {
@@ -286,7 +263,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     };
     await getControllersRuntime().db.getTable<SupplementInventory>('supplementInventory').add(supp);
     set((s) => ({ supplementInventory: [...s.supplementInventory, supp] }));
-    notifyRuntimeSync('fitness');
     return supp;
   },
 
@@ -298,7 +274,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     await getControllersRuntime().db.getTable<SupplementInventory>('supplementInventory').update(id, changes);
     const updated: SupplementInventory = { ...existing, ...changes };
     set((s) => ({ supplementInventory: s.supplementInventory.map((x) => (x.id === id ? updated : x)) }));
-    notifyRuntimeSync('fitness');
     return updated;
   },
 
@@ -306,7 +281,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     const now = getNowIso();
     await getControllersRuntime().db.getTable<SupplementInventory>('supplementInventory').update(id, { deletedAt: now, updatedAt: now });
     set((s) => ({ supplementInventory: s.supplementInventory.filter((x) => x.id !== id) }));
-    notifyRuntimeSync('fitness');
   },
 
   logSupplementTaken: async (supplementId, servings = 1, date = getIstIsoDate()) => {
@@ -324,7 +298,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     };
     await getControllersRuntime().db.getTable<SupplementLog>('supplementLogs').add(log);
     set((s) => ({ supplementLogs: [log, ...s.supplementLogs] }));
-    notifyRuntimeSync('fitness');
     return log;
   },
 
@@ -332,7 +305,6 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     const now = getNowIso();
     await getControllersRuntime().db.getTable<SupplementLog>('supplementLogs').update(id, { deletedAt: now, updatedAt: now });
     set((s) => ({ supplementLogs: s.supplementLogs.filter((l) => l.id !== id) }));
-    notifyRuntimeSync('fitness');
   },
 
   getDailyLog: (date = getIstIsoDate()) => get().dailyLogs.find((l) => l.date === date.slice(0, 10)),

@@ -1,5 +1,6 @@
 export {
   formatDate,
+  isCountableCompletion,
   getMonthDates,
   getWeekDates,
   isDateInFuture,

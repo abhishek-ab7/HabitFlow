@@ -4,7 +4,7 @@ import { SYNC_TABLE_NAMES } from './table-names';
 
 /**
  * Reusable Vitest contract test suite verifying 100% parity across all
- * `LocalDatabaseAdapter` implementations (Memory, Dexie, Expo SQLite / Drizzle).
+ * `LocalDatabaseAdapter` implementations (Memory, Dexie, Expo SQLite).
  */
 export function runStorageAdapterParityTests(
   label: string,
@@ -139,6 +139,25 @@ export function runStorageAdapterParityTests(
       expect(exclusive.map((r) => r.id).sort()).toEqual(['c2', 'c3']);
     });
 
+    it('queries live rows with legacy owners and limits dirty rows to their owner', async () => {
+      await db.habits.bulkAdd([
+        { id: 'mine', userId: 'u1' },
+        { id: 'foreign', userId: 'u2' },
+        { id: 'legacy', user_id: 'u1' },
+        { id: 'legacy-other', user_id: 'u2' },
+        { id: 'unowned' },
+        { id: 'clean', userId: 'u1', isDirty: false },
+        { id: 'removed', userId: 'u1', deletedAt: '2026-01-01' },
+        { id: 'legacy-removed', user_id: 'u1', deleted_at: '2026-01-01' },
+      ]);
+      expect((await db.habits.getActive('u1')).map((row) => row.id).sort())
+        .toEqual(['clean', 'legacy', 'mine']);
+      expect((await db.habits.getActive('u1', { includeUnowned: true })).map((row) => row.id).sort())
+        .toEqual(['clean', 'legacy', 'mine', 'unowned']);
+      expect((await db.habits.getDirty('u1')).map((row) => row.id).sort())
+        .toEqual(['mine', 'removed']);
+    });
+
     it('supports bulkPut and bulkDelete with proper sync metadata', async () => {
       await db.tasks.bulkPut([
         { id: 't1', userId: 'u1', title: 'Task 1' },
@@ -168,17 +187,17 @@ export function runStorageAdapterParityTests(
     });
 
     it('commits multi-table writes in transaction and rolls back on failure', async () => {
-      await db.transaction(['goals', 'milestones'], async () => {
-        await db.goals.add({ id: 'g1', userId: 'u1', title: 'Run 10K' });
-        await db.milestones.add({ id: 'm1', userId: 'u1', goalId: 'g1', title: 'Run 5K' });
+      await db.transaction(['goals', 'milestones'], async (tx) => {
+        await tx.goals.add({ id: 'g1', userId: 'u1', title: 'Run 10K' });
+        await tx.milestones.add({ id: 'm1', userId: 'u1', goalId: 'g1', title: 'Run 5K' });
       });
 
       expect(await db.goals.count()).toBe(1);
       expect(await db.milestones.count()).toBe(1);
 
       await expect(
-        db.transaction(['goals', 'milestones'], async () => {
-          await db.goals.add({ id: 'g2', userId: 'u1', title: 'Should Rollback' });
+        db.transaction(['goals', 'milestones'], async (tx) => {
+          await tx.goals.add({ id: 'g2', userId: 'u1', title: 'Should Rollback' });
           throw new Error('Simulated transaction failure');
         })
       ).rejects.toThrow('Simulated transaction failure');

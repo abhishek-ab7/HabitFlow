@@ -4,14 +4,11 @@ import * as Haptics from 'expo-haptics';
 import { Trash2, Users } from 'lucide-react-native';
 import {
   analyzeFriendSplitRows,
-  distributeEqualFriendShares,
-  generateUuid,
   getIstIsoDate,
   type FinanceTransaction,
   type FinanceTransactionType,
-  type FriendSplitRow,
 } from '@habitflow/core';
-import { useFinanceStore } from '@habitflow/controllers';
+import { useFinanceStore, useFriendSplitDraft } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button, Chip, ModalSheet } from '../ui';
@@ -70,23 +67,21 @@ export function AddTransactionSheet({
   const [toAccountId, setToAccountId] = useState('');
   const [date, setDate] = useState(getIstIsoDate());
   const [notes, setNotes] = useState('');
-  const [isSplitEnabled, setIsSplitEnabled] = useState(false);
-  const [friendSplitRows, setFriendSplitRows] = useState<FriendSplitRow[]>([]);
-  const [friendSplitIncludeMe, setFriendSplitIncludeMe] = useState(true);
-  const [friendSplitAutoEqual, setFriendSplitAutoEqual] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-
   const numericAmount = useMemo(() => {
     const parsed = Number.parseFloat(amount);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
   }, [amount]);
+  const {
+    isSplitEnabled, setIsSplitEnabled, friendSplitRows, friendSplitIncludeMe, addFriendSplitRow,
+    updateFriendSplitName, updateFriendSplitAmount, removeFriendSplitRow,
+    distributeFriendSplitsEqually, toggleFriendSplitIncludeMe,
+  } = useFriendSplitDraft(numericAmount);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
     setIsSplitEnabled(false);
-    setFriendSplitRows([]);
-    setFriendSplitIncludeMe(true);
-    setFriendSplitAutoEqual(true);
+
     if (editingTransaction) {
       setAmount(String(editingTransaction.amount));
       setType(editingTransaction.type);
@@ -112,95 +107,7 @@ export function AddTransactionSheet({
     setNotes('');
   }, [visible, editingTransaction, defaultType, activeAccounts, activeCategories]);
 
-  useEffect(() => {
-    if (!isSplitEnabled || !friendSplitAutoEqual || friendSplitRows.length === 0) return;
-    const expected = distributeEqualFriendShares(
-      numericAmount,
-      friendSplitRows.length,
-      friendSplitIncludeMe
-    );
-    const hasMismatch = friendSplitRows.some((r, idx) => {
-      const targetStr = numericAmount > 0 ? String(expected[idx]) : '';
-      return r.amountStr !== targetStr;
-    });
-    if (!hasMismatch) return;
-    setFriendSplitRows((prev) =>
-      prev.map((r, idx) => ({
-        ...r,
-        amountStr: numericAmount > 0 ? String(expected[idx]) : '',
-      }))
-    );
-  }, [numericAmount, isSplitEnabled, friendSplitAutoEqual, friendSplitIncludeMe, friendSplitRows]);
-
-  const applyEqualSharesToRows = (rows: FriendSplitRow[], includeMe: boolean): FriendSplitRow[] => {
-    if (rows.length === 0) return rows;
-    if (numericAmount <= 0) return rows.map((r) => ({ ...r, amountStr: '' }));
-    const shares = distributeEqualFriendShares(numericAmount, rows.length, includeMe);
-    return rows.map((r, idx) => ({ ...r, amountStr: String(shares[idx]) }));
-  };
-
-  const toggleFriendSplit = () => {
-    const next = !isSplitEnabled;
-    setIsSplitEnabled(next);
-    if (!next) {
-      setFriendSplitRows([]);
-      setFriendSplitAutoEqual(true);
-      setFriendSplitIncludeMe(true);
-      return;
-    }
-    setFriendSplitAutoEqual(true);
-    setFriendSplitIncludeMe(true);
-    setFriendSplitRows(
-      applyEqualSharesToRows([{ id: generateUuid(), friendName: '', amountStr: '' }], true)
-    );
-  };
-
-  const addFriendSplitRow = (prefillName = '') => {
-    setFriendSplitRows((prev) => {
-      const cleanPrefill = prefillName.trim();
-      const emptyIdx = cleanPrefill ? prev.findIndex((r) => !r.friendName.trim()) : -1;
-      if (cleanPrefill && emptyIdx >= 0) {
-        const updated = prev.map((r, i) =>
-          i === emptyIdx ? { ...r, friendName: cleanPrefill } : r
-        );
-        return friendSplitAutoEqual ? applyEqualSharesToRows(updated, friendSplitIncludeMe) : updated;
-      }
-      const nextRows = [...prev, { id: generateUuid(), friendName: cleanPrefill, amountStr: '' }];
-      return friendSplitAutoEqual ? applyEqualSharesToRows(nextRows, friendSplitIncludeMe) : nextRows;
-    });
-  };
-
-  const updateFriendSplitName = (id: string, name: string) => {
-    setFriendSplitRows((prev) => prev.map((r) => (r.id === id ? { ...r, friendName: name } : r)));
-  };
-
-  const updateFriendSplitAmount = (id: string, val: string) => {
-    setFriendSplitAutoEqual(false);
-    setFriendSplitRows((prev) => prev.map((r) => (r.id === id ? { ...r, amountStr: val } : r)));
-  };
-
-  const removeFriendSplitRow = (id: string) => {
-    setFriendSplitRows((prev) => {
-      if (prev.length <= 1) {
-        const cleared = [{ id: prev[0]?.id || generateUuid(), friendName: '', amountStr: '' }];
-        return friendSplitAutoEqual ? applyEqualSharesToRows(cleared, friendSplitIncludeMe) : cleared;
-      }
-      const filtered = prev.filter((r) => r.id !== id);
-      return friendSplitAutoEqual ? applyEqualSharesToRows(filtered, friendSplitIncludeMe) : filtered;
-    });
-  };
-
-  const distributeFriendSplitsEqually = () => {
-    setFriendSplitAutoEqual(true);
-    setFriendSplitRows((prev) => applyEqualSharesToRows(prev, friendSplitIncludeMe));
-  };
-
-  const toggleFriendSplitIncludeMe = () => {
-    const nextInclude = !friendSplitIncludeMe;
-    setFriendSplitIncludeMe(nextInclude);
-    setFriendSplitAutoEqual(true);
-    setFriendSplitRows((prev) => applyEqualSharesToRows(prev, nextInclude));
-  };
+  const toggleFriendSplit = () => setIsSplitEnabled(!isSplitEnabled);
 
   const handleApplyParsed = (payload: ParsedExpenseApplyPayload) => {
     if (payload.amount) setAmount(payload.amount);
@@ -209,7 +116,6 @@ export function AddTransactionSheet({
       setType(payload.type);
       if (payload.type !== 'expense') {
         setIsSplitEnabled(false);
-        setFriendSplitRows([]);
       }
     }
     if (payload.date) setDate(payload.date);
@@ -396,7 +302,6 @@ export function AddTransactionSheet({
                 setType(t.value);
                 if (t.value !== 'expense') {
                   setIsSplitEnabled(false);
-                  setFriendSplitRows([]);
                 }
               }}
             />

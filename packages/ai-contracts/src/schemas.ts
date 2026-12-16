@@ -123,7 +123,7 @@ export const milestoneGenerationSchema = {
           orderIndex: { type: 'number' as const },
           estimatedTimeWeeks: { type: 'number' as const },
         },
-        required: ['title', 'description', 'difficulty', 'orderIndex'],
+        required: ['title', 'description', 'suggestedDeadline', 'difficulty', 'reasoning', 'orderIndex', 'estimatedTimeWeeks'],
       },
       minItems: 3,
       maxItems: 7,
@@ -153,7 +153,7 @@ export const habitStackingSchema = {
           estimatedTimeMinutes: { type: 'number' as const },
           expectedSuccessRate: { type: 'number' as const, minimum: 0, maximum: 100 },
         },
-        required: ['name', 'triggerHabitId', 'stackedHabitIds', 'reasoning'],
+        required: ['name', 'description', 'triggerHabitId', 'stackedHabitIds', 'suggestedOrder', 'reasoning', 'difficulty', 'estimatedTimeMinutes', 'expectedSuccessRate'],
       },
       minItems: 1,
       maxItems: 4,
@@ -161,7 +161,7 @@ export const habitStackingSchema = {
     topRecommendation: { type: 'string' as const },
     tips: { type: 'array' as const, items: { type: 'string' as const } },
   },
-  required: ['stacks', 'tips'],
+  required: ['stacks', 'tips', 'topRecommendation'],
 };
 
 export const quotePersonalizationSchema = {
@@ -187,7 +187,10 @@ export const quotePersonalizationSchema = {
           quote: { type: 'string' as const },
           author: { type: 'string' as const },
           relevanceScore: { type: 'number' as const },
+          context: { type: 'string' as const },
+          reasoning: { type: 'string' as const },
         },
+        required: ['quote', 'relevanceScore', 'context', 'reasoning'],
       },
       maxItems: 2,
     },

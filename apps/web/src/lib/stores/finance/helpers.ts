@@ -1,3 +1,4 @@
+import type { FriendSplitRequest } from '@habitflow/core';
 import type { StateCreator } from 'zustand';
 import { db } from '@/lib/db';
 import { getSupabaseClient } from '@/lib/supabase/client';
@@ -19,7 +20,6 @@ import type {
   MonthlyCommitment,
   CommitmentLedgerSummary,
   CommitmentContributionType,
-  DebtBucketType,
   DebtRecord,
   DebtInstallment,
   DebtPaymentMethod,
@@ -345,28 +345,7 @@ export interface FinanceStore {
     updates: Partial<Pick<FinanceTransaction, 'categoryId' | 'needsReview' | 'tags'>>
   ) => Promise<void>;
   bulkDeleteTransactions: (ids: FinanceUserId[]) => Promise<void>;
-  splitTransactionWithFriend: (
-    params:
-      | {
-          txData: FinanceTransactionFormData;
-          friendName: FinanceUserId;
-          friendShareAmount: number;
-          existingDebtId?: FinanceUserId;
-          splits?: never;
-        }
-      | {
-          txData: FinanceTransactionFormData;
-          splits: Array<{
-            friendName: FinanceUserId;
-            friendShareAmount: number;
-            existingDebtId?: FinanceUserId;
-            bucketType?: DebtBucketType;
-          }>;
-          existingDebtId?: FinanceUserId;
-          friendName?: never;
-          friendShareAmount?: never;
-        }
-  ) => Promise<{
+  splitTransactionWithFriend: (params: FriendSplitRequest) => Promise<{
     transaction: FinanceTransaction;
     debt: DebtRecord;
     debts: DebtRecord[];

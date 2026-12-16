@@ -38,7 +38,8 @@ function defineSpec(
     syncName,
     sqlTable: DEXIE_TO_SUPABASE_TABLE[syncName],
     columns: [USER_ID_COL, ...extraCols, ...tail],
-    indexes: [['user_id'], ['is_dirty'], ['updated_at'], ...extraIndexes],
+    indexes: [['user_id'], ['is_dirty'], ['user_id', 'is_dirty'], ['updated_at'],
+      ...(includeDeletedAt ? [['deleted_at']] : []), ...extraIndexes],
   };
 }
 

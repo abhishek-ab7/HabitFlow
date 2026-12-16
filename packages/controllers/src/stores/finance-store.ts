@@ -1,3 +1,4 @@
+import { applyTransactionBalance, insertFinanceTransaction } from '../vault-mutations';
 import { create } from 'zustand';
 import {
   calculateMonthlySummary,
@@ -18,10 +19,9 @@ import {
   type FinanceTransaction,
   type MonthlyCommitment,
 } from '@habitflow/core';
-import { resolveRuntimeUserId } from '../runtime';
+import { getControllersRuntime, loadTableFields, resolveRuntimeUserId } from '../runtime';
 import {
   createFinanceRecord,
-  loadActiveUserRows,
   softDeleteFinanceRecord,
   updateFinanceRecord,
 } from './finance-store-helpers';
@@ -56,6 +56,31 @@ const EMPTY_FINANCE_LISTS = {
   financeNetWorthSnapshots: [] as FinanceNetWorthSnapshot[],
 };
 
+function mergeAccounts(accounts: FinanceAccount[], changed: FinanceAccount[]) {
+  const byId = new Map(changed.map((account) => [account.id, account]));
+  return accounts.map((a) => byId.get(a.id) ?? a);
+}
+
+async function changeTransaction(id: string, patch: Partial<FinanceTransaction>) {
+  const db = getControllersRuntime().db;
+  const result = await db.transaction(['financeTransactions', 'financeAccounts'], async (tx) => {
+    const table = tx.getTable<FinanceTransaction>('financeTransactions');
+    const old = await table.get(id);
+    if (!old || old.deletedAt || old.userId !== resolveRuntimeUserId()) return;
+    const row = { ...old, ...patch, id, userId: old.userId, updatedAt: new Date().toISOString() };
+    row.monthKey = row.date.slice(0, 7);
+    const accounts: FinanceAccount[] = [];
+    if (row.deletedAt || row.type !== old.type || row.amount !== old.amount ||
+        row.accountId !== old.accountId || row.toAccountId !== old.toAccountId) {
+      accounts.push(...await applyTransactionBalance(tx, old, -1));
+      if (!row.deletedAt) accounts.push(...await applyTransactionBalance(tx, row));
+    }
+    await table.update(id, { ...patch, id, userId: row.userId, updatedAt: row.updatedAt, monthKey: row.monthKey });
+    return { row, accounts };
+  });
+  return result;
+}
+
 export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   ...EMPTY_FINANCE_LISTS,
   selectedMonthKey: getIstMonthKey(),
@@ -64,46 +89,27 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
 
   setSelectedMonthKey: (monthKey) => set({ selectedMonthKey: monthKey }),
 
-  loadFinance: async () => {
+  loadFinance: async (tables) => {
     set({ isLoading: true, error: null });
     try {
       const uid = resolveRuntimeUserId();
-      const [
-        accounts, categories, transactions, budgets, creditCardStatements,
-        monthlyCommitments, debtRecords, debtInstallments, emiTrackers,
-        financeSipPlans, financeRecurringBills, financeCategorizationRules, financeNetWorthSnapshots,
-      ] = await Promise.all([
-        loadActiveUserRows<FinanceAccount>('financeAccounts', uid),
-        loadActiveUserRows<FinanceCategory>('financeCategories', uid),
-        loadActiveUserRows<FinanceTransaction>('financeTransactions', uid),
-        loadActiveUserRows<FinanceBudget>('financeBudgets', uid),
-        loadActiveUserRows<CreditCardStatement>('creditCardStatements', uid),
-        loadActiveUserRows<MonthlyCommitment>('monthlyCommitments', uid),
-        loadActiveUserRows<DebtRecord>('debtRecords', uid),
-        loadActiveUserRows<DebtInstallment>('debtInstallments', uid),
-        loadActiveUserRows<EmiTracker>('emiTrackers', uid),
-        loadActiveUserRows<FinanceSipPlan>('financeSipPlans', uid),
-        loadActiveUserRows<FinanceRecurringBill>('financeRecurringBills', uid),
-        loadActiveUserRows<FinanceCategorizationRule>('financeCategorizationRules', uid),
-        loadActiveUserRows<FinanceNetWorthSnapshot>('financeNetWorthSnapshots', uid),
-      ]);
-
-      set({
-        accounts,
-        categories: [...categories].sort((a, b) => a.order - b.order),
-        transactions: [...transactions].sort((a, b) => b.date.localeCompare(a.date)),
-        budgets,
-        creditCardStatements,
-        monthlyCommitments,
-        debtRecords,
-        debtInstallments,
-        emiTrackers,
-        financeSipPlans,
-        financeRecurringBills,
-        financeCategorizationRules,
-        financeNetWorthSnapshots,
-        isLoading: false,
-      });
+      const db = getControllersRuntime().db;
+      const fields = await loadTableFields<FinanceStoreState>({
+        financeAccounts: async () => ({ accounts: await db.getTable<FinanceAccount>('financeAccounts').getActive(uid) }),
+        financeCategories: async () => ({ categories: (await db.getTable<FinanceCategory>('financeCategories').getActive(uid)).sort((a, b) => a.order - b.order) }),
+        financeTransactions: async () => ({ transactions: (await db.getTable<FinanceTransaction>('financeTransactions').getActive(uid)).sort((a, b) => b.date.localeCompare(a.date)) }),
+        financeBudgets: async () => ({ budgets: await db.getTable<FinanceBudget>('financeBudgets').getActive(uid) }),
+        creditCardStatements: async () => ({ creditCardStatements: await db.getTable<CreditCardStatement>('creditCardStatements').getActive(uid) }),
+        monthlyCommitments: async () => ({ monthlyCommitments: await db.getTable<MonthlyCommitment>('monthlyCommitments').getActive(uid) }),
+        debtRecords: async () => ({ debtRecords: await db.getTable<DebtRecord>('debtRecords').getActive(uid) }),
+        debtInstallments: async () => ({ debtInstallments: await db.getTable<DebtInstallment>('debtInstallments').getActive(uid) }),
+        emiTrackers: async () => ({ emiTrackers: await db.getTable<EmiTracker>('emiTrackers').getActive(uid) }),
+        financeSipPlans: async () => ({ financeSipPlans: await db.getTable<FinanceSipPlan>('financeSipPlans').getActive(uid) }),
+        financeRecurringBills: async () => ({ financeRecurringBills: await db.getTable<FinanceRecurringBill>('financeRecurringBills').getActive(uid) }),
+        financeCategorizationRules: async () => ({ financeCategorizationRules: await db.getTable<FinanceCategorizationRule>('financeCategorizationRules').getActive(uid) }),
+        financeNetWorthSnapshots: async () => ({ financeNetWorthSnapshots: await db.getTable<FinanceNetWorthSnapshot>('financeNetWorthSnapshots').getActive(uid) }),
+      }, tables);
+      if (uid === resolveRuntimeUserId()) set({ ...fields, isLoading: false });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : 'Failed to load finance data', isLoading: false });
       throw err;
@@ -135,26 +141,29 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   deleteCategory: async (id) => set({ categories: await softDeleteFinanceRecord('financeCategories', get().categories, id) }),
 
   createTransaction: async (data) => {
-    const date = data.date.slice(0, 10);
-    const row = await createFinanceRecord<FinanceTransaction>('financeTransactions', {
-      ...data,
-      date,
-      monthKey: date.slice(0, 7),
-      tags: data.tags ?? [],
-      isRecurring: Boolean(data.isRecurring),
-    });
-    set((s) => ({ transactions: [row, ...s.transactions] }));
+    const db = getControllersRuntime().db;
+    const { row, accounts } = await db.transaction(['financeTransactions', 'financeAccounts'], (tx) =>
+      insertFinanceTransaction(tx, data, resolveRuntimeUserId()));
+    set((s) => ({ transactions: [row, ...s.transactions], accounts: mergeAccounts(s.accounts, accounts) }));
     return row;
   },
-  splitTransactionWithFriend: (params) => splitTransactionWithFriendInStore(get, params),
+  splitTransactionWithFriend: (params) => splitTransactionWithFriendInStore(set, params),
   updateTransaction: async (id, patch) => {
-    const nextPatch = patch.date ? { ...patch, monthKey: patch.date.slice(0, 7) } : patch;
-    const { updated, nextList } = await updateFinanceRecord('financeTransactions', get().transactions, id, nextPatch);
-    set({ transactions: nextList });
-    return updated;
+    const result = await changeTransaction(id, patch);
+    if (!result) return undefined;
+    set((s) => ({
+      transactions: s.transactions.map((t) => t.id === id ? result.row : t),
+      accounts: mergeAccounts(s.accounts, result.accounts),
+    }));
+    return result.row;
   },
-  deleteTransaction: async (id) =>
-    set({ transactions: await softDeleteFinanceRecord('financeTransactions', get().transactions, id) }),
+  deleteTransaction: async (id) => {
+    const result = await changeTransaction(id, { deletedAt: new Date().toISOString() });
+    if (result) set((s) => ({
+      transactions: s.transactions.filter((t) => t.id !== id),
+      accounts: mergeAccounts(s.accounts, result.accounts),
+    }));
+  },
 
   upsertBudget: async (data) => {
     const existing = get().budgets.find((b) => b.monthKey === data.monthKey);

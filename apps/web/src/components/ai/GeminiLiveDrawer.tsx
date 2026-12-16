@@ -1,11 +1,10 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   GEMINI_LIVE_VOICES,
-  type GeminiLiveAuth,
+  createHabitFlowApiClient,
   type GeminiLiveVoice,
-  type LiveTokenResponse,
 } from '@habitflow/ai-contracts';
 import {
   useGeminiLiveController,
@@ -32,6 +31,7 @@ import { Button } from '@/components/ui/button';
 import { createWebLiveAudioBridge } from '@/lib/ai/web-live-audio';
 import { hydrateWebLiveStores, webLiveDomainStores } from '@/lib/ai/web-live-stores';
 
+const liveApi = createHabitFlowApiClient({ baseUrl: '', getAccessToken: async () => null });
 const BYOK_STORAGE_KEY = 'habitflow_web_gemini_live_key';
 
 export interface GeminiLiveDrawerProps {
@@ -114,43 +114,7 @@ export function GeminiLiveDrawer({ open, onOpenChange }: GeminiLiveDrawerProps) 
     setHasSavedByok(Boolean(stored));
   }, []);
 
-  useEffect(() => {
-    if (open) hydrateWebLiveStores();
-  }, [open]);
-
   const audioBridge = useMemo(() => createWebLiveAudioBridge(), []);
-
-  const resolveAuth = useCallback(async (): Promise<{
-    auth: GeminiLiveAuth;
-    model?: string;
-  }> => {
-    const storedKey = readStoredByokKey();
-    if (storedKey) {
-      return { auth: { kind: 'apiKey', apiKey: storedKey } };
-    }
-
-    const res = await fetch('/api/ai/live-token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-
-    if (!res.ok) {
-      const errBody = (await res.json().catch(() => null)) as {
-        error?: string;
-      } | null;
-      throw new Error(
-        errBody?.error ||
-          'Unable to start live voice session. Sign in or add a Gemini API key.'
-      );
-    }
-
-    const data = (await res.json()) as LiveTokenResponse;
-    return {
-      auth: { kind: 'ephemeralToken', token: data.token },
-      model: data.model,
-    };
-  }, []);
 
   const {
     status,
@@ -166,7 +130,8 @@ export function GeminiLiveDrawer({ open, onOpenChange }: GeminiLiveDrawerProps) 
     sendText,
     undoAction,
   } = useGeminiLiveController({
-    resolveAuth,
+    credentials: { readKey: readStoredByokKey, createToken: liveApi.createLiveToken },
+    hydrate: hydrateWebLiveStores,
     audioBridge,
     stores: webLiveDomainStores,
   });

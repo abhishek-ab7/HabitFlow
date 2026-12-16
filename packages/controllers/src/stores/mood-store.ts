@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { generateUuid, getIstIsoDate, getNowIso, type MoodLog, type MoodType } from '@habitflow/core';
-import { getControllersRuntime, notifyRuntimeSync, resolveRuntimeUserId } from '../runtime';
+import { getControllersRuntime, resolveRuntimeUserId } from '../runtime';
 
 export interface MoodState {
   moodLogs: MoodLog[];
@@ -49,7 +49,6 @@ export const useMoodStore = create<MoodState>((set, get) => ({
       set((state) => ({
         moodLogs: state.moodLogs.map((m) => (m.id === existing.id ? updated : m)),
       }));
-      notifyRuntimeSync('all');
       return updated;
     }
 
@@ -65,7 +64,6 @@ export const useMoodStore = create<MoodState>((set, get) => ({
     set((state) => ({
       moodLogs: [created, ...state.moodLogs].sort((a, b) => b.date.localeCompare(a.date)),
     }));
-    notifyRuntimeSync('all');
     return created;
   },
 

@@ -1,3 +1,5 @@
+import { serializeDatabaseOperations } from './serialized-database';
+import { isActiveRow, isDirtyRow } from './row-filters';
 import type {
   LocalDatabaseAdapter,
   StorageRecord,
@@ -55,6 +57,14 @@ function createMemoryTableAdapter(
 
     async getAll(): Promise<StorageRecord[]> {
       return Array.from(store.values(), (record) => cloneValue(record));
+    },
+
+    async getActive(userId, options) {
+      return Array.from(store.values()).filter((row) => isActiveRow(row, userId, options?.includeUnowned)).map(cloneValue);
+    },
+
+    async getDirty(userId, includeUnmarked) {
+      return Array.from(store.values()).filter((row) => isDirtyRow(row, userId, includeUnmarked)).map(cloneValue);
     },
 
     async whereEquals(field, value): Promise<StorageRecord[]> {
@@ -189,14 +199,14 @@ export function createMemoryDatabaseAdapter(): LocalDatabaseAdapter {
     tables[name] = createMemoryTableAdapter(name, store);
   }
 
-  return {
+  return serializeDatabaseOperations({
     ...tables,
 
     getTable<T extends { id: string } = StorageRecord>(name: SyncTableName): TableAdapter<T> {
       return tables[name] as unknown as TableAdapter<T>;
     },
 
-    async transaction<R>(tableNames: readonly SyncTableName[], fn: () => Promise<R>): Promise<R> {
+    async transaction<R>(tableNames: readonly SyncTableName[], fn: (tx: LocalDatabaseAdapter) => Promise<R>): Promise<R> {
       const snapshots = new Map<SyncTableName, Map<string, StorageRecord>>();
       for (const name of tableNames) {
         const store = stores.get(name);
@@ -210,7 +220,7 @@ export function createMemoryDatabaseAdapter(): LocalDatabaseAdapter {
       }
 
       try {
-        return await fn();
+        return await fn(this);
       } catch (error) {
         for (const [name, snapshot] of snapshots.entries()) {
           const store = stores.get(name);
@@ -230,5 +240,5 @@ export function createMemoryDatabaseAdapter(): LocalDatabaseAdapter {
         store.clear();
       }
     },
-  };
+  });
 }

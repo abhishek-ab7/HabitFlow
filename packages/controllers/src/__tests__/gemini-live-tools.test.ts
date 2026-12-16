@@ -1,3 +1,5 @@
+import type { WebSocketLike } from '@habitflow/ai-contracts';
+import { LiveCoachSession } from '../hooks/live-coach-session';
 import { describe, expect, it, vi } from 'vitest';
 import type { CreditCardStatement, DebtRecord, FinanceAccount, FinanceRecurringBill } from '@habitflow/core';
 import { executeGeminiLiveToolCall, type LiveDomainStoresAdapter } from '../hooks/gemini-live-tools';
@@ -75,13 +77,13 @@ function createMockStores(): LiveDomainStoresAdapter {
 
   return {
     getHabitsSnapshot: () => ({
-      habits: [{ id: 'h-1', name: 'Meditate', archived: false, currentStreak: 4 }],
+      habits: [{ id: 'h-1', name: 'Meditate', archived: false, userId: 'u1', category: 'health', targetDaysPerWeek: 7, createdAt: '2026-01-01', order: 0 }],
       completions: [],
       toggleHabit: vi.fn(async () => undefined),
     }),
     getFinanceSnapshot: () => ({
       accounts: [sliceAccount],
-      categories: [{ id: 'cat-1', name: 'Utilities', type: 'expense' }],
+      categories: [{ id: 'cat-1', name: 'Utilities', type: 'expense', userId: 'u1', slug: 'utilities', icon: '', color: '', monthlyBudgetLimit: 0, subcategories: [], order: 0, isSystem: false, archived: false, createdAt: '', updatedAt: '' }],
       transactions: [
         {
           id: 'tx-slice-1',
@@ -197,5 +199,71 @@ describe('gemini-live-tools (full app read + action access)', () => {
     });
     expect(taskRes.response).toMatchObject({ ok: true, title: 'Pay Slice bill' });
     expect(recordUndo).toHaveBeenCalledWith('Task done: Pay Slice bill', 'task', expect.any(Function));
+  });
+});
+
+describe('Live Coach session', () => {
+  function socket(): WebSocketLike {
+    return { readyState: 1, onopen: null, onmessage: null, onclose: null, onerror: null, send: vi.fn(), close: vi.fn() };
+  }
+
+  it('hydrates before connecting, ignores stale sockets and journals a retried write once', async () => {
+    const stores = createMockStores();
+    const fit = stores.getFitnessSnapshot();
+    const addWater = vi.fn(async (_ml: number, _date: string) => {});
+    stores.getFitnessSnapshot = () => ({ ...fit, addWater });
+    const audioBridge = { startCapture: vi.fn(async () => {}), stopCapture: vi.fn(async () => {}),
+      flushPlayback: vi.fn(), playPcmChunk: vi.fn() };
+    const first = socket(), second = socket();
+    const socketFactory = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
+    const createToken = vi.fn();
+    const hydrate = vi.fn(async () => {});
+    const session = new LiveCoachSession(() => ({
+      credentials: { readKey: () => 'local-key', createToken }, socketFactory, stores, audioBridge, hydrate,
+    }));
+    await session.connect();
+    first.onmessage?.({ data: { setupComplete: {} } });
+    expect(session.snapshot().status).toBe('listening');
+    expect(audioBridge.startCapture).toHaveBeenCalledOnce();
+    const call = { id: 'w1', name: 'log_water', args: { ml: 200 } };
+    first.onmessage?.({ data: { toolCall: { functionCalls: [call, call] } } });
+    await vi.waitFor(() => expect(first.send).toHaveBeenCalled());
+    expect(addWater).toHaveBeenCalledTimes(1);
+    const [entry] = session.snapshot().actionLog;
+    addWater.mockRejectedValueOnce(new Error('Storage busy'));
+    await session.undoAction(entry.id);
+    expect(session.snapshot().actionLog[0].undone).toBe(false);
+    await Promise.all([session.undoAction(entry.id), session.undoAction(entry.id)]);
+    expect(session.snapshot().actionLog[0].undone).toBe(true);
+    expect(addWater.mock.calls[2]).toEqual([-200, addWater.mock.calls[0][1]]);
+    await session.disconnect();
+    await session.connect();
+    first.onclose?.({ code: 1006 });
+    first.onmessage?.({ data: { setupComplete: {} } });
+    expect(session.snapshot().status).toBe('connecting');
+    second.onmessage?.({ data: { setupComplete: {} } });
+    expect(session.snapshot().status).toBe('listening');
+    expect(createToken).not.toHaveBeenCalled();
+    expect(hydrate).toHaveBeenCalledTimes(2);
+    await session.disconnect();
+  });
+
+  it('does not open a socket when disconnected while waiting for credentials', async () => {
+    let release!: () => void;
+    const credentialWait = new Promise<void>(resolve => { release = resolve; });
+    const socketFactory = vi.fn(socket);
+    const session = new LiveCoachSession(() => ({
+      credentials: { readKey: () => null, createToken: async () => {
+        await credentialWait;
+        return { token: 'short-lived', model: 'm', expiresAt: 'later' };
+      } },
+      socketFactory, stores: createMockStores(),
+    }));
+    const connecting = session.connect();
+    await session.disconnect();
+    release();
+    await connecting;
+    expect(session.snapshot().status).toBe('idle');
+    expect(socketFactory).not.toHaveBeenCalled();
   });
 });

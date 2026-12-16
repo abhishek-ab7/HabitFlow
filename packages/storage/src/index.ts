@@ -1,7 +1,10 @@
+export const ACTIVE_USER_KV_KEY = 'habitflow_active_user_id';
 export const PACKAGE_NAME = '@habitflow/storage' as const;
 
 export {
   SYNC_TABLE_NAMES,
+  FINANCE_TABLE_NAMES,
+  FITNESS_TABLES,
   DEXIE_TO_SUPABASE_TABLE,
   SUPABASE_TO_DEXIE_TABLE,
   type SyncTableName,
@@ -30,3 +33,5 @@ export {
   type DexieLikeWhereClause,
   type DexieLikeCollection,
 } from './dexie-adapter';
+
+export { serializeDatabaseOperations } from './serialized-database';

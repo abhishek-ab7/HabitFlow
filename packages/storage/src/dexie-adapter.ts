@@ -1,3 +1,4 @@
+import { isActiveRow, isDirtyRow } from './row-filters';
 import type {
   LocalDatabaseAdapter,
   StorageRecord,
@@ -83,6 +84,15 @@ function createDexieTableAdapter(table: DexieLikeTable): TableAdapter<StorageRec
 
     async getAll(): Promise<StorageRecord[]> {
       return table.toArray();
+    },
+
+    async getActive(userId, options) {
+      return table.filter((row) => isActiveRow(row, userId, options?.includeUnowned)).toArray();
+    },
+
+    async getDirty(userId, includeUnmarked) {
+      const owned = await this.whereEquals('userId', userId);
+      return owned.filter((row) => isDirtyRow(row, userId, includeUnmarked));
     },
 
     async whereEquals(field, value): Promise<StorageRecord[]> {
@@ -196,9 +206,9 @@ export function createDexieDatabaseAdapter(dexieDb: any): LocalDatabaseAdapter {
       return tables[name] as unknown as TableAdapter<T>;
     },
 
-    async transaction<R>(tableNames: readonly SyncTableName[], fn: () => Promise<R>): Promise<R> {
+    async transaction<R>(tableNames: readonly SyncTableName[], fn: (tx: LocalDatabaseAdapter) => Promise<R>): Promise<R> {
       const dexieTables = tableNames.map((name) => db.table(name));
-      return db.transaction('rw', dexieTables, fn);
+      return db.transaction('rw', dexieTables, async () => fn(this));
     },
 
     async clearAll(): Promise<void> {

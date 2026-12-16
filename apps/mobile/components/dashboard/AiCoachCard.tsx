@@ -50,10 +50,10 @@ function writeCachedBriefing(todayIso: string, briefing: CoachSwarmOutput): void
       briefing,
       cachedAt: new Date().toISOString(),
     };
-    void getControllersRuntime().kv.setItem(
+    void Promise.resolve(getControllersRuntime().kv.setItem(
       `${COACH_CACHE_KEY_PREFIX}${todayIso}`,
       JSON.stringify(payload)
-    );
+    )).catch(() => undefined);
   } catch {
     // Cache write failures are non-fatal
   }

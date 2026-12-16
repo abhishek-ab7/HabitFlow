@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { DEXIE_TO_SUPABASE_TABLE, type SupabaseTableName } from '@habitflow/storage';
+import { DEXIE_TO_SUPABASE_TABLE, SUPABASE_TO_DEXIE_TABLE, FINANCE_TABLE_NAMES, FITNESS_TABLES, type SupabaseTableName, type SyncTableName } from '@habitflow/storage';
 import {
   CompletionsSyncEngine,
   GoalsSyncEngine,
@@ -25,7 +25,7 @@ import {
 } from './types';
 
 const DEFAULT_REALTIME_DEBOUNCE_MS = 1000;
-const DEFAULT_DOMAIN_TRIGGER_DEBOUNCE_MS = 400;
+const DEFAULT_DOMAIN_TRIGGER_DEBOUNCE_MS = 500;
 const DEFAULT_RESUME_COOLDOWN_MS = 60_000;
 
 function formatSyncFailureMessage(report: SyncReport): string {
@@ -99,10 +99,17 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
   let realtimeChannel: any = null;
   let authSubscription: { unsubscribe: () => void } | null = null;
   let realtimeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  let financeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  let fitnessDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-
+  let mutationTimer: ReturnType<typeof setTimeout> | null = null;
   const pendingRealtimeTables = new Set<SupabaseTableName>();
+  const pendingDeletes = new Map<SyncTableName, Set<string>>();
+  const pendingMutations = new Set<SyncTableName>();
+  let tail: Promise<unknown> = Promise.resolve();
+
+  function serialize<T>(work: () => Promise<T>): Promise<T> {
+    const result = tail.then(work);
+    tail = result.catch(() => {});
+    return result;
+  }
   const statusListeners = new Set<(status: SyncStatus) => void>();
   if (config.onStatusChange) statusListeners.add(config.onStatusChange);
 
@@ -123,30 +130,71 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
     }
   }
 
-  function scheduleRealtimeSync(table: SupabaseTableName): void {
+  async function syncTables(
+    tables: readonly SyncTableName[], realtime: boolean,
+    deletes: ReadonlyMap<SyncTableName, ReadonlySet<string>> = new Map()
+  ): Promise<void> {
+    await authReady;
+    const owner = userId;
+    if (!owner || disposed || !online || !tables.length) return;
+    await serialize(async () => {
+      if (owner !== userId || disposed || !online) return;
+      const removed: SyncTableName[] = [];
+      for (const [table, ids] of deletes) {
+        const changed = await db.transaction([table], async (tx) => {
+          const records = tx.getTable(table);
+          let count = 0;
+          for (const id of ids) {
+            const row = await records.get(id);
+            if (row?.userId === owner && !row.isDirty) {
+              await records.delete(id);
+              count++;
+            }
+          }
+          return count;
+        });
+        if (changed) removed.push(table);
+      }
+      const selected = new Set(tables);
+      const synchronizers: ISynchronizer[] = [];
+      for (const [local, remote] of Object.entries(DEXIE_TO_SUPABASE_TABLE)) {
+        if (!selected.has(local as SyncTableName)) continue;
+        const sync = tableToSynchronizer[remote];
+        if (sync !== financeSync && sync !== fitnessSync) synchronizers.push(sync);
+      }
+      for (const [sync, names] of [[financeSync, FINANCE_TABLE_NAMES], [fitnessSync, FITNESS_TABLES]] as const) {
+        const subset = names.filter((t) => selected.has(t));
+        if (subset.length) synchronizers.push({ domainName: sync.domainName, sync: (uid) => sync.sync(uid, subset) });
+      }
+      const report = await new SyncCoordinator(synchronizers, { logger }).syncAll(owner);
+      if (disposed || owner !== userId) return;
+      if (removed.length) report.changedTables = [...new Set([...removed, ...(report.changedTables ?? [])])];
+      await config.onSyncComplete?.(report);
+      if (realtime) await config.onRealtimeTablesSynced?.(tables.map((t) => DEXIE_TO_SUPABASE_TABLE[t]));
+      if (report.globalStatus === 'healthy') {
+        notifyStatus({ type: 'success', message: 'Data updated', syncedAt: new Date() });
+      } else {
+        notifyStatus({ type: 'error', message: formatSyncFailureMessage(report), retryable: true });
+      }
+    });
+  }
+
+  function scheduleRealtimeSync(table: SupabaseTableName, deletedId?: string): void {
     if (disposed) return;
     pendingRealtimeTables.add(table);
+    if (deletedId) {
+      const local = SUPABASE_TO_DEXIE_TABLE[table];
+      const ids = pendingDeletes.get(local) ?? new Set<string>();
+      ids.add(deletedId);
+      pendingDeletes.set(local, ids);
+    }
     if (realtimeDebounceTimer) clearTimeout(realtimeDebounceTimer);
-
-    realtimeDebounceTimer = setTimeout(async () => {
-      if (disposed || !userId || !online) return;
-      const tables = Array.from(pendingRealtimeTables);
+    realtimeDebounceTimer = setTimeout(() => {
+      const tables = Array.from(pendingRealtimeTables, (name) => SUPABASE_TO_DEXIE_TABLE[name]);
       pendingRealtimeTables.clear();
-
-      const ran = new Set<ISynchronizer>();
-      for (const tbl of tables) {
-        const synchronizer = tableToSynchronizer[tbl];
-        if (!synchronizer || ran.has(synchronizer)) continue;
-        ran.add(synchronizer);
-        try {
-          await synchronizer.sync(userId);
-        } catch (err) {
-          logger.error(`[SyncEngine] Realtime sync failed for ${tbl}`, err);
-        }
-      }
-
-      if (config.onRealtimeTablesSynced) await config.onRealtimeTablesSynced(tables);
-      notifyStatus({ type: 'success', message: 'Data updated', syncedAt: new Date() });
+      const deletes = new Map(pendingDeletes);
+      pendingDeletes.clear();
+      void syncTables(tables, true, deletes).catch((err) => logger.error('[SyncEngine] Realtime sync failed', err));
     }, realtimeDebounceMs);
   }
 
@@ -159,7 +207,11 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
       channel = channel.on(
         'postgres_changes',
         { event: '*', schema: 'public', table, filter },
-        () => scheduleRealtimeSync(table)
+        (payload?: { eventType?: string; old?: { id?: string } }) => {
+          if (filter === `user_id=eq.${userId}`) {
+            scheduleRealtimeSync(table, payload?.eventType === 'DELETE' ? payload.old?.id : undefined);
+          }
+        }
       );
     }
 
@@ -170,12 +222,15 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
 
   function handleUserChange(nextUserId: string | null): void {
     if (nextUserId === userId) return;
+    cleanupRealtime();
+    pendingRealtimeTables.clear();
+    pendingDeletes.clear();
+    pendingMutations.clear();
     userId = nextUserId;
     if (userId) {
       setupRealtime();
-      void syncAll();
+      void tail.then(() => syncAll());
     } else {
-      cleanupRealtime();
       void outbox.clear();
     }
   }
@@ -225,22 +280,24 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
     void syncAll();
   });
 
-  async function runSyncCycle(): Promise<SyncReport | null> {
+  async function runSyncCycle(owner: string): Promise<SyncReport | null> {
+    if (disposed || owner !== userId || !online) return null;
     syncing = true;
     notifyStatus({ type: 'syncing', message: 'Starting sync...', progress: 0 });
 
     try {
-      await outbox.flush(userId, online);
+      await outbox.flush(owner, online);
 
       const coordinator = new SyncCoordinator(
         [...createCoreSynchronizers(deps), financeSync, fitnessSync],
         { logger }
       );
-      const report = await coordinator.syncAll(userId);
+      const report = await coordinator.syncAll(owner);
+      if (disposed || owner !== userId) return null;
       const syncedAt = new Date();
 
       await kv.setItem(`habit_sync_last_at_${userId}`, syncedAt.toISOString());
-      config.onSyncComplete?.(report);
+      await config.onSyncComplete?.(report);
 
       if (report.globalStatus === 'failed') {
         notifyStatus({
@@ -262,7 +319,6 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
       return null;
     } finally {
       syncing = false;
-      inFlightSync = null;
     }
   }
 
@@ -274,7 +330,8 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
       return null;
     }
     if (inFlightSync) return inFlightSync;
-    inFlightSync = runSyncCycle();
+    const owner = userId;
+    inFlightSync = serialize(() => runSyncCycle(owner)).finally(() => { inFlightSync = null; });
     return inFlightSync;
   }
 
@@ -287,39 +344,21 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
     }
   }
 
-  function triggerFinanceSync(): void {
+  function triggerTables(tables: readonly SyncTableName[]): void {
     if (disposed) return;
-    if (financeDebounceTimer) clearTimeout(financeDebounceTimer);
-    financeDebounceTimer = setTimeout(async () => {
-      await authReady;
-      if (disposed || !userId || !online) return;
-      try {
-        await financeSync.sync(userId);
-      } catch (err) {
-        logger.warn('[SyncEngine] triggerFinanceSync failed', err);
-      }
-    }, domainTriggerDebounceMs);
-  }
-
-  function triggerFitnessSync(): void {
-    if (disposed) return;
-    if (fitnessDebounceTimer) clearTimeout(fitnessDebounceTimer);
-    fitnessDebounceTimer = setTimeout(async () => {
-      await authReady;
-      if (disposed || !userId || !online) return;
-      try {
-        await fitnessSync.sync(userId);
-      } catch (err) {
-        logger.warn('[SyncEngine] triggerFitnessSync failed', err);
-      }
+    for (const table of tables) pendingMutations.add(table);
+    if (mutationTimer) clearTimeout(mutationTimer);
+    mutationTimer = setTimeout(() => {
+      const batch = [...pendingMutations];
+      pendingMutations.clear();
+      void syncTables(batch, false).catch((err) => logger.error('[SyncEngine] Mutation sync failed', err));
     }, domainTriggerDebounceMs);
   }
 
   function dispose(): void {
     disposed = true;
     if (realtimeDebounceTimer) clearTimeout(realtimeDebounceTimer);
-    if (financeDebounceTimer) clearTimeout(financeDebounceTimer);
-    if (fitnessDebounceTimer) clearTimeout(fitnessDebounceTimer);
+    if (mutationTimer) clearTimeout(mutationTimer);
     cleanupRealtime();
     authSubscription?.unsubscribe();
     authSubscription = null;
@@ -339,8 +378,9 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
     queueOperation,
     processPendingOperations: () => outbox.flush(userId, online),
     syncAll,
-    triggerFinanceSync,
-    triggerFitnessSync,
+    triggerTables,
+    triggerFinanceSync: () => triggerTables(FINANCE_TABLE_NAMES),
+    triggerFitnessSync: () => triggerTables(FITNESS_TABLES),
     onSyncStatusChange: (cb) => {
       statusListeners.add(cb);
       return () => {

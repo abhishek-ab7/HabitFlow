@@ -137,5 +137,25 @@ export function makeMcpSupabaseFake(tableStore: Map<string, any[]>) {
     return builder;
   };
 
-  return { from: (tableName: string) => createBuilder(tableName) };
+  function rpc(name: string, p: Record<string, any>) {
+    const names = p.p_names.map((n: string) => n.trim().toLowerCase());
+    const debts = (tableStore.get('debt_records') ?? []).filter(d =>
+      d.user_id === p.p_user && d.status === 'active' && !d.deleted_at && names.includes(d.person_name.trim().toLowerCase()));
+    if (name === 'friend_split_debts') return { data: debts, error: null };
+    if (name !== 'commit_friend_split') throw new Error(`Unknown fake RPC ${name}`);
+    const original = (tableStore.get('finance_transactions') ?? []).find(t => t.id === p.p_original_id && t.user_id === p.p_user);
+    if (!original || original.split_group_id || original.generation_counter !== p.p_generation ||
+        JSON.stringify(debts) !== JSON.stringify(p.p_expected_debts)) {
+      return { error: { message: 'Split snapshot changed.' } };
+    }
+    for (const [table, writes] of [
+      ['debt_records', p.p_debts], ['debt_installments', p.p_installments], ['finance_transactions', p.p_transactions],
+    ] as const) {
+      const ids = new Set(writes.map((row: { id: string }) => row.id));
+      tableStore.set(table, [...(tableStore.get(table) ?? []).filter(row => !ids.has(row.id)), ...writes]);
+    }
+    return { error: null };
+  }
+
+  return { from: (tableName: string) => createBuilder(tableName), rpc };
 }

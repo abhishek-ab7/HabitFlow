@@ -1,3 +1,4 @@
+import type { SqliteQueryDriver } from './driver';
 import { SYNC_TABLE_NAMES } from '@habitflow/storage';
 import { TABLE_SQL_SPECS, type SqlColumnKind, type TableSqlSpec } from './table-metadata';
 
@@ -61,14 +62,16 @@ CREATE TABLE IF NOT EXISTS "_kv_meta" (
  * Runs idempotent SQLite PRAGMAs, table DDL, and index DDL for all 27 synced
  * HabitFlow tables plus `_sync_outbox` and `_kv_meta`.
  */
-export function runSqliteMigrations(exec: (sql: string) => void): void {
-  exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF;');
-
-  const ddlBlocks: string[] = [];
-  for (const tableName of SYNC_TABLE_NAMES) {
-    ddlBlocks.push(buildTableDdl(TABLE_SQL_SPECS[tableName]));
+export function runSqliteMigrations(driver: SqliteQueryDriver): void {
+  driver.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF;');
+  if ((driver.get<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0) >= 1) return;
+  driver.exec('BEGIN IMMEDIATE');
+  try {
+    const ddl = SYNC_TABLE_NAMES.map((name) => buildTableDdl(TABLE_SQL_SPECS[name]));
+    driver.exec([...ddl, META_TABLES_DDL, 'PRAGMA user_version = 1;'].join('\n'));
+    driver.exec('COMMIT');
+  } catch (error) {
+    driver.exec('ROLLBACK');
+    throw error;
   }
-  ddlBlocks.push(META_TABLES_DDL);
-
-  exec(ddlBlocks.join('\n\n'));
 }

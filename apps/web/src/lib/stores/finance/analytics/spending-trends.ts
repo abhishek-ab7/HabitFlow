@@ -1,4 +1,5 @@
 import type { FinanceBudget, FinanceCategory, FinanceTransaction } from '@/lib/types';
+import { isCountedInPersonalSpend } from '@/lib/finance/transaction-classification';
 import { getPreviousMonthKey, type FinanceStore, type SixMonthTrendPoint } from '../helpers';
 
 interface PeriodQuery {
@@ -9,7 +10,7 @@ interface PeriodQuery {
 }
 
 function matchesPeriodExpense(tx: FinanceTransaction, query: PeriodQuery): boolean {
-  if (tx.deletedAt || tx.type !== 'expense') return false;
+  if (!isCountedInPersonalSpend(tx)) return false;
   const periodOk = query.exactMatch
     ? tx.monthKey === query.periodKey
     : tx.monthKey.startsWith(query.periodKey);

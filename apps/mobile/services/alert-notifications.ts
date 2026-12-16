@@ -16,7 +16,7 @@ import {
   type Task,
   type UnifiedAdvanceAlert,
 } from '@habitflow/core';
-import type { LocalDatabaseAdapter, StorageRecord } from '@habitflow/storage';
+import type { LocalDatabaseAdapter } from '@habitflow/storage';
 
 export const BIOMETRIC_LOCK_KV_KEY = 'habitflow_finance_biometric_lock';
 export const ALERTS_ENABLED_KV_KEY = 'habitflow_smart_alerts_enabled';
@@ -92,15 +92,6 @@ async function getDefaultNotifications(): Promise<AlertNotificationsAdapter | nu
   } catch {
     return null;
   }
-}
-
-function filterActiveRecords<T>(rows: StorageRecord[], userId?: string | null): T[] {
-  return rows.filter((row) => {
-    if (row.deletedAt) return false;
-    if (!userId) return true;
-    const owner = (row.userId ?? row.user_id) as string | undefined;
-    return !owner || owner === userId;
-  }) as unknown as T[];
 }
 
 function isHighSignalAlert(alert: UnifiedAdvanceAlert): boolean {
@@ -212,38 +203,39 @@ export async function runAndroidAlertScan({
   notificationsImpl,
 }: RunAndroidAlertScanParams): Promise<RunAndroidAlertScanResult> {
   const resolvedToday = todayIso || getLocalIsoDate();
+  const ownership = { includeUnowned: true };
   const [
     ccRows, accRows, emiRows, comRows, billRows, txRows,
     taskRows, supInvRows, supLogRows, catRows, habitRows, compRows,
   ] = await Promise.all([
-    db.creditCardStatements.getAll(),
-    db.financeAccounts.getAll(),
-    db.emiTrackers.getAll(),
-    db.monthlyCommitments.getAll(),
-    db.financeRecurringBills.getAll(),
-    db.financeTransactions.getAll(),
-    db.tasks.getAll(),
-    fitnessEnabled ? db.supplementInventory.getAll() : Promise.resolve([]),
-    fitnessEnabled ? db.supplementLogs.getAll() : Promise.resolve([]),
-    db.financeCategories.getAll(),
-    db.habits.getAll(),
-    db.completions.getAll(),
+    db.getTable<CreditCardStatement>('creditCardStatements').getActive(userId, ownership),
+    db.getTable<FinanceAccount>('financeAccounts').getActive(userId, ownership),
+    db.getTable<EmiTracker>('emiTrackers').getActive(userId, ownership),
+    db.getTable<MonthlyCommitment>('monthlyCommitments').getActive(userId, ownership),
+    db.getTable<FinanceRecurringBill>('financeRecurringBills').getActive(userId, ownership),
+    db.getTable<FinanceTransaction>('financeTransactions').getActive(userId, ownership),
+    db.getTable<Task>('tasks').getActive(userId, ownership),
+    fitnessEnabled ? db.getTable<SupplementInventory>('supplementInventory').getActive(userId, ownership) : Promise.resolve([]),
+    fitnessEnabled ? db.getTable<SupplementLog>('supplementLogs').getActive(userId, ownership) : Promise.resolve([]),
+    db.getTable<FinanceCategory>('financeCategories').getActive(userId, ownership),
+    db.getTable<Habit>('habits').getActive(userId, ownership),
+    db.getTable<HabitCompletion>('completions').getActive(userId, ownership),
   ]);
 
   const alerts = computeUnified3DayAlerts({
     todayIso: resolvedToday,
-    creditCardStatements: filterActiveRecords<CreditCardStatement>(ccRows, userId),
-    accounts: filterActiveRecords<FinanceAccount>(accRows, userId),
-    emiTrackers: filterActiveRecords<EmiTracker>(emiRows, userId),
-    commitments: filterActiveRecords<MonthlyCommitment>(comRows, userId),
-    recurringBills: filterActiveRecords<FinanceRecurringBill>(billRows, userId),
-    transactions: filterActiveRecords<FinanceTransaction>(txRows, userId),
-    tasks: filterActiveRecords<Task>(taskRows, userId),
-    supplementInventory: filterActiveRecords<SupplementInventory>(supInvRows, userId),
-    supplementLogs: filterActiveRecords<SupplementLog>(supLogRows, userId),
-    categories: filterActiveRecords<FinanceCategory>(catRows, userId),
-    habits: filterActiveRecords<Habit>(habitRows, userId),
-    habitCompletions: filterActiveRecords<HabitCompletion>(compRows, userId),
+    creditCardStatements: ccRows,
+    accounts: accRows,
+    emiTrackers: emiRows,
+    commitments: comRows,
+    recurringBills: billRows,
+    transactions: txRows,
+    tasks: taskRows,
+    supplementInventory: supInvRows,
+    supplementLogs: supLogRows,
+    categories: catRows,
+    habits: habitRows,
+    habitCompletions: compRows,
   });
 
   const api = notificationsImpl ?? (await getDefaultNotifications());

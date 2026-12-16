@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryDatabaseAdapter } from '@habitflow/storage';
 import {
   FinanceSyncEngine,
@@ -338,4 +338,50 @@ describe('@habitflow/sync-engine', () => {
     client.from = originalFrom;
     engine.dispose();
   });
+  it('keeps a local tombstone across failed pushes and removes it only after the owned remote delete succeeds', async () => {
+    const db = createMemoryDatabaseAdapter();
+    const { client, getRows } = createMockSupabase();
+    getRows('habits').push({ id: 'gone', user_id: USER_ID }, { id: 'gone', user_id: 'other' });
+    await db.habits.add({ id: 'gone', userId: USER_ID, deletedAt: new Date().toISOString() });
+    const sync = new HabitsSyncEngine({ db, supabase: client });
+    const failOnce = vi.spyOn(client, 'from').mockImplementationOnce(() => { throw new Error('Network interrupted'); });
+    await expect(sync.sync(USER_ID)).rejects.toThrow('Network interrupted');
+    expect(await db.habits.getDirty(USER_ID)).toHaveLength(1);
+    expect(await db.habits.getActive(USER_ID)).toHaveLength(0);
+    failOnce.mockRestore();
+    await sync.sync(USER_ID);
+    expect(await db.habits.get('gone')).toBeUndefined();
+    expect(getRows('habits')).toEqual([{ id: 'gone', user_id: 'other' }]);
+  });
+
+  it('coalesces mutation and realtime requests to their selected tables and publishes completed pulls', async () => {
+    const db = createMemoryDatabaseAdapter();
+    const { client, getRows, realtimeHandlers } = createMockSupabase({ userId: USER_ID });
+    const from = vi.spyOn(client, 'from');
+    const onSyncComplete = vi.fn();
+    const engine = createSyncEngine({ db, kv: createMemoryKv(), network: createMockNetwork(), supabase: client,
+      domainTriggerDebounceMs: 5, realtimeDebounceMs: 5, onSyncComplete });
+    try {
+      await engine.authReady;
+      engine.triggerTables(['financeTransactions']);
+      engine.triggerTables(['financeAccounts', 'financeTransactions']);
+      await vi.waitFor(() => expect(onSyncComplete).toHaveBeenCalledTimes(1));
+      expect(from.mock.calls.map(([table]) => table).sort()).toEqual(['finance_accounts', 'finance_transactions']);
+      from.mockClear();
+      getRows('finance_accounts').push({ id: 'new', user_id: USER_ID, name: 'Savings', balance: 100 });
+      realtimeHandlers.find((h) => h.table === 'finance_accounts')!.cb();
+      await vi.waitFor(() => expect(onSyncComplete).toHaveBeenCalledTimes(2));
+      expect(from.mock.calls.map(([table]) => table)).toEqual(['finance_accounts']);
+      expect(onSyncComplete.mock.lastCall?.[0].changedTables).toEqual(['financeAccounts']);
+      expect((await db.financeAccounts.get('new'))?.name).toBe('Savings');
+      getRows('finance_accounts').splice(0);
+      realtimeHandlers.find((h) => h.table === 'finance_accounts')!.cb({ eventType: 'DELETE', old: { id: 'new' } });
+      await vi.waitFor(() => expect(onSyncComplete).toHaveBeenCalledTimes(3));
+      expect(await db.financeAccounts.get('new')).toBeUndefined();
+      expect(onSyncComplete.mock.lastCall?.[0].changedTables).toEqual(['financeAccounts']);
+    } finally {
+      engine.dispose();
+    }
+  });
+
 });

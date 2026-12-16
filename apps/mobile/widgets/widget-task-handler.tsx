@@ -1,3 +1,4 @@
+import { ACTIVE_USER_KV_KEY } from '@habitflow/storage';
 import React from 'react';
 import {
   registerWidgetTaskHandler,
@@ -24,14 +25,11 @@ export const TOGGLE_HABIT_CLICK_ACTION = 'TOGGLE_HABIT';
 export const QUICK_EXPENSE_CLICK_ACTION = 'QUICK_EXPENSE';
 
 async function withAndroidWidgetDb<T>(
-  fn: (handle: AndroidHabitFlowDbHandle) => Promise<T>
+  fn: (handle: AndroidHabitFlowDbHandle & { userId: string }) => Promise<T>
 ): Promise<T> {
   const handle = openAndroidHabitFlowDb();
-  try {
-    return await fn(handle);
-  } finally {
-    handle.close();
-  }
+  const userId = (await handle.kv.getItem(ACTIVE_USER_KV_KEY)) ?? 'local-user';
+  return fn({ ...handle, userId });
 }
 
 async function renderWidgetByName(
@@ -44,24 +42,24 @@ async function renderWidgetByName(
   }
 
   if (widgetName === HABITS_WIDGET_NAME) {
-    const snapshot = await withAndroidWidgetDb(({ db }) =>
-      getHabitsWidgetSnapshot({ db })
+    const snapshot = await withAndroidWidgetDb(({ db, userId }) =>
+      getHabitsWidgetSnapshot({ db, userId })
     );
     renderWidget(<HabitsWidget snapshot={snapshot} />);
     return;
   }
 
   if (widgetName === SAFE_SPEND_WIDGET_NAME) {
-    const snapshot = await withAndroidWidgetDb(({ db, kv }) =>
-      getSafeSpendWidgetSnapshot({ db, kv })
+    const snapshot = await withAndroidWidgetDb(({ db, kv, userId }) =>
+      getSafeSpendWidgetSnapshot({ db, kv, userId })
     );
     renderWidget(<SafeSpendWidget snapshot={snapshot} />);
     return;
   }
 
   if (widgetName === QUICK_EXPENSE_WIDGET_NAME) {
-    const snapshot = await withAndroidWidgetDb(({ db, kv }) =>
-      getSafeSpendWidgetSnapshot({ db, kv })
+    const snapshot = await withAndroidWidgetDb(({ db, kv, userId }) =>
+      getSafeSpendWidgetSnapshot({ db, kv, userId })
     );
     renderWidget(<QuickExpenseWidget snapshot={snapshot} />);
   }
@@ -84,10 +82,11 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps): Promise<
         typeof clickActionData?.amount === 'number' &&
         clickActionData.amount > 0
       ) {
-        const updatedSnapshot = await withAndroidWidgetDb(({ db, kv }) =>
+        const updatedSnapshot = await withAndroidWidgetDb(({ db, kv, userId }) =>
           handleWidgetQuickExpense({
             db,
             kv,
+            userId,
             amount: Number(clickActionData.amount),
             label: typeof clickActionData.label === 'string' ? clickActionData.label : undefined,
           })
@@ -106,8 +105,8 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps): Promise<
         clickActionData.habitId.length > 0
       ) {
         const habitId = clickActionData.habitId;
-        const updatedSnapshot = await withAndroidWidgetDb(({ db }) =>
-          handleWidgetHabitToggle({ db, habitId })
+        const updatedSnapshot = await withAndroidWidgetDb(({ db, userId }) =>
+          handleWidgetHabitToggle({ db, userId, habitId })
         );
         renderWidget(<HabitsWidget snapshot={updatedSnapshot} />);
         return;
@@ -117,10 +116,11 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps): Promise<
         typeof clickActionData?.amount === 'number' &&
         clickActionData.amount > 0
       ) {
-        const updatedSnapshot = await withAndroidWidgetDb(({ db, kv }) =>
+        const updatedSnapshot = await withAndroidWidgetDb(({ db, kv, userId }) =>
           handleWidgetQuickExpense({
             db,
             kv,
+            userId,
             amount: Number(clickActionData.amount),
             label: typeof clickActionData.label === 'string' ? clickActionData.label : undefined,
           })
