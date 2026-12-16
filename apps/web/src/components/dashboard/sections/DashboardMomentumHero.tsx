@@ -128,7 +128,11 @@ export function DashboardMomentumHero(params: {
   const colCls = bothHeroesVisible ? 'min-w-[90vw] sm:min-w-[520px] lg:min-w-0 snap-center lg:col-span-6' : 'col-span-1';
 
   return (
-    <section className={`${colCls} surface-hero p-5 sm:p-6 flex flex-col justify-between gap-4 tour-momentum-card`}>
+    <section
+      data-surface="hero"
+      data-domain="habits"
+      className={`${colCls} surface-hero p-5 sm:p-6 flex flex-col justify-between gap-4 tour-momentum-card`}
+    >
       <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5">
         <ProgressRing progress={todayScore.score} size={88} strokeWidth={8} className="shrink-0">
           <div className="flex flex-col items-center justify-center">

@@ -1,5 +1,6 @@
 /* ============================================
-   HABITFLOW DESIGN SYSTEM — "OBSIDIAN & MINT"
+   HABITFLOW DESIGN SYSTEM — 10 PALETTES & TOKENS
+   Synced 1:1 with @habitflow/ui-tokens
    ============================================ */
 
 @theme inline {
@@ -15,6 +16,16 @@
   --color-card-elevated: var(--card-elevated);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+
+  /* M3 Tonal Surface Container Ladder & Ambient Mesh */
+  --color-surface-lowest: var(--surface-lowest);
+  --color-surface-low: var(--surface-low);
+  --color-surface-container: var(--surface-container);
+  --color-surface-high: var(--surface-high);
+  --color-surface-highest: var(--surface-highest);
+  --color-mesh-primary: var(--mesh-primary);
+  --color-mesh-secondary: var(--mesh-secondary);
+  --color-domain-accent: var(--domain-accent, var(--primary));
 
   /* Brand & interactive tokens */
   --color-primary: var(--primary);
@@ -82,12 +93,11 @@
 }
 
 /* ============================================
-   LIGHT MODE — "ALABASTER CRISP" (Default Mint)
+   LIGHT MODE — BASE ("OBSIDIAN & MINT")
    ============================================ */
 :root {
   --radius: 0.75rem;
 
-  /* Surfaces */
   --background: oklch(0.985 0.002 240);
   --foreground: oklch(0.145 0.008 250);
   --card: oklch(1 0 0);
@@ -96,27 +106,30 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0.008 250);
 
-  /* Primary Brand — Refined Emerald-Teal (Mint) */
+  --surface-lowest: oklch(0.996 0.002 240);
+  --surface-low: oklch(0.976 0.004 240);
+  --surface-container: oklch(0.958 0.005 240);
+  --surface-high: oklch(0.942 0.007 240);
+  --surface-highest: oklch(0.922 0.009 240);
+  --mesh-primary: oklch(0.72 0.14 163);
+  --mesh-secondary: oklch(0.68 0.13 235);
+
   --primary: oklch(0.52 0.14 163);
   --primary-foreground: oklch(0.99 0.003 163);
 
-  /* Secondary & Muted */
   --secondary: oklch(0.955 0.004 240);
   --secondary-foreground: oklch(0.28 0.01 250);
   --muted: oklch(0.955 0.004 240);
   --muted-foreground: oklch(0.46 0.012 250);
 
-  /* Accent (hover / active subtle fill) */
   --accent: oklch(0.95 0.025 163);
   --accent-foreground: oklch(0.32 0.09 163);
 
-  /* Destructive & Hairline Borders */
   --destructive: oklch(0.57 0.21 24);
   --border: oklch(0.905 0.005 240);
   --input: oklch(0.905 0.005 240);
   --ring: oklch(0.52 0.14 163);
 
-  /* Semantic Status */
   --success: oklch(0.50 0.155 155);
   --success-foreground: oklch(0.99 0 0);
   --warning: oklch(0.55 0.155 64);
@@ -127,7 +140,6 @@
   --rest-foreground: oklch(0.99 0 0);
   --invest: oklch(0.54 0.19 285);
 
-  /* Habit Categories */
   --category-health: oklch(0.58 0.16 155);
   --category-work: oklch(0.55 0.14 245);
   --category-learning: oklch(0.68 0.16 75);
@@ -135,14 +147,12 @@
   --category-finance: oklch(0.52 0.14 163);
   --category-relationships: oklch(0.62 0.16 35);
 
-  /* Recharts Palette — crisp high-contrast tokens */
   --chart-1: oklch(0.54 0.16 163);
   --chart-2: oklch(0.58 0.16 248);
   --chart-3: oklch(0.72 0.16 75);
   --chart-4: oklch(0.56 0.19 285);
   --chart-5: oklch(0.60 0.20 18);
 
-  /* Sidebar */
   --sidebar: oklch(0.975 0.003 240);
   --sidebar-foreground: oklch(0.145 0.008 250);
   --sidebar-primary: oklch(0.52 0.14 163);
@@ -154,7 +164,7 @@
 }
 
 /* ============================================
-   DARK MODE — "OBSIDIAN" (Neutral Charcoal + Mint)
+   DARK MODE — BASE ("OBSIDIAN & MINT")
    ============================================ */
 .dark {
   --background: oklch(0.125 0.005 240);
@@ -165,27 +175,30 @@
   --popover: oklch(0.185 0.006 240);
   --popover-foreground: oklch(0.94 0.004 240);
 
-  /* Primary Brand — Luminous Mint (high contrast on Obsidian) */
+  --surface-lowest: oklch(0.112 0.005 240);
+  --surface-low: oklch(0.148 0.006 240);
+  --surface-container: oklch(0.175 0.007 240);
+  --surface-high: oklch(0.208 0.008 240);
+  --surface-highest: oklch(0.242 0.009 240);
+  --mesh-primary: oklch(0.62 0.15 163);
+  --mesh-secondary: oklch(0.56 0.14 235);
+
   --primary: oklch(0.73 0.145 163);
   --primary-foreground: oklch(0.13 0.025 163);
 
-  /* Secondary & Muted */
   --secondary: oklch(0.215 0.007 240);
   --secondary-foreground: oklch(0.88 0.005 240);
   --muted: oklch(0.205 0.007 240);
   --muted-foreground: oklch(0.64 0.008 240);
 
-  /* Accent */
   --accent: oklch(0.22 0.032 163);
   --accent-foreground: oklch(0.82 0.10 163);
 
-  /* Destructive & Hairline Borders */
   --destructive: oklch(0.65 0.20 22);
   --border: oklch(0.255 0.008 240);
   --input: oklch(0.255 0.008 240);
   --ring: oklch(0.73 0.145 163);
 
-  /* Semantic Status */
   --success: oklch(0.72 0.15 155);
   --success-foreground: oklch(0.14 0.03 155);
   --warning: oklch(0.78 0.15 75);
@@ -196,7 +209,6 @@
   --rest-foreground: oklch(0.14 0.02 215);
   --invest: oklch(0.70 0.17 285);
 
-  /* Habit Categories */
   --category-health: oklch(0.72 0.15 155);
   --category-work: oklch(0.69 0.14 245);
   --category-learning: oklch(0.78 0.15 78);
@@ -204,14 +216,12 @@
   --category-finance: oklch(0.73 0.145 163);
   --category-relationships: oklch(0.73 0.15 35);
 
-  /* Recharts Palette (Obsidian calibrated) */
   --chart-1: oklch(0.73 0.145 163);
   --chart-2: oklch(0.69 0.15 248);
   --chart-3: oklch(0.79 0.15 78);
   --chart-4: oklch(0.70 0.17 285);
   --chart-5: oklch(0.68 0.19 18);
 
-  /* Sidebar */
   --sidebar: oklch(0.145 0.005 240);
   --sidebar-foreground: oklch(0.94 0.004 240);
   --sidebar-primary: oklch(0.73 0.145 163);
@@ -223,10 +233,397 @@
 }
 
 /* ============================================
-   1. WARM STONE & FOREST
-   Tactile editorial paper (light) / Espresso-charcoal (dark) + Forest Green
+   1. GLACIER PRISM (Default Showcase for Liquid Glass)
    ============================================ */
-[data-theme="warm-stone-forest"] {
+:root[data-theme="glacier-prism"] {
+  --background: oklch(0.98 0.008 232);
+  --foreground: oklch(0.15 0.02 246);
+  --card: oklch(0.998 0.003 232);
+  --card-foreground: oklch(0.15 0.02 246);
+  --card-elevated: oklch(0.992 0.005 232);
+  --popover: oklch(0.998 0.003 232);
+  --popover-foreground: oklch(0.15 0.02 246);
+
+  --surface-lowest: oklch(0.996 0.004 232);
+  --surface-low: oklch(0.97 0.009 234);
+  --surface-container: oklch(0.95 0.012 234);
+  --surface-high: oklch(0.93 0.015 236);
+  --surface-highest: oklch(0.908 0.017 236);
+  --mesh-primary: oklch(0.72 0.15 238);
+  --mesh-secondary: oklch(0.74 0.11 196);
+
+  --primary: oklch(0.54 0.165 245);
+  --primary-foreground: oklch(0.99 0.004 240);
+
+  --secondary: oklch(0.946 0.012 234);
+  --secondary-foreground: oklch(0.24 0.024 246);
+  --muted: oklch(0.948 0.011 234);
+  --muted-foreground: oklch(0.45 0.02 242);
+  --accent: oklch(0.94 0.032 240);
+  --accent-foreground: oklch(0.34 0.115 245);
+
+  --border: oklch(0.895 0.015 234);
+  --input: oklch(0.895 0.015 234);
+  --ring: oklch(0.54 0.165 245);
+
+  --chart-1: oklch(0.54 0.165 245);
+  --chart-2: oklch(0.56 0.145 198);
+  --chart-3: oklch(0.58 0.165 278);
+  --chart-4: oklch(0.56 0.14 162);
+  --chart-5: oklch(0.68 0.15 72);
+
+  --sidebar: oklch(0.97 0.009 234);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+.dark[data-theme="glacier-prism"] {
+  --background: oklch(0.125 0.018 248);
+  --foreground: oklch(0.95 0.008 232);
+  --card: oklch(0.165 0.022 246);
+  --card-foreground: oklch(0.95 0.008 232);
+  --card-elevated: oklch(0.202 0.024 246);
+  --popover: oklch(0.182 0.022 246);
+  --popover-foreground: oklch(0.95 0.008 232);
+
+  --surface-lowest: oklch(0.108 0.016 248);
+  --surface-low: oklch(0.148 0.020 248);
+  --surface-container: oklch(0.182 0.022 246);
+  --surface-high: oklch(0.216 0.024 246);
+  --surface-highest: oklch(0.25 0.026 244);
+  --mesh-primary: oklch(0.64 0.16 236);
+  --mesh-secondary: oklch(0.62 0.13 200);
+
+  --primary: oklch(0.75 0.15 232);
+  --primary-foreground: oklch(0.13 0.025 240);
+
+  --secondary: oklch(0.218 0.024 246);
+  --secondary-foreground: oklch(0.90 0.010 232);
+  --muted: oklch(0.21 0.022 246);
+  --muted-foreground: oklch(0.66 0.016 238);
+  --accent: oklch(0.24 0.042 238);
+  --accent-foreground: oklch(0.85 0.105 232);
+
+  --border: oklch(0.268 0.024 244);
+  --input: oklch(0.268 0.024 244);
+  --ring: oklch(0.75 0.15 232);
+
+  --chart-1: oklch(0.75 0.15 232);
+  --chart-2: oklch(0.74 0.135 198);
+  --chart-3: oklch(0.72 0.155 278);
+  --chart-4: oklch(0.73 0.145 162);
+  --chart-5: oklch(0.79 0.15 76);
+
+  --sidebar: oklch(0.142 0.020 248);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+/* ============================================
+   2. VELVET AURORA (Showcase for Frosted Aurora)
+   ============================================ */
+:root[data-theme="velvet-aurora"] {
+  --background: oklch(0.98 0.010 288);
+  --foreground: oklch(0.16 0.022 282);
+  --card: oklch(0.997 0.004 288);
+  --card-foreground: oklch(0.16 0.022 282);
+  --card-elevated: oklch(0.99 0.007 288);
+  --popover: oklch(0.997 0.004 288);
+  --popover-foreground: oklch(0.16 0.022 282);
+
+  --surface-lowest: oklch(0.995 0.005 288);
+  --surface-low: oklch(0.968 0.012 288);
+  --surface-container: oklch(0.948 0.015 286);
+  --surface-high: oklch(0.928 0.018 286);
+  --surface-highest: oklch(0.906 0.020 284);
+  --mesh-primary: oklch(0.66 0.17 284);
+  --mesh-secondary: oklch(0.70 0.14 202);
+
+  --primary: oklch(0.52 0.19 282);
+  --primary-foreground: oklch(0.99 0.004 282);
+
+  --secondary: oklch(0.946 0.015 286);
+  --secondary-foreground: oklch(0.26 0.028 282);
+  --muted: oklch(0.948 0.014 286);
+  --muted-foreground: oklch(0.46 0.022 282);
+  --accent: oklch(0.94 0.035 282);
+  --accent-foreground: oklch(0.34 0.13 282);
+
+  --border: oklch(0.895 0.016 286);
+  --input: oklch(0.895 0.016 286);
+  --ring: oklch(0.52 0.19 282);
+
+  --chart-1: oklch(0.52 0.19 282);
+  --chart-2: oklch(0.55 0.145 202);
+  --chart-3: oklch(0.58 0.17 332);
+  --chart-4: oklch(0.54 0.145 162);
+  --chart-5: oklch(0.68 0.15 72);
+
+  --sidebar: oklch(0.968 0.012 288);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+.dark[data-theme="velvet-aurora"] {
+  --background: oklch(0.125 0.022 276);
+  --foreground: oklch(0.945 0.010 282);
+  --card: oklch(0.165 0.026 278);
+  --card-foreground: oklch(0.945 0.010 282);
+  --card-elevated: oklch(0.204 0.028 278);
+  --popover: oklch(0.184 0.026 278);
+  --popover-foreground: oklch(0.945 0.010 282);
+
+  --surface-lowest: oklch(0.108 0.020 276);
+  --surface-low: oklch(0.148 0.024 278);
+  --surface-container: oklch(0.182 0.026 278);
+  --surface-high: oklch(0.218 0.028 278);
+  --surface-highest: oklch(0.252 0.030 278);
+  --mesh-primary: oklch(0.62 0.18 286);
+  --mesh-secondary: oklch(0.62 0.14 202);
+
+  --primary: oklch(0.74 0.175 286);
+  --primary-foreground: oklch(0.14 0.03 282);
+
+  --secondary: oklch(0.22 0.028 278);
+  --secondary-foreground: oklch(0.90 0.012 282);
+  --muted: oklch(0.212 0.026 278);
+  --muted-foreground: oklch(0.67 0.018 282);
+  --accent: oklch(0.24 0.055 284);
+  --accent-foreground: oklch(0.86 0.115 286);
+
+  --border: oklch(0.268 0.028 278);
+  --input: oklch(0.268 0.028 278);
+  --ring: oklch(0.74 0.175 286);
+
+  --chart-1: oklch(0.74 0.175 286);
+  --chart-2: oklch(0.74 0.135 202);
+  --chart-3: oklch(0.74 0.16 332);
+  --chart-4: oklch(0.72 0.145 162);
+  --chart-5: oklch(0.79 0.15 76);
+
+  --sidebar: oklch(0.142 0.024 278);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+/* ============================================
+   3. BOTANICAL SAGE (Showcase for Material 3 Expressive)
+   ============================================ */
+:root[data-theme="botanical-sage"] {
+  --background: oklch(0.976 0.012 142);
+  --foreground: oklch(0.17 0.020 148);
+  --card: oklch(0.996 0.006 140);
+  --card-foreground: oklch(0.17 0.020 148);
+  --card-elevated: oklch(0.988 0.009 140);
+  --popover: oklch(0.996 0.006 140);
+  --popover-foreground: oklch(0.17 0.020 148);
+
+  --surface-lowest: oklch(0.993 0.007 140);
+  --surface-low: oklch(0.964 0.013 142);
+  --surface-container: oklch(0.942 0.017 140);
+  --surface-high: oklch(0.922 0.020 140);
+  --surface-highest: oklch(0.90 0.022 140);
+  --mesh-primary: oklch(0.68 0.12 148);
+  --mesh-secondary: oklch(0.74 0.12 68);
+
+  --primary: oklch(0.47 0.12 148);
+  --primary-foreground: oklch(0.99 0.005 145);
+
+  --secondary: oklch(0.94 0.016 140);
+  --secondary-foreground: oklch(0.26 0.024 148);
+  --muted: oklch(0.942 0.015 140);
+  --muted-foreground: oklch(0.45 0.02 146);
+  --accent: oklch(0.935 0.030 146);
+  --accent-foreground: oklch(0.30 0.09 148);
+
+  --border: oklch(0.888 0.018 140);
+  --input: oklch(0.888 0.018 140);
+  --ring: oklch(0.47 0.12 148);
+
+  --chart-1: oklch(0.48 0.125 148);
+  --chart-2: oklch(0.62 0.145 55);
+  --chart-3: oklch(0.56 0.13 200);
+  --chart-4: oklch(0.60 0.15 28);
+  --chart-5: oklch(0.56 0.14 260);
+
+  --sidebar: oklch(0.964 0.013 142);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+.dark[data-theme="botanical-sage"] {
+  --background: oklch(0.138 0.016 150);
+  --foreground: oklch(0.938 0.010 142);
+  --card: oklch(0.176 0.018 150);
+  --card-foreground: oklch(0.938 0.010 142);
+  --card-elevated: oklch(0.212 0.020 150);
+  --popover: oklch(0.192 0.018 150);
+  --popover-foreground: oklch(0.938 0.010 142);
+
+  --surface-lowest: oklch(0.120 0.014 150);
+  --surface-low: oklch(0.160 0.017 150);
+  --surface-container: oklch(0.192 0.019 150);
+  --surface-high: oklch(0.226 0.020 150);
+  --surface-highest: oklch(0.260 0.022 148);
+  --mesh-primary: oklch(0.62 0.13 148);
+  --mesh-secondary: oklch(0.66 0.11 72);
+
+  --primary: oklch(0.74 0.13 148);
+  --primary-foreground: oklch(0.14 0.026 148);
+
+  --secondary: oklch(0.228 0.020 150);
+  --secondary-foreground: oklch(0.90 0.012 142);
+  --muted: oklch(0.218 0.018 150);
+  --muted-foreground: oklch(0.66 0.016 146);
+  --accent: oklch(0.245 0.038 148);
+  --accent-foreground: oklch(0.85 0.09 148);
+
+  --border: oklch(0.275 0.020 148);
+  --input: oklch(0.275 0.020 148);
+  --ring: oklch(0.74 0.13 148);
+
+  --chart-1: oklch(0.74 0.13 148);
+  --chart-2: oklch(0.76 0.135 65);
+  --chart-3: oklch(0.72 0.125 200);
+  --chart-4: oklch(0.72 0.145 30);
+  --chart-5: oklch(0.70 0.14 260);
+
+  --sidebar: oklch(0.155 0.017 150);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+/* ============================================
+   4. ROSE QUARTZ (Silk Blush & Velvet Plum)
+   ============================================ */
+:root[data-theme="rose-quartz"] {
+  --background: oklch(0.98 0.011 18);
+  --foreground: oklch(0.175 0.02 355);
+  --card: oklch(0.997 0.005 18);
+  --card-foreground: oklch(0.175 0.02 355);
+  --card-elevated: oklch(0.99 0.008 18);
+  --popover: oklch(0.997 0.005 18);
+  --popover-foreground: oklch(0.175 0.02 355);
+
+  --surface-lowest: oklch(0.995 0.005 18);
+  --surface-low: oklch(0.968 0.012 18);
+  --surface-container: oklch(0.948 0.015 18);
+  --surface-high: oklch(0.928 0.018 18);
+  --surface-highest: oklch(0.906 0.020 18);
+  --mesh-primary: oklch(0.70 0.14 10);
+  --mesh-secondary: oklch(0.74 0.11 55);
+
+  --primary: oklch(0.55 0.155 8);
+  --primary-foreground: oklch(0.99 0.004 12);
+
+  --secondary: oklch(0.946 0.014 20);
+  --secondary-foreground: oklch(0.26 0.024 355);
+  --muted: oklch(0.946 0.014 20);
+  --muted-foreground: oklch(0.46 0.02 8);
+  --accent: oklch(0.942 0.032 12);
+  --accent-foreground: oklch(0.36 0.11 8);
+
+  --border: oklch(0.892 0.016 18);
+  --input: oklch(0.892 0.016 18);
+  --ring: oklch(0.55 0.155 8);
+
+  --chart-1: oklch(0.55 0.155 8);
+  --chart-2: oklch(0.64 0.13 55);
+  --chart-3: oklch(0.55 0.15 292);
+  --chart-4: oklch(0.54 0.135 170);
+  --chart-5: oklch(0.58 0.135 235);
+
+  --sidebar: oklch(0.968 0.012 18);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+.dark[data-theme="rose-quartz"] {
+  --background: oklch(0.135 0.018 352);
+  --foreground: oklch(0.942 0.010 18);
+  --card: oklch(0.174 0.021 354);
+  --card-foreground: oklch(0.942 0.010 18);
+  --card-elevated: oklch(0.21 0.022 354);
+  --popover: oklch(0.19 0.021 354);
+  --popover-foreground: oklch(0.942 0.010 18);
+
+  --surface-lowest: oklch(0.118 0.016 352);
+  --surface-low: oklch(0.158 0.019 354);
+  --surface-container: oklch(0.19 0.021 354);
+  --surface-high: oklch(0.224 0.022 354);
+  --surface-highest: oklch(0.258 0.024 354);
+  --mesh-primary: oklch(0.64 0.15 10);
+  --mesh-secondary: oklch(0.64 0.11 55);
+
+  --primary: oklch(0.74 0.145 12);
+  --primary-foreground: oklch(0.14 0.028 355);
+
+  --secondary: oklch(0.226 0.022 354);
+  --secondary-foreground: oklch(0.90 0.011 18);
+  --muted: oklch(0.216 0.020 354);
+  --muted-foreground: oklch(0.67 0.016 12);
+  --accent: oklch(0.245 0.045 8);
+  --accent-foreground: oklch(0.86 0.095 12);
+
+  --border: oklch(0.275 0.022 354);
+  --input: oklch(0.275 0.022 354);
+  --ring: oklch(0.74 0.145 12);
+
+  --chart-1: oklch(0.74 0.145 12);
+  --chart-2: oklch(0.76 0.125 58);
+  --chart-3: oklch(0.72 0.145 292);
+  --chart-4: oklch(0.72 0.135 170);
+  --chart-5: oklch(0.70 0.135 235);
+
+  --sidebar: oklch(0.152 0.019 354);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+/* ============================================
+   5. WARM STONE & FOREST
+   ============================================ */
+:root[data-theme="warm-stone-forest"] {
   --background: oklch(0.978 0.009 80);
   --foreground: oklch(0.18 0.015 65);
   --card: oklch(0.996 0.005 80);
@@ -234,6 +631,14 @@
   --card-elevated: oklch(0.988 0.007 80);
   --popover: oklch(0.996 0.005 80);
   --popover-foreground: oklch(0.18 0.015 65);
+
+  --surface-lowest: oklch(0.994 0.006 80);
+  --surface-low: oklch(0.968 0.010 80);
+  --surface-container: oklch(0.946 0.013 78);
+  --surface-high: oklch(0.926 0.015 76);
+  --surface-highest: oklch(0.905 0.017 76);
+  --mesh-primary: oklch(0.66 0.12 152);
+  --mesh-secondary: oklch(0.72 0.11 65);
 
   --primary: oklch(0.45 0.115 152);
   --primary-foreground: oklch(0.985 0.005 85);
@@ -250,8 +655,8 @@
   --ring: oklch(0.45 0.115 152);
 
   --chart-1: oklch(0.47 0.12 152);
-  --chart-2: oklch(0.60 0.135 42);  /* Warm Terracotta */
-  --chart-3: oklch(0.70 0.145 78);  /* Ochre */
+  --chart-2: oklch(0.60 0.135 42);
+  --chart-3: oklch(0.70 0.145 78);
   --chart-4: oklch(0.55 0.13 245);
   --chart-5: oklch(0.58 0.16 25);
 
@@ -273,6 +678,14 @@
   --card-elevated: oklch(0.212 0.012 65);
   --popover: oklch(0.19 0.011 65);
   --popover-foreground: oklch(0.935 0.009 80);
+
+  --surface-lowest: oklch(0.122 0.009 65);
+  --surface-low: oklch(0.162 0.011 65);
+  --surface-container: oklch(0.192 0.012 65);
+  --surface-high: oklch(0.225 0.013 66);
+  --surface-highest: oklch(0.26 0.014 66);
+  --mesh-primary: oklch(0.58 0.12 152);
+  --mesh-secondary: oklch(0.58 0.11 55);
 
   --primary: oklch(0.68 0.125 152);
   --primary-foreground: oklch(0.14 0.02 152);
@@ -305,10 +718,9 @@
 }
 
 /* ============================================
-   2. MONOCHROME INK + COBALT
-   Pure crisp white / Pitch zinc + Ink buttons & Electric Cobalt focus/data
+   6. MONOCHROME INK + COBALT
    ============================================ */
-[data-theme="monochrome-cobalt"] {
+:root[data-theme="monochrome-cobalt"] {
   --background: oklch(0.992 0 0);
   --foreground: oklch(0.12 0.004 250);
   --card: oklch(1 0 0);
@@ -317,21 +729,29 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.12 0.004 250);
 
-  --primary: oklch(0.16 0.006 250);          /* High-contrast Monochrome Ink */
+  --surface-lowest: oklch(0.998 0 0);
+  --surface-low: oklch(0.978 0.002 250);
+  --surface-container: oklch(0.958 0.003 250);
+  --surface-high: oklch(0.94 0.004 250);
+  --surface-highest: oklch(0.918 0.005 250);
+  --mesh-primary: oklch(0.62 0.16 254);
+  --mesh-secondary: oklch(0.68 0.06 250);
+
+  --primary: oklch(0.16 0.006 250);
   --primary-foreground: oklch(0.99 0 0);
 
   --secondary: oklch(0.955 0.003 250);
   --secondary-foreground: oklch(0.18 0.006 250);
   --muted: oklch(0.955 0.003 250);
   --muted-foreground: oklch(0.45 0.008 250);
-  --accent: oklch(0.945 0.032 254);          /* Cobalt highlight tint */
+  --accent: oklch(0.945 0.032 254);
   --accent-foreground: oklch(0.44 0.175 254);
 
   --border: oklch(0.90 0.004 250);
   --input: oklch(0.90 0.004 250);
-  --ring: oklch(0.54 0.19 254);              /* Electric Cobalt ring */
+  --ring: oklch(0.54 0.19 254);
 
-  --chart-1: oklch(0.54 0.19 254);           /* Cobalt */
+  --chart-1: oklch(0.54 0.19 254);
   --chart-2: oklch(0.56 0.145 162);
   --chart-3: oklch(0.70 0.15 76);
   --chart-4: oklch(0.56 0.16 282);
@@ -348,7 +768,7 @@
 }
 
 .dark[data-theme="monochrome-cobalt"] {
-  --background: oklch(0.105 0.002 250);      /* Pitch Zinc ~#09090B */
+  --background: oklch(0.105 0.002 250);
   --foreground: oklch(0.96 0.002 250);
   --card: oklch(0.145 0.003 250);
   --card-foreground: oklch(0.96 0.002 250);
@@ -356,19 +776,27 @@
   --popover: oklch(0.16 0.003 250);
   --popover-foreground: oklch(0.96 0.002 250);
 
-  --primary: oklch(0.95 0.002 250);          /* Crisp White Ink CTA */
+  --surface-lowest: oklch(0.092 0.002 250);
+  --surface-low: oklch(0.132 0.003 250);
+  --surface-container: oklch(0.164 0.004 250);
+  --surface-high: oklch(0.198 0.005 250);
+  --surface-highest: oklch(0.232 0.006 250);
+  --mesh-primary: oklch(0.60 0.16 254);
+  --mesh-secondary: oklch(0.55 0.08 265);
+
+  --primary: oklch(0.95 0.002 250);
   --primary-foreground: oklch(0.11 0.003 250);
 
   --secondary: oklch(0.205 0.004 250);
   --secondary-foreground: oklch(0.92 0.003 250);
   --muted: oklch(0.195 0.004 250);
   --muted-foreground: oklch(0.63 0.006 250);
-  --accent: oklch(0.235 0.048 254);          /* Cobalt highlight tint */
+  --accent: oklch(0.235 0.048 254);
   --accent-foreground: oklch(0.76 0.14 252);
 
   --border: oklch(0.245 0.005 250);
   --input: oklch(0.245 0.005 250);
-  --ring: oklch(0.68 0.175 252);             /* Luminous Cobalt ring */
+  --ring: oklch(0.68 0.175 252);
 
   --chart-1: oklch(0.68 0.175 252);
   --chart-2: oklch(0.72 0.145 162);
@@ -387,10 +815,9 @@
 }
 
 /* ============================================
-   3. NORDIC SLATE & AMBER
-   Cool Mist (light) / Architectural Slate (dark) + Burnished Gold-Amber
+   7. NORDIC SLATE & AMBER
    ============================================ */
-[data-theme="nordic-amber"] {
+:root[data-theme="nordic-amber"] {
   --background: oklch(0.976 0.006 238);
   --foreground: oklch(0.165 0.015 245);
   --card: oklch(0.998 0.002 238);
@@ -398,6 +825,14 @@
   --card-elevated: oklch(0.988 0.004 238);
   --popover: oklch(0.998 0.002 238);
   --popover-foreground: oklch(0.165 0.015 245);
+
+  --surface-lowest: oklch(0.994 0.003 238);
+  --surface-low: oklch(0.966 0.007 238);
+  --surface-container: oklch(0.946 0.010 238);
+  --surface-high: oklch(0.926 0.012 238);
+  --surface-highest: oklch(0.904 0.014 238);
+  --mesh-primary: oklch(0.72 0.14 72);
+  --mesh-secondary: oklch(0.66 0.11 238);
 
   --primary: oklch(0.58 0.155 68);
   --primary-foreground: oklch(0.99 0.005 70);
@@ -438,6 +873,14 @@
   --popover: oklch(0.195 0.016 242);
   --popover-foreground: oklch(0.935 0.008 238);
 
+  --surface-lowest: oklch(0.124 0.013 242);
+  --surface-low: oklch(0.164 0.015 242);
+  --surface-container: oklch(0.196 0.017 242);
+  --surface-high: oklch(0.23 0.018 242);
+  --surface-highest: oklch(0.264 0.019 242);
+  --mesh-primary: oklch(0.66 0.14 75);
+  --mesh-secondary: oklch(0.56 0.12 238);
+
   --primary: oklch(0.77 0.155 76);
   --primary-foreground: oklch(0.16 0.03 68);
 
@@ -469,10 +912,9 @@
 }
 
 /* ============================================
-   4. SANDSTONE & TERRACOTTA
-   Soft Linen Cream (light) / Warm Umber (dark) + Earthy Terracotta
+   8. SANDSTONE & TERRACOTTA
    ============================================ */
-[data-theme="sandstone-terracotta"] {
+:root[data-theme="sandstone-terracotta"] {
   --background: oklch(0.974 0.011 65);
   --foreground: oklch(0.185 0.018 42);
   --card: oklch(0.995 0.006 68);
@@ -480,6 +922,14 @@
   --card-elevated: oklch(0.986 0.009 66);
   --popover: oklch(0.995 0.006 68);
   --popover-foreground: oklch(0.185 0.018 42);
+
+  --surface-lowest: oklch(0.992 0.007 66);
+  --surface-low: oklch(0.964 0.012 64);
+  --surface-container: oklch(0.942 0.015 62);
+  --surface-high: oklch(0.922 0.017 60);
+  --surface-highest: oklch(0.90 0.019 58);
+  --mesh-primary: oklch(0.68 0.14 38);
+  --mesh-secondary: oklch(0.68 0.11 155);
 
   --primary: oklch(0.55 0.145 38);
   --primary-foreground: oklch(0.99 0.005 60);
@@ -520,6 +970,14 @@
   --popover: oklch(0.198 0.014 48);
   --popover-foreground: oklch(0.935 0.010 68);
 
+  --surface-lowest: oklch(0.126 0.011 48);
+  --surface-low: oklch(0.168 0.013 48);
+  --surface-container: oklch(0.20 0.014 48);
+  --surface-high: oklch(0.234 0.015 49);
+  --surface-highest: oklch(0.268 0.017 50);
+  --mesh-primary: oklch(0.62 0.14 40);
+  --mesh-secondary: oklch(0.58 0.11 155);
+
   --primary: oklch(0.71 0.145 40);
   --primary-foreground: oklch(0.15 0.025 38);
 
@@ -551,10 +1009,9 @@
 }
 
 /* ============================================
-   5. DEEP SEA & CYAN
-   Crisp Ice White (light) / Abyssal Navy-Graphite (dark) + Glacier Cyan
+   9. DEEP SEA & CYAN
    ============================================ */
-[data-theme="deep-sea-cyan"] {
+:root[data-theme="deep-sea-cyan"] {
   --background: oklch(0.982 0.006 218);
   --foreground: oklch(0.155 0.018 232);
   --card: oklch(1 0 0);
@@ -562,6 +1019,14 @@
   --card-elevated: oklch(0.99 0.004 218);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.155 0.018 232);
+
+  --surface-lowest: oklch(0.996 0.003 218);
+  --surface-low: oklch(0.972 0.007 218);
+  --surface-container: oklch(0.952 0.010 218);
+  --surface-high: oklch(0.932 0.012 220);
+  --surface-highest: oklch(0.91 0.014 220);
+  --mesh-primary: oklch(0.68 0.13 206);
+  --mesh-secondary: oklch(0.68 0.13 165);
 
   --primary: oklch(0.53 0.135 206);
   --primary-foreground: oklch(0.99 0.004 206);
@@ -602,6 +1067,14 @@
   --popover: oklch(0.182 0.022 236);
   --popover-foreground: oklch(0.94 0.008 218);
 
+  --surface-lowest: oklch(0.114 0.016 236);
+  --surface-low: oklch(0.152 0.020 236);
+  --surface-container: oklch(0.184 0.022 236);
+  --surface-high: oklch(0.218 0.024 235);
+  --surface-highest: oklch(0.252 0.026 234);
+  --mesh-primary: oklch(0.64 0.14 204);
+  --mesh-secondary: oklch(0.60 0.13 165);
+
   --primary: oklch(0.75 0.13 204);
   --primary-foreground: oklch(0.13 0.025 220);
 
@@ -634,8 +1107,88 @@
 
 /* ============================================
    OPTIONAL ACCENT OVERRIDES (Must come AFTER [data-theme] blocks)
-   Only overrides primary/accent/ring/chart-1 while preserving theme surfaces
    ============================================ */
+:root[data-accent="glacier"] {
+  --primary: oklch(0.54 0.165 245);
+  --primary-foreground: oklch(0.99 0.004 240);
+  --accent: oklch(0.94 0.032 240);
+  --accent-foreground: oklch(0.34 0.115 245);
+  --ring: var(--primary);
+  --chart-1: var(--primary);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-ring: var(--ring);
+}
+.dark[data-accent="glacier"] {
+  --primary: oklch(0.75 0.15 232);
+  --primary-foreground: oklch(0.13 0.025 240);
+  --accent: oklch(0.24 0.042 238);
+  --accent-foreground: oklch(0.85 0.105 232);
+  --ring: var(--primary);
+  --chart-1: var(--primary);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-ring: var(--ring);
+}
+
+:root[data-accent="violet"] {
+  --primary: oklch(0.52 0.19 282);
+  --primary-foreground: oklch(0.99 0.004 282);
+  --accent: oklch(0.94 0.035 282);
+  --accent-foreground: oklch(0.34 0.13 282);
+  --ring: var(--primary);
+  --chart-1: var(--primary);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-ring: var(--ring);
+}
+.dark[data-accent="violet"] {
+  --primary: oklch(0.74 0.175 286);
+  --primary-foreground: oklch(0.14 0.03 282);
+  --accent: oklch(0.24 0.055 284);
+  --accent-foreground: oklch(0.86 0.115 286);
+  --ring: var(--primary);
+  --chart-1: var(--primary);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-ring: var(--ring);
+}
+
+:root[data-accent="rose"] {
+  --primary: oklch(0.55 0.155 8);
+  --primary-foreground: oklch(0.99 0.004 12);
+  --accent: oklch(0.942 0.032 12);
+  --accent-foreground: oklch(0.36 0.11 8);
+  --ring: var(--primary);
+  --chart-1: var(--primary);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-ring: var(--ring);
+}
+.dark[data-accent="rose"] {
+  --primary: oklch(0.74 0.145 12);
+  --primary-foreground: oklch(0.14 0.028 355);
+  --accent: oklch(0.245 0.045 8);
+  --accent-foreground: oklch(0.86 0.095 12);
+  --ring: var(--primary);
+  --chart-1: var(--primary);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-ring: var(--ring);
+}
+
 :root[data-accent="mint"] {
   --primary: oklch(0.52 0.14 163);
   --primary-foreground: oklch(0.99 0.003 163);
@@ -822,4 +1375,3 @@
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-ring: var(--ring);
 }
-

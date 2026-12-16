@@ -125,7 +125,7 @@ export function HabitGridMobileCard(params: {
   const todayIso = format(new Date(), 'yyyy-MM-dd');
 
   return (
-    <div className="cv-auto bg-card border rounded-2xl p-4 shadow-sm space-y-4 relative overflow-hidden">
+    <div data-surface="card" data-domain="habits" className="surface-card cv-auto p-4 space-y-4 relative overflow-hidden">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
           {habit.icon && <span className="text-2xl shrink-0 p-2 bg-muted rounded-xl">{habit.icon}</span>}

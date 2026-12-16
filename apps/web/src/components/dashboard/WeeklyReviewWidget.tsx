@@ -62,7 +62,7 @@ export function WeeklyReviewWidget() {
 
   return (
     <>
-      <Card className="surface-card shadow-none overflow-hidden h-full flex flex-col justify-between tour-weekly-review-widget">
+      <Card surface="card" domain="analytics" className="overflow-hidden h-full flex flex-col justify-between tour-weekly-review-widget">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-base font-bold flex items-center gap-2 text-foreground">

@@ -33,7 +33,7 @@ export function GoalCardListRow(params: {
 }) {
   const { goal, milestones, stats, areaStyle, priorityStyle, unifiedStatus } = params;
   return (
-    <Card className="rounded-2xl border border-border/80 bg-card shadow-none transition-colors hover:border-border">
+    <Card surface="card" domain="goals" className="transition-colors">
       <div className="p-4 flex flex-col gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1">

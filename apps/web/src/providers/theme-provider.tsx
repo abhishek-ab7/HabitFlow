@@ -7,19 +7,29 @@ import {
   COLOR_THEME_STORAGE_KEY,
   DEFAULT_ACCENT_OVERRIDE,
   DEFAULT_COLOR_THEME,
+  DEFAULT_DESIGN_STYLE,
+  DESIGN_STYLE_STORAGE_KEY,
   LEGACY_ACCENT_STORAGE_KEY,
+  REDUCED_EFFECTS_STORAGE_KEY,
+  findMatchingSignatureTheme,
   getColorThemeById,
+  getSignatureThemeById,
   isValidAccentOverride,
   isValidColorTheme,
+  isValidDesignStyle,
+  isValidSignatureTheme,
   type AccentOverrideId,
   type ColorThemeId,
+  type DesignStyleId,
+  type SignatureThemeId,
 } from '@/lib/themes';
 
 export type Theme = 'light' | 'dark' | 'system';
-export type { ColorThemeId, AccentOverrideId };
+export type { ColorThemeId, AccentOverrideId, DesignStyleId, SignatureThemeId };
 
 const VALID_THEMES: readonly Theme[] = ['light', 'dark', 'system'];
 const LEGACY_ACCENTS: readonly AccentTheme[] = ['mint', 'cobalt', 'forest', 'ink'];
+const BASE_FALLBACK_THEME_ID: ColorThemeId = 'obsidian-mint';
 
 interface ThemeContextType {
   theme: Theme;
@@ -27,8 +37,14 @@ interface ThemeContextType {
   resolvedTheme: 'light' | 'dark';
   colorTheme: ColorThemeId;
   setColorTheme: (colorTheme: ColorThemeId) => void;
+  designStyle: DesignStyleId;
+  setDesignStyle: (designStyle: DesignStyleId) => void;
   accentOverride: AccentOverrideId;
   setAccentOverride: (accent: AccentOverrideId) => void;
+  reducedEffects: boolean;
+  setReducedEffects: (reduced: boolean) => void;
+  activeSignatureTheme: SignatureThemeId | null;
+  applySignatureTheme: (id: SignatureThemeId) => void;
   resetAppearance: () => void;
   /** Backward-compatible alias mapped cleanly to accentOverride */
   accent: AccentTheme;
@@ -56,11 +72,15 @@ function safeStorageSet(key: string, value: string): void {
 
 function applyColorThemeToDom(colorTheme: ColorThemeId): void {
   const root = window.document.documentElement;
-  if (colorTheme === DEFAULT_COLOR_THEME) {
+  if (colorTheme === BASE_FALLBACK_THEME_ID) {
     root.removeAttribute('data-theme');
   } else {
     root.setAttribute('data-theme', colorTheme);
   }
+}
+
+function applyDesignStyleToDom(designStyle: DesignStyleId): void {
+  window.document.documentElement.setAttribute('data-style', designStyle);
 }
 
 function applyAccentOverrideToDom(accentOverride: AccentOverrideId): void {
@@ -69,6 +89,15 @@ function applyAccentOverrideToDom(accentOverride: AccentOverrideId): void {
     root.removeAttribute('data-accent');
   } else {
     root.setAttribute('data-accent', accentOverride);
+  }
+}
+
+function applyReducedEffectsToDom(reduced: boolean): void {
+  const root = window.document.documentElement;
+  if (reduced) {
+    root.setAttribute('data-effects', 'reduced');
+  } else {
+    root.removeAttribute('data-effects');
   }
 }
 
@@ -113,6 +142,20 @@ function resolveStoredAccentOverride(): AccentOverrideId {
   return legacyAccent;
 }
 
+function resolveStoredColorTheme(): ColorThemeId {
+  const raw = safeStorageGet(COLOR_THEME_STORAGE_KEY);
+  return isValidColorTheme(raw) ? raw : DEFAULT_COLOR_THEME;
+}
+
+function resolveStoredDesignStyle(): DesignStyleId {
+  const raw = safeStorageGet(DESIGN_STYLE_STORAGE_KEY);
+  return isValidDesignStyle(raw) ? raw : DEFAULT_DESIGN_STYLE;
+}
+
+function resolveStoredReducedEffects(): boolean {
+  return safeStorageGet(REDUCED_EFFECTS_STORAGE_KEY) === 'true';
+}
+
 function useSurfaceThemeSync(
   theme: Theme,
   mounted: boolean,
@@ -142,12 +185,16 @@ function useSurfaceThemeSync(
   }, [theme, mounted, setResolvedTheme]);
 }
 
-function useAppearanceEffects(
-  mounted: boolean,
-  colorTheme: ColorThemeId,
-  resolvedTheme: 'light' | 'dark',
-  accentOverride: AccentOverrideId
-) {
+function useAppearanceEffects(params: {
+  mounted: boolean;
+  colorTheme: ColorThemeId;
+  designStyle: DesignStyleId;
+  resolvedTheme: 'light' | 'dark';
+  accentOverride: AccentOverrideId;
+  reducedEffects: boolean;
+}) {
+  const { mounted, colorTheme, designStyle, resolvedTheme, accentOverride, reducedEffects } = params;
+
   useEffect(() => {
     if (!mounted) return;
     applyColorThemeToDom(colorTheme);
@@ -157,29 +204,69 @@ function useAppearanceEffects(
 
   useEffect(() => {
     if (!mounted) return;
+    applyDesignStyleToDom(designStyle);
+    safeStorageSet(DESIGN_STYLE_STORAGE_KEY, designStyle);
+  }, [designStyle, mounted]);
+
+  useEffect(() => {
+    if (!mounted) return;
     applyAccentOverrideToDom(accentOverride);
     safeStorageSet(ACCENT_OVERRIDE_STORAGE_KEY, accentOverride);
   }, [accentOverride, mounted]);
+
+  useEffect(() => {
+    if (!mounted) return;
+    applyReducedEffectsToDom(reducedEffects);
+    safeStorageSet(REDUCED_EFFECTS_STORAGE_KEY, reducedEffects ? 'true' : 'false');
+  }, [reducedEffects, mounted]);
 }
 
-function useInitialThemeLoad(
-  setThemeState: (t: Theme) => void,
-  setColorThemeState: (c: ColorThemeId) => void,
-  setAccentOverrideState: (a: AccentOverrideId) => void,
-  setMounted: (m: boolean) => void
-) {
+function useInitialThemeLoad(params: {
+  setThemeState: (t: Theme) => void;
+  setColorThemeState: (c: ColorThemeId) => void;
+  setDesignStyleState: (s: DesignStyleId) => void;
+  setAccentOverrideState: (a: AccentOverrideId) => void;
+  setReducedEffectsState: (r: boolean) => void;
+  setMounted: (m: boolean) => void;
+}) {
+  const {
+    setThemeState,
+    setColorThemeState,
+    setDesignStyleState,
+    setAccentOverrideState,
+    setReducedEffectsState,
+    setMounted,
+  } = params;
+
   useEffect(() => {
     const initialTheme = resolveStoredTheme();
     if (initialTheme) setThemeState(initialTheme);
-    const rawColorTheme = safeStorageGet(COLOR_THEME_STORAGE_KEY);
-    const initialColorTheme: ColorThemeId = isValidColorTheme(rawColorTheme) ? rawColorTheme : DEFAULT_COLOR_THEME;
+
+    const initialColorTheme = resolveStoredColorTheme();
     setColorThemeState(initialColorTheme);
     applyColorThemeToDom(initialColorTheme);
+
+    const initialDesignStyle = resolveStoredDesignStyle();
+    setDesignStyleState(initialDesignStyle);
+    applyDesignStyleToDom(initialDesignStyle);
+
     const initialAccentOverride = resolveStoredAccentOverride();
     setAccentOverrideState(initialAccentOverride);
     applyAccentOverrideToDom(initialAccentOverride);
+
+    const initialReduced = resolveStoredReducedEffects();
+    setReducedEffectsState(initialReduced);
+    applyReducedEffectsToDom(initialReduced);
+
     setMounted(true);
-  }, [setThemeState, setColorThemeState, setAccentOverrideState, setMounted]);
+  }, [
+    setThemeState,
+    setColorThemeState,
+    setDesignStyleState,
+    setAccentOverrideState,
+    setReducedEffectsState,
+    setMounted,
+  ]);
 }
 
 function saveWindowSetting(key: string, value: string, domApplier?: () => void) {
@@ -192,12 +279,21 @@ function useThemeCallbacks() {
   const [theme, setThemeState] = useState<Theme>('system');
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
   const [colorTheme, setColorThemeState] = useState<ColorThemeId>(DEFAULT_COLOR_THEME);
+  const [designStyle, setDesignStyleState] = useState<DesignStyleId>(DEFAULT_DESIGN_STYLE);
   const [accentOverride, setAccentOverrideState] = useState<AccentOverrideId>(DEFAULT_ACCENT_OVERRIDE);
+  const [reducedEffects, setReducedEffectsState] = useState<boolean>(false);
   const [mounted, setMounted] = useState(false);
 
-  useInitialThemeLoad(setThemeState, setColorThemeState, setAccentOverrideState, setMounted);
+  useInitialThemeLoad({
+    setThemeState,
+    setColorThemeState,
+    setDesignStyleState,
+    setAccentOverrideState,
+    setReducedEffectsState,
+    setMounted,
+  });
   useSurfaceThemeSync(theme, mounted, setResolvedTheme);
-  useAppearanceEffects(mounted, colorTheme, resolvedTheme, accentOverride);
+  useAppearanceEffects({ mounted, colorTheme, designStyle, resolvedTheme, accentOverride, reducedEffects });
 
   const setTheme = useCallback((nextTheme: Theme) => {
     if (!VALID_THEMES.includes(nextTheme)) return;
@@ -211,18 +307,53 @@ function useThemeCallbacks() {
     saveWindowSetting(COLOR_THEME_STORAGE_KEY, nextColorTheme, () => applyColorThemeToDom(nextColorTheme));
   }, []);
 
+  const setDesignStyle = useCallback((nextDesignStyle: DesignStyleId) => {
+    if (!isValidDesignStyle(nextDesignStyle)) return;
+    setDesignStyleState(nextDesignStyle);
+    saveWindowSetting(DESIGN_STYLE_STORAGE_KEY, nextDesignStyle, () => applyDesignStyleToDom(nextDesignStyle));
+  }, []);
+
   const setAccentOverride = useCallback((nextAccent: AccentOverrideId) => {
     if (!isValidAccentOverride(nextAccent)) return;
     setAccentOverrideState(nextAccent);
     saveWindowSetting(ACCENT_OVERRIDE_STORAGE_KEY, nextAccent, () => applyAccentOverrideToDom(nextAccent));
   }, []);
 
+  const setReducedEffects = useCallback((nextReduced: boolean) => {
+    setReducedEffectsState(nextReduced);
+    saveWindowSetting(
+      REDUCED_EFFECTS_STORAGE_KEY,
+      nextReduced ? 'true' : 'false',
+      () => applyReducedEffectsToDom(nextReduced)
+    );
+  }, []);
+
+  const applySignatureTheme = useCallback((id: SignatureThemeId) => {
+    if (!isValidSignatureTheme(id)) return;
+    const preset = getSignatureThemeById(id);
+    setDesignStyleState(preset.styleId);
+    setColorThemeState(preset.colorThemeId);
+    setAccentOverrideState(preset.accentId);
+    saveWindowSetting(DESIGN_STYLE_STORAGE_KEY, preset.styleId, () => applyDesignStyleToDom(preset.styleId));
+    saveWindowSetting(COLOR_THEME_STORAGE_KEY, preset.colorThemeId, () => applyColorThemeToDom(preset.colorThemeId));
+    saveWindowSetting(ACCENT_OVERRIDE_STORAGE_KEY, preset.accentId, () => applyAccentOverrideToDom(preset.accentId));
+  }, []);
+
   const resetAppearance = useCallback(() => {
+    setDesignStyleState(DEFAULT_DESIGN_STYLE);
     setColorThemeState(DEFAULT_COLOR_THEME);
     setAccentOverrideState(DEFAULT_ACCENT_OVERRIDE);
+    setReducedEffectsState(false);
+    saveWindowSetting(DESIGN_STYLE_STORAGE_KEY, DEFAULT_DESIGN_STYLE, () => applyDesignStyleToDom(DEFAULT_DESIGN_STYLE));
     saveWindowSetting(COLOR_THEME_STORAGE_KEY, DEFAULT_COLOR_THEME, () => applyColorThemeToDom(DEFAULT_COLOR_THEME));
     saveWindowSetting(ACCENT_OVERRIDE_STORAGE_KEY, DEFAULT_ACCENT_OVERRIDE, () => applyAccentOverrideToDom(DEFAULT_ACCENT_OVERRIDE));
+    saveWindowSetting(REDUCED_EFFECTS_STORAGE_KEY, 'false', () => applyReducedEffectsToDom(false));
   }, []);
+
+  const activeSignatureTheme = useMemo(
+    () => findMatchingSignatureTheme(designStyle, colorTheme, accentOverride),
+    [designStyle, colorTheme, accentOverride]
+  );
 
   const accent: AccentTheme = LEGACY_ACCENTS.includes(accentOverride as AccentTheme)
     ? (accentOverride as AccentTheme)
@@ -236,16 +367,48 @@ function useThemeCallbacks() {
     [setAccentOverride]
   );
 
-  return { theme, setTheme, resolvedTheme, colorTheme, setColorTheme, accentOverride, setAccentOverride, resetAppearance, accent, setAccent };
+  return useMemo<ThemeContextType>(
+    () => ({
+      theme,
+      setTheme,
+      resolvedTheme,
+      colorTheme,
+      setColorTheme,
+      designStyle,
+      setDesignStyle,
+      accentOverride,
+      setAccentOverride,
+      reducedEffects,
+      setReducedEffects,
+      activeSignatureTheme,
+      applySignatureTheme,
+      resetAppearance,
+      accent,
+      setAccent,
+    }),
+    [
+      theme,
+      setTheme,
+      resolvedTheme,
+      colorTheme,
+      setColorTheme,
+      designStyle,
+      setDesignStyle,
+      accentOverride,
+      setAccentOverride,
+      reducedEffects,
+      setReducedEffects,
+      activeSignatureTheme,
+      applySignatureTheme,
+      resetAppearance,
+      accent,
+      setAccent,
+    ]
+  );
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const value = useThemeCallbacks();
-  const contextValue = useMemo<ThemeContextType>(() => value, [
-    value.theme, value.setTheme, value.resolvedTheme, value.colorTheme, value.setColorTheme,
-    value.accentOverride, value.setAccentOverride, value.resetAppearance, value.accent, value.setAccent,
-  ]);
-
+  const contextValue = useThemeCallbacks();
   return <ThemeContext.Provider value={contextValue}>{children}</ThemeContext.Provider>;
 }
 

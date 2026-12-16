@@ -6,7 +6,11 @@ export type ColorThemeId =
   | 'monochrome-cobalt'
   | 'nordic-amber'
   | 'sandstone-terracotta'
-  | 'deep-sea-cyan';
+  | 'deep-sea-cyan'
+  | 'glacier-prism'
+  | 'velvet-aurora'
+  | 'botanical-sage'
+  | 'rose-quartz';
 
 export type AccentOverrideId =
   | 'theme'
@@ -16,7 +20,42 @@ export type AccentOverrideId =
   | 'amber'
   | 'terracotta'
   | 'cyan'
-  | 'ink';
+  | 'ink'
+  | 'glacier'
+  | 'violet'
+  | 'rose';
+
+export type DesignStyleId =
+  | 'liquid-glass'
+  | 'frosted-aurora'
+  | 'material-expressive'
+  | 'precision-craft';
+
+export type SignatureThemeId =
+  | 'liquid-glacier'
+  | 'liquid-obsidian'
+  | 'frosted-aurora'
+  | 'frosted-deep-sea'
+  | 'material-sage'
+  | 'material-terracotta'
+  | 'precision-craft'
+  | 'velvet-quartz';
+
+export type DomainKey =
+  | 'habits'
+  | 'finance'
+  | 'fitness'
+  | 'goals'
+  | 'tasks'
+  | 'analytics'
+  | 'ai';
+
+export type SurfaceRole =
+  | 'hero'
+  | 'metric'
+  | 'card'
+  | 'subtle'
+  | 'chrome';
 
 export type HabitCategoryKey =
   | 'health'
@@ -66,6 +105,13 @@ export interface ThemeTokenMap {
   categoryPersonal: string;
   categoryFinance: string;
   categoryRelationships: string;
+  surfaceLowest: string;
+  surfaceLow: string;
+  surfaceContainer: string;
+  surfaceHigh: string;
+  surfaceHighest: string;
+  meshPrimary: string;
+  meshSecondary: string;
 }
 
 export type ThemeTokenKey = keyof ThemeTokenMap;
@@ -99,4 +145,22 @@ export interface AccentOverrideDefinition {
   swatchDark: string;
   light: Partial<ThemeTokenMap>;
   dark: Partial<ThemeTokenMap>;
+}
+
+export interface DesignStyleDefinition {
+  id: DesignStyleId;
+  name: string;
+  shortName: string;
+  tagline: string;
+  description: string;
+  badge: string;
+}
+
+export interface SignatureThemeDefinition {
+  id: SignatureThemeId;
+  name: string;
+  tagline: string;
+  styleId: DesignStyleId;
+  colorThemeId: ColorThemeId;
+  accentId: AccentOverrideId;
 }

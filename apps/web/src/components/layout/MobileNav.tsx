@@ -322,7 +322,10 @@ function MobileBottomBar({
   onOpenMore: () => void;
 }) {
   return (
-    <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-background/98 dark:bg-card/98 border-t border-border/80 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.35)]">
+    <div
+      data-surface="chrome"
+      className="surface-chrome md:hidden fixed bottom-0 left-0 right-0 z-40 border-t pb-safe"
+    >
       <nav className="flex items-center justify-around h-16 px-1 relative">
         <MobileNavLink
           href="/dashboard"

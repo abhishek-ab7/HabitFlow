@@ -172,7 +172,7 @@ export function McpConnectionsCard() {
   };
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-6">
+    <section data-surface="card" className="surface-card p-5 sm:p-6 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-border">
         <div className="flex items-start gap-3 min-w-0">
           <div className="p-2.5 rounded-xl bg-primary/10 text-primary shrink-0"><Server className="h-5 w-5" /></div>

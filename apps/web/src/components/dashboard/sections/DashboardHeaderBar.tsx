@@ -65,7 +65,7 @@ export function DashboardHeaderBar(params: {
   ];
 
   return (
-    <header className="surface-card px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 tour-hero-section">
+    <header data-surface="card" data-domain="habits" className="surface-card px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 tour-hero-section">
       <div className="min-w-0">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <h1 className="text-lg sm:text-xl font-bold tracking-tight text-foreground truncate">

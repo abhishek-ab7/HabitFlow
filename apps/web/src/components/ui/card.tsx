@@ -1,13 +1,32 @@
 import * as React from "react"
-
+import type { DomainKey, SurfaceRole } from "@/lib/themes"
 import { cn } from "@/lib/utils"
 
-function Card({ className, ...props }: React.ComponentProps<"div">) {
+const SURFACE_CLASS_MAP: Record<SurfaceRole, string> = {
+  hero: "surface-hero",
+  metric: "surface-metric",
+  card: "surface-card",
+  subtle: "surface-subtle",
+  chrome: "surface-chrome",
+}
+
+function Card({
+  className,
+  surface = "card",
+  domain,
+  ...props
+}: React.ComponentProps<"div"> & {
+  surface?: SurfaceRole
+  domain?: DomainKey
+}) {
   return (
     <div
       data-slot="card"
+      data-surface={surface}
+      data-domain={domain}
       className={cn(
-        "bg-card text-card-foreground flex flex-col gap-6 rounded-xl border py-6 shadow-sm",
+        SURFACE_CLASS_MAP[surface],
+        "text-card-foreground flex flex-col gap-6 py-6",
         className
       )}
       {...props}

@@ -235,7 +235,7 @@ export function FocusGoal({
   if (goals.length === 0) {
     return (
       <FadeIn delay={0.15} className="tour-goals-widget h-full">
-        <Card className="h-full rounded-2xl border border-border bg-card shadow-none">
+        <Card surface="card" domain="goals" className="h-full">
           <CardHeader className="pb-3">
             <CardTitle className="text-base font-bold flex items-center gap-2">
               <Target className="h-4 w-4 text-primary" />
@@ -260,7 +260,7 @@ export function FocusGoal({
 
   return (
     <FadeIn delay={0.15} className="h-full flex flex-col tour-goals-widget">
-      <Card className="h-full flex flex-col rounded-2xl border border-border bg-card shadow-none">
+      <Card surface="card" domain="goals" className="h-full flex flex-col">
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
             <CardTitle className="text-base font-bold flex items-center gap-2">

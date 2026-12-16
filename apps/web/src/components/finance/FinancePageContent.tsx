@@ -210,7 +210,7 @@ function FinanceHeaderBar(props: {
   const askLabel = props.isFitnessEnabled ? 'Ask Life OS' : 'Ask Finances';
 
   return (
-    <header className="flex items-center justify-between gap-2 sm:gap-4">
+    <header data-domain="finance" className="flex items-center justify-between gap-2 sm:gap-4">
       <div className="flex items-center gap-2 sm:gap-4 min-w-0">
         <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground leading-tight truncate">
           Finance
@@ -538,7 +538,7 @@ export function FinancePageContent() {
 
   return (
     <FinancePrivacyProvider>
-      <div className="container max-w-6xl mx-auto overflow-x-hidden px-4 sm:px-6 pt-5 pb-24 md:py-7 md:pb-12 space-y-6">
+      <div data-domain="finance" className="container max-w-6xl mx-auto overflow-x-hidden px-4 sm:px-6 pt-5 pb-24 md:py-7 md:pb-12 space-y-6">
         <FinanceHeaderBar
           selectedMonth={c.selectedMonth}
           isFitnessEnabled={c.isFitnessEnabled}

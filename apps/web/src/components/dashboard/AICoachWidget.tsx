@@ -51,7 +51,7 @@ export function AICoachWidget({ onOpenAskFinances }: AICoachWidgetProps) {
   const handleAskLifeOs = () => (onOpenAskFinances ? onOpenAskFinances() : router.push('/finance?ask=1'));
 
   return (
-    <Card className="rounded-2xl border border-border bg-card shadow-none overflow-hidden relative h-full flex flex-col tour-ai-coach-widget">
+    <Card surface="card" domain="ai" className="domain-ai-rim overflow-hidden relative h-full flex flex-col tour-ai-coach-widget">
       <CardHeader className="flex flex-row items-center justify-between pb-3">
         <CardTitle className="text-base font-bold flex items-center gap-2 text-foreground">
           <Sparkles className="w-4 h-4 text-primary" />

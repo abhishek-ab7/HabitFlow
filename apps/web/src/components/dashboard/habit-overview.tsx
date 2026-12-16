@@ -249,7 +249,7 @@ function RestingHabitsTray(props: {
 function HabitOverviewEmptyState() {
   return (
     <FadeIn delay={0.2} className="tour-habits-widget">
-      <Card className="rounded-2xl border-border bg-card">
+      <Card surface="card" domain="habits" className="rounded-2xl">
         <CardContent className="py-12 text-center">
           <p className="text-muted-foreground mb-4">No habits yet. Start building your routine!</p>
           <Button asChild><Link href="/habits">Create Your First Habit</Link></Button>
@@ -312,7 +312,7 @@ export function HabitOverview({ habits, completions, onToggle }: HabitOverviewPr
 
   return (
     <FadeIn delay={0.2} className="h-full flex flex-col tour-habits-widget">
-      <Card className="h-full flex flex-col rounded-2xl border-border bg-card">
+      <Card surface="card" domain="habits" className="h-full flex flex-col">
         <CardHeader className="flex flex-row items-center justify-between pb-3">
           <div>
             <CardTitle className="text-lg font-semibold">Today&apos;s Habits Matrix</CardTitle>

@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { SyncStatusBadge } from '@/components/sync/SyncStatusBadge';
 import { HeaderAlertsBell } from '@/components/alerts/UnifiedAlertManager';
+import { QuickThemePicker } from './QuickThemePicker';
 import type { UserSettings } from '@/lib/types';
 
 export interface NavItem {
@@ -122,6 +123,7 @@ export function HeaderRightActions(params: {
       <Button variant="ghost" size="icon" onClick={() => window.dispatchEvent(new CustomEvent('toggle-shortcuts'))} className="h-9 w-9 text-muted-foreground hover:text-foreground hidden md:inline-flex tour-nav-shortcuts" title="Keyboard Shortcuts (?)">
         <Keyboard className="h-5 w-5" /><span className="sr-only">Keyboard Shortcuts</span>
       </Button>
+      <QuickThemePicker />
       <Button variant="ghost" size="icon" onClick={params.onToggleTheme} className="h-9 w-9">
         <motion.div initial={false} animate={{ rotate: params.resolvedTheme === 'dark' ? 180 : 0 }} transition={{ duration: 0.3 }}>
           {params.resolvedTheme === 'dark' ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}

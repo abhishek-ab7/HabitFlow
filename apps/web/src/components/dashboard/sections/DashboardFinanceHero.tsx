@@ -79,7 +79,11 @@ export function DashboardFinanceHero(params: {
   const paceLeft = Math.min(99, Math.max(1, financeSummary.dayOfMonthProgressPct));
 
   return (
-    <section className={`${colCls} surface-hero p-5 sm:p-6 flex flex-col justify-between gap-4`}>
+    <section
+      data-surface="hero"
+      data-domain="finance"
+      className={`${colCls} surface-hero domain-ledger p-5 sm:p-6 flex flex-col justify-between gap-4`}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">

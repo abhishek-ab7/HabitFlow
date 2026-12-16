@@ -329,7 +329,7 @@ function TodayTasksHeader({
 
 function TodayTasksLoadingBox() {
     return (
-        <section className="surface-card overflow-hidden h-[180px] flex items-center justify-center">
+        <section data-surface="card" data-domain="tasks" className="surface-card overflow-hidden h-[180px] flex items-center justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-primary/60" />
         </section>
     );
@@ -354,7 +354,7 @@ export function TodayTasksWidget({ isHydrated = false }: TodayTasksWidgetProps) 
     if (isLoading && tasksCount === 0) return <TodayTasksLoadingBox />;
 
     return (
-        <section className="surface-card overflow-hidden tour-tasks-widget">
+        <section data-surface="card" data-domain="tasks" className="surface-card overflow-hidden tour-tasks-widget">
             <div className="p-4 sm:p-6 space-y-4">
                 <TodayTasksHeader allFocusCount={allFocusTasks.length} onViewAll={() => router.push('/tasks')} />
 

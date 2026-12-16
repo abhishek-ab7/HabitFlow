@@ -35,7 +35,7 @@ export function NetWorthHeroSection({ netWorth, netWorthHistory, onAddAccount }:
   ];
 
   return (
-    <section className="surface-hero p-5 sm:p-6 space-y-5">
+    <section data-surface="hero" data-domain="finance" className="surface-hero domain-ledger p-5 sm:p-6 space-y-5">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
         <div className="lg:col-span-6 space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-3">

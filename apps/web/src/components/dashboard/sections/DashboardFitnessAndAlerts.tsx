@@ -31,7 +31,7 @@ export function DashboardFitnessHero(params: {
       : `${Math.abs(todayFuelSummary.caloriesRemaining)} kcal over`;
 
   return (
-    <section className="surface-hero p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <section data-surface="hero" data-domain="fitness" className="surface-hero p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
       <div className="flex flex-wrap items-center gap-4 sm:gap-6">
         <div className="flex items-center gap-2.5">
           <div className="h-10 w-10 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">

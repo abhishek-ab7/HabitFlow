@@ -51,7 +51,7 @@ export function WorkspaceModulesCard({
 }) {
   const habitOnly = Boolean(settings.habitOnlyMode);
   return (
-    <section className="rounded-2xl border border-border bg-card p-5">
+    <section data-surface="card" className="surface-card p-5">
       <div className="flex items-center gap-2.5 pb-3 border-b border-border">
         <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0"><Layers className="h-4 w-4" /></div>
         <div>
@@ -84,7 +84,7 @@ export function SensoryFeedbackCard({
   const hapticsOn = settings.hapticsEnabled !== false;
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-5">
+    <section data-surface="card" className="surface-card p-5">
       <div className="flex items-center gap-2.5 pb-3 border-b border-border">
         <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0"><Volume2 className="h-4 w-4" /></div>
         <div>

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import type { DomainKey } from '@/lib/themes';
 import { cn } from '@/lib/utils';
 
 interface PageHeaderProps {
@@ -11,13 +12,13 @@ interface PageHeaderProps {
   actions?: React.ReactNode;
   children?: React.ReactNode;
   variant?: 'plain' | 'surface';
+  domain?: DomainKey;
   className?: string;
 }
 
 /**
  * Standardized responsive PageHeader across HabitFlow workspaces.
- * Maintains a consistent typographic scale (text-2xl sm:text-3xl font-bold tracking-tight)
- * and clean alignment for 1–3 right-side header controls without noisy icon clutter.
+ * Supports Domain Signatures (`data-domain`) and adaptive Hero surface treatment.
  */
 export function PageHeader({
   title,
@@ -27,10 +28,13 @@ export function PageHeader({
   actions,
   children,
   variant = 'plain',
+  domain,
   className,
 }: PageHeaderProps) {
   return (
     <header
+      data-domain={domain}
+      data-surface={variant === 'surface' ? 'hero' : undefined}
       className={cn(
         variant === 'surface'
           ? 'relative overflow-hidden surface-hero p-5 sm:p-6 md:p-7'
@@ -39,9 +43,14 @@ export function PageHeader({
       )}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 space-y-1">
+        <div className="min-w-0 space-y-1.5">
           {(badgeText || badgeIcon) && (
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+            <div
+              className={cn(
+                'inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider',
+                domain ? 'domain-badge px-2.5 py-0.5' : 'text-primary'
+              )}
+            >
               {badgeIcon}
               {badgeText}
             </div>

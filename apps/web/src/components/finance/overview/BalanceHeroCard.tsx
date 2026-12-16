@@ -38,7 +38,7 @@ export function BalanceHeroCard({
     : netWorthHistory.map((pt) => ({ label: pt.label, value: pt.netWorth }));
 
   return (
-    <section className="flex-1 rounded-2xl border border-border/80 bg-card p-5 sm:p-6 flex flex-col justify-between gap-4">
+    <section data-surface="hero" data-domain="finance" className="surface-hero domain-ledger flex-1 p-5 sm:p-6 flex flex-col justify-between gap-4">
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs font-medium text-muted-foreground">

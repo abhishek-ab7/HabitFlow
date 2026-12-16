@@ -14,7 +14,7 @@ export function AccountSecurityCard(params: {
   onOpenPasswordModal: () => void;
 }) {
   return (
-    <section className="rounded-2xl border border-border bg-card p-6">
+    <section data-surface="card" className="surface-card p-6">
       <div className="flex items-start gap-3 pb-5 border-b border-border">
         <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0"><User className="h-4 w-4" /></div>
         <div className="min-w-0">

@@ -247,11 +247,12 @@ export default function AnalyticsPageContent() {
   const c = useAnalyticsPageController();
 
   return (
-    <div className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 pb-24 md:pb-10">
-      <div className="sticky top-0 z-20 -mx-3.5 sm:-mx-6 lg:-mx-8 px-3.5 sm:px-6 lg:px-8 pt-3 sm:pt-5 pb-3 bg-background/90 backdrop-blur-md border-b border-border/60 space-y-3">
+    <div data-domain="analytics" className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 pb-24 md:pb-10">
+      <div data-surface="chrome" className="surface-chrome sticky top-0 z-20 -mx-3.5 sm:-mx-6 lg:-mx-8 px-3.5 sm:px-6 lg:px-8 pt-3 sm:pt-5 pb-3 border-b space-y-3">
         <PageHeader
           title="Analytics"
           description="Habits, money & body patterns in one view"
+          domain="analytics"
           actions={<TimeRangePillSelector value={c.range} onChange={c.handleRangeChange} />}
         />
         <AnalyticsTabStrip visibleTabs={c.visibleTabs} activeTab={c.activeTab} tabRefs={c.tabRefs} onSelectTab={c.handleSelectTab} onKeyDown={c.handleTabKeyDown} />

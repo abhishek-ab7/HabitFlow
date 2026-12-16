@@ -18,7 +18,7 @@ const MacroRing = React.memo(function MacroRing({
   const offset = circumference - (clamped / 100) * circumference;
 
   return (
-    <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-card p-3.5">
+    <div data-surface="metric" data-domain="fitness" className="surface-metric flex items-center gap-3.5 p-3.5">
       <div className="relative h-20 w-20 shrink-0 flex items-center justify-center">
         <svg className="h-20 w-20 -rotate-90" viewBox="0 0 80 80">
           <circle cx="40" cy="40" r={radius} fill="none" stroke="currentColor" className="text-muted/35" strokeWidth="7" />
@@ -89,7 +89,7 @@ function DailyStepsCard(params: {
   };
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-3.5 flex flex-col justify-between gap-2">
+    <div data-surface="metric" data-domain="fitness" className="surface-metric p-3.5 flex flex-col justify-between gap-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Footprints className="h-4 w-4 text-sky-500" />

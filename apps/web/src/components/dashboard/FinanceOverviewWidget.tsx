@@ -24,15 +24,15 @@ export function FinanceOverviewWidget() {
   const vm = useFinanceOverviewController();
 
   if (vm.isLoading && vm.categories.length === 0) {
-    return <section className="rounded-2xl border border-border bg-card p-6 h-56 animate-pulse" />;
+    return <section data-surface="card" data-domain="finance" className="surface-card p-6 h-56 animate-pulse" />;
   }
 
   return (
-    <section className="rounded-2xl border border-border bg-card overflow-hidden">
+    <section data-surface="card" data-domain="finance" className="surface-card domain-ledger overflow-hidden">
       <div className="p-4 sm:p-5 space-y-5">
         <div className="flex items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <span className="domain-plinth w-9 h-9 flex items-center justify-center shrink-0">
               <Wallet className="h-4 w-4" />
             </span>
             <div className="min-w-0">

@@ -33,9 +33,11 @@ function AnalyticsKpiGridInner({ items, className }: AnalyticsKpiGridProps) {
         return (
           <Comp
             key={item.id}
+            data-surface="metric"
+            data-domain="analytics"
             {...(item.onClick ? { type: 'button' as const, onClick: item.onClick } : {})}
             className={cn(
-              'flex flex-col justify-between gap-2 rounded-2xl border border-border bg-card p-3.5 sm:p-4 text-left transition-colors',
+              'surface-metric flex flex-col justify-between gap-2 p-3.5 sm:p-4 text-left transition-colors',
               item.onClick && 'hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40'
             )}
           >

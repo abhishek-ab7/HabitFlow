@@ -270,6 +270,7 @@ export default function TasksPageContent() {
             <PageHeader
                 title="My Tasks"
                 description="Manage your daily priorities and project to-dos."
+                domain="tasks"
                 actions={
                     <>
                         <TourTriggerButton onClick={tour.startTour} pageTitle="Tasks" />

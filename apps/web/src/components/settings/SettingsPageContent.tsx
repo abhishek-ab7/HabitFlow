@@ -47,7 +47,7 @@ function SettingsLoadingSkeleton() {
 
 function CloudSyncCard({ isSyncing }: { isSyncing: boolean }) {
   return (
-    <section className="rounded-2xl border border-border bg-card p-5 space-y-4">
+    <section data-surface="card" className="surface-card p-5 space-y-4">
       <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0"><CloudCog className="h-4 w-4" /></div>
@@ -119,8 +119,14 @@ function SettingsWorkspaceGrid({
             resolvedTheme={vm.resolvedTheme}
             colorTheme={vm.colorTheme}
             setColorTheme={vm.setColorTheme}
+            designStyle={vm.designStyle}
+            setDesignStyle={vm.setDesignStyle}
             accentOverride={vm.accentOverride}
             setAccentOverride={vm.setAccentOverride}
+            reducedEffects={vm.reducedEffects}
+            setReducedEffects={vm.setReducedEffects}
+            activeSignatureTheme={vm.activeSignatureTheme}
+            applySignatureTheme={vm.applySignatureTheme}
             resetAppearance={vm.resetAppearance}
           />
         </div>

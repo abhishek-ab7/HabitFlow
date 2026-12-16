@@ -383,6 +383,7 @@ function GoalsHeaderBanner(props: {
       <PageHeader
         title="Goal Planner"
         description={description}
+        domain="goals"
         actions={
           <div className="flex items-center gap-2">
             <TourTriggerButton onClick={onStartTour} pageTitle="Goals" />

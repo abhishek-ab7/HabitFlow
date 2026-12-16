@@ -122,6 +122,8 @@ export function MoodCheckIn({ compact = false }: MoodCheckInProps) {
     <motion.div
       initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
+      data-surface="card"
+      data-domain="habits"
       className="p-4 sm:p-5 surface-card"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

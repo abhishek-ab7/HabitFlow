@@ -5,13 +5,22 @@ import {
   COLOR_THEMES,
   DEFAULT_ACCENT_OVERRIDE,
   DEFAULT_COLOR_THEME,
+  DEFAULT_DESIGN_STYLE,
+  DEFAULT_SIGNATURE_THEME,
+  DESIGN_STYLES,
   RADII,
+  SIGNATURE_THEMES,
   SPACING,
   SPRING_PRESETS,
+  findMatchingSignatureTheme,
   getAccentOverrideById,
   getColorThemeById,
+  getDesignStyleById,
+  getSignatureThemeById,
   isValidAccentOverride,
   isValidColorTheme,
+  isValidDesignStyle,
+  isValidSignatureTheme,
   oklchToHex,
   resolveNativeTheme,
   resolveThemeTokens,
@@ -60,6 +69,13 @@ const EXPECTED_TOKEN_KEYS: readonly ThemeTokenKey[] = [
   'categoryPersonal',
   'categoryFinance',
   'categoryRelationships',
+  'surfaceLowest',
+  'surfaceLow',
+  'surfaceContainer',
+  'surfaceHigh',
+  'surfaceHighest',
+  'meshPrimary',
+  'meshSecondary',
 ];
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -79,14 +95,12 @@ describe('oklchToHex', () => {
   });
 
   it('converts HabitFlow mint, amber, and cobalt tokens to accurate sRGB hex', () => {
-    // Obsidian & Mint light primary: oklch(0.52 0.14 163) -> emerald-teal (~#007f57)
     const mintLight = oklchToHex('oklch(0.52 0.14 163)');
     expect(mintLight).toMatch(HEX_RE);
     const [mr, mg, mb] = hexToRgb(mintLight);
     expect(mg).toBeGreaterThan(mr + 60);
     expect(mg).toBeGreaterThan(mb);
 
-    // Nordic Amber dark primary: oklch(0.77 0.155 76) -> luminous gold-amber
     const amberDark = oklchToHex('oklch(0.77 0.155 76)');
     expect(amberDark).toMatch(HEX_RE);
     const [ar, ag, ab] = hexToRgb(amberDark);
@@ -94,7 +108,6 @@ describe('oklchToHex', () => {
     expect(ag).toBeGreaterThan(150);
     expect(ab).toBeLessThan(80);
 
-    // Cobalt light accent: oklch(0.54 0.185 254) -> electric cobalt blue
     const cobaltLight = oklchToHex('oklch(0.54 0.185 254)');
     expect(cobaltLight).toMatch(HEX_RE);
     const [cr, cg, cb] = hexToRgb(cobaltLight);
@@ -114,19 +127,34 @@ describe('oklchToHex', () => {
   });
 });
 
-describe('COLOR_THEMES, ACCENT_OVERRIDES, and resolveNativeTheme', () => {
-  it('exposes all 6 themes and 8 accent options', () => {
-    expect(COLOR_THEMES).toHaveLength(6);
-    expect(ACCENT_OVERRIDES).toHaveLength(8);
+describe('COLOR_THEMES, DESIGN_STYLES, SIGNATURE_THEMES, and resolveNativeTheme', () => {
+  it('exposes all 10 palettes, 11 accents, 4 design styles, and 8 signature themes', () => {
+    expect(COLOR_THEMES).toHaveLength(10);
+    expect(ACCENT_OVERRIDES).toHaveLength(11);
+    expect(DESIGN_STYLES).toHaveLength(4);
+    expect(SIGNATURE_THEMES).toHaveLength(8);
+
     expect(isValidColorTheme(DEFAULT_COLOR_THEME)).toBe(true);
     expect(isValidAccentOverride(DEFAULT_ACCENT_OVERRIDE)).toBe(true);
+    expect(isValidDesignStyle(DEFAULT_DESIGN_STYLE)).toBe(true);
+    expect(isValidSignatureTheme(DEFAULT_SIGNATURE_THEME)).toBe(true);
+
     expect(isValidColorTheme('unknown-theme')).toBe(false);
     expect(isValidAccentOverride('neon')).toBe(false);
+    expect(isValidDesignStyle('brutalist')).toBe(false);
+    expect(isValidSignatureTheme('unknown-signature')).toBe(false);
+
     expect(getColorThemeById('nordic-amber').id).toBe('nordic-amber');
+    expect(getColorThemeById('glacier-prism').id).toBe('glacier-prism');
     expect(getAccentOverrideById('cobalt').id).toBe('cobalt');
+    expect(getDesignStyleById('material-expressive').id).toBe('material-expressive');
+    expect(getSignatureThemeById('frosted-aurora').colorThemeId).toBe('velvet-aurora');
+
+    expect(findMatchingSignatureTheme('liquid-glass', 'glacier-prism', 'theme')).toBe('liquid-glacier');
+    expect(findMatchingSignatureTheme('liquid-glass', 'glacier-prism', 'cobalt')).toBeNull();
   });
 
-  it('resolves all 6 themes × 2 modes × 8 accents to valid #rrggbb hex values with zero undefined/NaN', () => {
+  it('resolves all 10 palettes × 2 modes × 11 accents to valid #rrggbb hex values with zero undefined/NaN', () => {
     const modes: readonly ThemeMode[] = ['light', 'dark'];
     let combinationsChecked = 0;
 
@@ -148,7 +176,7 @@ describe('COLOR_THEMES, ACCENT_OVERRIDES, and resolveNativeTheme', () => {
       }
     }
 
-    expect(combinationsChecked).toBe(6 * 2 * 8);
+    expect(combinationsChecked).toBe(10 * 2 * 11);
   });
 
   it('preserves theme surfaces while overriding primary/accent/ring/chart1 (and preserves chart1 for ink)', () => {

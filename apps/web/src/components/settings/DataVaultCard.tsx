@@ -797,7 +797,7 @@ export function DataVaultCard({
   const v = useDataVaultController();
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-5 space-y-4">
+    <section data-surface="card" className="surface-card p-5 space-y-4">
       <DataVaultHeader isStoragePersistent={isStoragePersistent} />
 
       <CsvExportsSection

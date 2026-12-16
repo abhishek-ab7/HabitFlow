@@ -40,7 +40,7 @@ function TodayHabitsMetricCard({ todayCompleted, todayTotal }: { todayCompleted:
     todayTotal - todayCompleted === 0 && todayTotal > 0 ? 'All habits completed!' : `${todayTotal - todayCompleted} remaining today`;
 
   return (
-    <Card className="relative overflow-hidden hover-lift h-full">
+    <Card surface="metric" domain="habits" className="relative overflow-hidden hover-lift h-full">
       <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent" />
       <CardContent className="p-6 relative">
         <div className="flex items-start justify-between">
@@ -66,7 +66,7 @@ function MonthlyRateMetricCard({ monthlyPercentage, monthlyTrend }: { monthlyPer
   const tone = getMonthlyTone(monthlyPercentage);
 
   return (
-    <Card className="relative overflow-hidden hover-lift h-full">
+    <Card surface="metric" domain="analytics" className="relative overflow-hidden hover-lift h-full">
       <div className="absolute inset-0 bg-gradient-to-br from-chart-2/5 to-transparent" />
       <CardContent className="p-6 relative">
         <div className="flex items-start justify-between">
@@ -93,7 +93,7 @@ function CurrentStreakMetricCard({ currentStreak, bestStreak }: { currentStreak:
   const isStreakMilestone = [7, 14, 21, 30, 60, 90, 100, 365].includes(currentStreak);
 
   return (
-    <Card className={cn('relative overflow-hidden hover-lift h-full', isStreakMilestone && 'ring-2 ring-warning/50')}>
+    <Card surface="metric" domain="habits" className={cn('relative overflow-hidden hover-lift h-full', isStreakMilestone && 'ring-2 ring-warning/50')}>
       <div className="absolute inset-0 bg-gradient-to-br from-warning/5 to-transparent" />
       {isStreakMilestone && (
         <motion.div
@@ -140,7 +140,7 @@ function GoalsOrShieldsMetricCard({
 }) {
   if (habitOnlyMode) {
     return (
-      <Card className="relative overflow-hidden hover-lift h-full">
+      <Card surface="metric" domain="habits" className="relative overflow-hidden hover-lift h-full">
         <div className="absolute inset-0 bg-gradient-to-br from-blue-500/5 to-transparent" />
         <CardContent className="p-6 relative">
           <div className="flex items-start justify-between">
@@ -165,7 +165,7 @@ function GoalsOrShieldsMetricCard({
   }
 
   return (
-    <Card className="relative overflow-hidden hover-lift h-full">
+    <Card surface="metric" domain="goals" className="relative overflow-hidden hover-lift h-full">
       <div className="absolute inset-0 bg-gradient-to-br from-chart-4/5 to-transparent" />
       <CardContent className="p-6 relative">
         <div className="flex items-start justify-between">

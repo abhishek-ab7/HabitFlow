@@ -46,7 +46,10 @@ export function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-background/98 dark:bg-card/98 md:surface-chrome">
+    <header
+      data-surface="chrome"
+      className="surface-chrome sticky top-0 z-50 w-full border-b"
+    >
       <div className="w-full flex h-14 md:h-16 items-center px-4 md:px-6">
         <HeaderBrandLogo isAuthenticated={isAuthenticated} />
         <HeaderDesktopNav items={visibleNavItems} pathname={pathname} onTap={() => feedback.tap()} />

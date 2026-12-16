@@ -536,6 +536,7 @@ export default function HabitsPageContent() {
         <PageHeader
           title="Habit Tracker"
           description="Track your daily habits and build consistency"
+          domain="habits"
           className="mb-6"
           actions={
             <HabitsHeaderActions
@@ -564,7 +565,7 @@ export default function HabitsPageContent() {
         />
 
         <div className="w-full">
-          <Card className="border-none shadow-none md:border md:shadow-sm tour-habits-grid">
+          <Card surface="card" domain="habits" className="border-none shadow-none md:border md:shadow-sm tour-habits-grid">
             <CardContent className="p-2 sm:p-4 md:p-6">
               <HabitGrid
                 habits={filteredHabits}

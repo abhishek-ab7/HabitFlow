@@ -1,0 +1,417 @@
+/* ============================================
+   HABITFLOW MATERIAL ENGINE (4 Flagship Styles)
+   Smart 60fps Glass Budget:
+   - Real GPU backdrop-filter strictly on floating chrome
+   - GPU-cheap layered satin fills + specular rims on scrolling cards
+   - Static CSS radial ambient meshes (zero JS loop cost)
+   ============================================ */
+
+/* Base defaults match Liquid Glass so pre-hydration render is cohesive */
+:root,
+:root[data-style="liquid-glass"] {
+  --radius-hero: 1.375rem;
+  --radius-card: 1.125rem;
+  --radius-metric: 1rem;
+  --radius-subtle: 0.75rem;
+  --radius-control: 9999px;
+  --radius-input: 0.875rem;
+  --radius-pill: 9999px;
+
+  --surface-hero-bg: linear-gradient(
+    155deg,
+    color-mix(in oklch, var(--card) 92%, white 8%),
+    color-mix(in oklch, var(--surface-low) 88%, white 12%)
+  );
+  --surface-card-bg: color-mix(in oklch, var(--card) 86%, var(--surface-low) 14%);
+  --surface-metric-bg: color-mix(in oklch, var(--card) 90%, var(--surface-lowest) 10%);
+  --surface-subtle-bg: color-mix(in oklch, var(--surface-low) 78%, transparent);
+  --surface-chrome-bg: color-mix(in oklch, var(--card) 74%, transparent);
+  --surface-overlay-bg: color-mix(in oklch, var(--popover) 84%, transparent);
+
+  --surface-border: color-mix(in oklch, var(--border) 78%, white 22%);
+  --surface-hero-border: color-mix(in oklch, var(--primary) 18%, white 48%);
+  --surface-chrome-border: color-mix(in oklch, white 55%, var(--border) 45%);
+  --surface-specular-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.88), inset 0 -1px 0 0 rgba(15, 23, 42, 0.04);
+  --surface-chrome-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.78);
+
+  --surface-shadow-hero: 0 14px 36px -14px rgba(15, 23, 42, 0.12), 0 2px 8px -2px rgba(15, 23, 42, 0.05);
+  --surface-shadow-card: 0 6px 20px -10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --surface-shadow-metric: 0 4px 14px -8px rgba(15, 23, 42, 0.07);
+  --surface-shadow-chrome: 0 12px 32px -12px rgba(15, 23, 42, 0.14), 0 1px 4px rgba(15, 23, 42, 0.05);
+  --surface-hover-shadow: 0 14px 30px -12px color-mix(in oklch, var(--primary) 18%, rgba(15, 23, 42, 0.14));
+  --chrome-backdrop-filter: blur(20px) saturate(180%);
+
+  --canvas-atmosphere:
+    radial-gradient(ellipse 75% 48% at 15% -6%, color-mix(in oklch, var(--mesh-primary) 15%, transparent), transparent 65%),
+    radial-gradient(ellipse 60% 42% at 88% 8%, color-mix(in oklch, var(--mesh-secondary) 13%, transparent), transparent 62%);
+}
+
+.dark,
+.dark[data-style="liquid-glass"] {
+  --surface-hero-bg: linear-gradient(
+    155deg,
+    color-mix(in oklch, var(--card-elevated) 88%, white 4%),
+    color-mix(in oklch, var(--card) 92%, black 8%)
+  );
+  --surface-card-bg: color-mix(in oklch, var(--card) 86%, var(--surface-low) 14%);
+  --surface-metric-bg: color-mix(in oklch, var(--surface-container) 88%, transparent);
+  --surface-subtle-bg: color-mix(in oklch, var(--surface-high) 52%, transparent);
+  --surface-chrome-bg: color-mix(in oklch, var(--card) 68%, transparent);
+  --surface-overlay-bg: color-mix(in oklch, var(--popover) 78%, transparent);
+
+  --surface-border: rgba(255, 255, 255, 0.10);
+  --surface-hero-border: rgba(255, 255, 255, 0.16);
+  --surface-chrome-border: rgba(255, 255, 255, 0.15);
+  --surface-specular-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 0 rgba(0, 0, 0, 0.25);
+  --surface-chrome-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.20);
+
+  --surface-shadow-hero: 0 20px 44px -16px rgba(0, 0, 0, 0.56), 0 2px 10px -2px rgba(0, 0, 0, 0.32);
+  --surface-shadow-card: 0 10px 26px -12px rgba(0, 0, 0, 0.44);
+  --surface-shadow-metric: 0 6px 18px -8px rgba(0, 0, 0, 0.36);
+  --surface-shadow-chrome: 0 18px 40px -12px rgba(0, 0, 0, 0.62);
+  --surface-hover-shadow: 0 16px 34px -12px color-mix(in oklch, var(--primary) 24%, rgba(0, 0, 0, 0.6));
+
+  --canvas-atmosphere:
+    radial-gradient(ellipse 75% 48% at 15% -6%, color-mix(in oklch, var(--mesh-primary) 16%, transparent), transparent 66%),
+    radial-gradient(ellipse 60% 42% at 88% 8%, color-mix(in oklch, var(--mesh-secondary) 14%, transparent), transparent 64%);
+}
+
+/* ============================================
+   2. FROSTED AURORA (Spatial Satin + Dual-Pool Aurora Mesh)
+   ============================================ */
+:root[data-style="frosted-aurora"] {
+  --radius-hero: 1.25rem;
+  --radius-card: 1rem;
+  --radius-metric: 0.9375rem;
+  --radius-subtle: 0.75rem;
+  --radius-control: 0.75rem;
+  --radius-input: 0.75rem;
+  --radius-pill: 9999px;
+
+  --surface-hero-bg: linear-gradient(
+    145deg,
+    color-mix(in oklch, white 88%, var(--mesh-primary) 12%),
+    color-mix(in oklch, white 84%, var(--mesh-secondary) 10%)
+  );
+  --surface-card-bg: color-mix(in oklch, white 83%, var(--surface-low) 17%);
+  --surface-metric-bg: color-mix(in oklch, white 86%, var(--surface-container) 14%);
+  --surface-subtle-bg: color-mix(in oklch, var(--surface-low) 72%, white 28%);
+  --surface-chrome-bg: color-mix(in oklch, white 76%, var(--surface-low) 24%);
+  --surface-overlay-bg: color-mix(in oklch, white 86%, var(--surface-low) 14%);
+
+  --surface-border: color-mix(in oklch, var(--mesh-primary) 16%, rgba(15, 23, 42, 0.08));
+  --surface-hero-border: color-mix(in oklch, var(--mesh-primary) 26%, white 55%);
+  --surface-chrome-border: color-mix(in oklch, var(--mesh-primary) 20%, rgba(255, 255, 255, 0.7));
+  --surface-specular-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.92), inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  --surface-chrome-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
+
+  --surface-shadow-hero: 0 16px 38px -14px color-mix(in oklch, var(--mesh-primary) 20%, rgba(15, 23, 42, 0.1));
+  --surface-shadow-card: 0 8px 22px -10px color-mix(in oklch, var(--mesh-primary) 12%, rgba(15, 23, 42, 0.08));
+  --surface-shadow-metric: 0 4px 14px -8px color-mix(in oklch, var(--mesh-secondary) 14%, rgba(15, 23, 42, 0.06));
+  --surface-shadow-chrome: 0 14px 32px -10px color-mix(in oklch, var(--mesh-primary) 18%, rgba(15, 23, 42, 0.14));
+  --surface-hover-shadow: 0 14px 30px -10px color-mix(in oklch, var(--mesh-primary) 24%, rgba(15, 23, 42, 0.14));
+  --chrome-backdrop-filter: blur(18px) saturate(165%);
+
+  --canvas-atmosphere:
+    radial-gradient(ellipse 68% 55% at 10% 0%, color-mix(in oklch, var(--mesh-primary) 22%, transparent), transparent 62%),
+    radial-gradient(ellipse 62% 52% at 92% 14%, color-mix(in oklch, var(--mesh-secondary) 20%, transparent), transparent 60%),
+    radial-gradient(ellipse 55% 42% at 50% 96%, color-mix(in oklch, var(--mesh-primary) 10%, transparent), transparent 65%);
+}
+
+.dark[data-style="frosted-aurora"] {
+  --surface-hero-bg: linear-gradient(
+    145deg,
+    color-mix(in oklch, var(--card-elevated) 84%, var(--mesh-primary) 10%),
+    color-mix(in oklch, var(--card) 90%, var(--mesh-secondary) 6%)
+  );
+  --surface-card-bg: color-mix(in oklch, var(--card) 82%, var(--surface-container) 18%);
+  --surface-metric-bg: color-mix(in oklch, var(--surface-container) 84%, transparent);
+  --surface-subtle-bg: color-mix(in oklch, var(--surface-high) 48%, transparent);
+  --surface-chrome-bg: color-mix(in oklch, var(--card) 66%, transparent);
+  --surface-overlay-bg: color-mix(in oklch, var(--popover) 78%, transparent);
+
+  --surface-border: color-mix(in oklch, var(--mesh-primary) 22%, rgba(255, 255, 255, 0.09));
+  --surface-hero-border: color-mix(in oklch, var(--mesh-primary) 34%, rgba(255, 255, 255, 0.14));
+  --surface-chrome-border: color-mix(in oklch, var(--mesh-primary) 26%, rgba(255, 255, 255, 0.12));
+  --surface-specular-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --surface-chrome-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
+
+  --surface-shadow-hero: 0 22px 48px -16px rgba(0, 0, 0, 0.62), 0 0 32px -16px color-mix(in oklch, var(--mesh-primary) 30%, transparent);
+  --surface-shadow-card: 0 10px 28px -12px rgba(0, 0, 0, 0.48);
+  --surface-shadow-metric: 0 6px 18px -8px rgba(0, 0, 0, 0.4);
+  --surface-shadow-chrome: 0 18px 42px -12px rgba(0, 0, 0, 0.68);
+  --surface-hover-shadow: 0 16px 36px -12px color-mix(in oklch, var(--mesh-primary) 34%, rgba(0, 0, 0, 0.64));
+
+  --canvas-atmosphere:
+    radial-gradient(ellipse 68% 55% at 10% 0%, color-mix(in oklch, var(--mesh-primary) 24%, transparent), transparent 62%),
+    radial-gradient(ellipse 62% 52% at 92% 14%, color-mix(in oklch, var(--mesh-secondary) 20%, transparent), transparent 60%),
+    radial-gradient(ellipse 55% 42% at 50% 96%, color-mix(in oklch, var(--mesh-primary) 12%, transparent), transparent 65%);
+}
+
+/* ============================================
+   3. MATERIAL 3 EXPRESSIVE (Zero-Blur Tonal Container Ladder)
+   ============================================ */
+:root[data-style="material-expressive"] {
+  --radius-hero: 1.75rem;
+  --radius-card: 1.5rem;
+  --radius-metric: 1.25rem;
+  --radius-subtle: 0.75rem;
+  --radius-control: 9999px;
+  --radius-input: 0.875rem;
+  --radius-pill: 9999px;
+
+  --surface-hero-bg: var(--surface-high);
+  --surface-card-bg: var(--surface-container);
+  --surface-metric-bg: var(--surface-low);
+  --surface-subtle-bg: var(--surface-lowest);
+  --surface-chrome-bg: var(--surface-container);
+  --surface-overlay-bg: var(--surface-high);
+
+  --surface-border: color-mix(in oklch, var(--border) 60%, transparent);
+  --surface-hero-border: color-mix(in oklch, var(--primary) 22%, var(--border) 50%);
+  --surface-chrome-border: color-mix(in oklch, var(--border) 75%, transparent);
+  --surface-specular-rim: none;
+  --surface-chrome-rim: none;
+
+  --surface-shadow-hero: 0 2px 6px -1px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --surface-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.05);
+  --surface-shadow-metric: none;
+  --surface-shadow-chrome: 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+  --surface-hover-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.10);
+  --chrome-backdrop-filter: none;
+
+  --canvas-atmosphere: none;
+}
+
+.dark[data-style="material-expressive"] {
+  --surface-hero-bg: var(--surface-high);
+  --surface-card-bg: var(--surface-container);
+  --surface-metric-bg: var(--surface-low);
+  --surface-subtle-bg: var(--surface-lowest);
+  --surface-chrome-bg: var(--surface-container);
+  --surface-overlay-bg: var(--surface-high);
+
+  --surface-border: color-mix(in oklch, var(--border) 55%, transparent);
+  --surface-hero-border: color-mix(in oklch, var(--primary) 28%, var(--border) 50%);
+  --surface-chrome-border: color-mix(in oklch, var(--border) 70%, transparent);
+  --surface-specular-rim: none;
+  --surface-chrome-rim: none;
+
+  --surface-shadow-hero: 0 4px 12px -2px rgba(0, 0, 0, 0.34);
+  --surface-shadow-card: 0 1px 4px rgba(0, 0, 0, 0.28);
+  --surface-shadow-metric: none;
+  --surface-shadow-chrome: 0 6px 16px -4px rgba(0, 0, 0, 0.42);
+  --surface-hover-shadow: 0 10px 22px -6px rgba(0, 0, 0, 0.46);
+  --chrome-backdrop-filter: none;
+
+  --canvas-atmosphere: none;
+}
+
+/* ============================================
+   4. PRECISION CRAFT (Linear / Raycast / Vercel Studio Bento)
+   ============================================ */
+:root[data-style="precision-craft"] {
+  --radius-hero: 0.9375rem;
+  --radius-card: 0.875rem;
+  --radius-metric: 0.75rem;
+  --radius-subtle: 0.5625rem;
+  --radius-control: 0.5rem;
+  --radius-input: 0.5rem;
+  --radius-pill: 9999px;
+
+  --surface-hero-bg: var(--card);
+  --surface-card-bg: var(--card);
+  --surface-metric-bg: var(--surface-lowest);
+  --surface-subtle-bg: color-mix(in oklch, var(--muted) 55%, transparent);
+  --surface-chrome-bg: color-mix(in oklch, var(--background) 86%, transparent);
+  --surface-overlay-bg: var(--popover);
+
+  --surface-border: var(--border);
+  --surface-hero-border: var(--border);
+  --surface-chrome-border: color-mix(in oklch, var(--border) 82%, transparent);
+  --surface-specular-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+  --surface-chrome-rim: none;
+
+  --surface-shadow-hero: 0 1px 3px rgba(0, 0, 0, 0.05), 0 8px 24px -16px rgba(0, 0, 0, 0.08);
+  --surface-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --surface-shadow-metric: none;
+  --surface-shadow-chrome: 0 2px 10px -4px rgba(0, 0, 0, 0.08);
+  --surface-hover-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.10);
+  --chrome-backdrop-filter: blur(12px) saturate(130%);
+
+  --canvas-atmosphere:
+    radial-gradient(ellipse 70% 35% at 50% -10%, color-mix(in oklch, var(--mesh-primary) 7%, transparent), transparent 70%);
+}
+
+.dark[data-style="precision-craft"] {
+  --surface-hero-bg: linear-gradient(180deg, var(--card-elevated) 0%, var(--card) 100%);
+  --surface-card-bg: var(--card);
+  --surface-metric-bg: var(--surface-low);
+  --surface-subtle-bg: color-mix(in oklch, var(--muted) 45%, transparent);
+  --surface-chrome-bg: color-mix(in oklch, var(--background) 82%, transparent);
+  --surface-overlay-bg: var(--popover);
+
+  --surface-border: var(--border);
+  --surface-hero-border: color-mix(in oklch, white 12%, var(--border) 88%);
+  --surface-chrome-border: var(--border);
+  --surface-specular-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+  --surface-chrome-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+
+  --surface-shadow-hero: 0 12px 32px -16px rgba(0, 0, 0, 0.65);
+  --surface-shadow-card: 0 2px 8px -4px rgba(0, 0, 0, 0.45);
+  --surface-shadow-metric: none;
+  --surface-shadow-chrome: 0 8px 24px -10px rgba(0, 0, 0, 0.6);
+  --surface-hover-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.65);
+
+  --canvas-atmosphere:
+    radial-gradient(ellipse 70% 35% at 50% -10%, color-mix(in oklch, var(--mesh-primary) 9%, transparent), transparent 70%);
+}
+
+/* ============================================
+   STATIC AMBIENT CANVAS BACKDROP (Zero JS Cost)
+   ============================================ */
+body {
+  background-color: var(--background);
+  background-image: var(--canvas-atmosphere, none);
+  background-attachment: fixed;
+}
+
+/* ============================================
+   ADAPTIVE UI PRIMITIVE STYLES PER MATERIAL
+   ============================================ */
+[data-slot="button"] {
+  border-radius: var(--radius-control);
+}
+
+[data-slot="input"],
+textarea[data-slot="textarea"] {
+  border-radius: var(--radius-input);
+}
+
+[data-slot="tabs-list"] {
+  border-radius: calc(var(--radius-control) + 2px);
+  background: var(--surface-subtle-bg);
+  border: 1px solid var(--surface-border);
+}
+
+[data-slot="tabs-trigger"] {
+  border-radius: var(--radius-control);
+}
+
+/* Liquid Glass component accents */
+:root[data-style="liquid-glass"] [data-slot="button"][data-variant="default"],
+:root:not([data-style]) [data-slot="button"][data-variant="default"] {
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.35), 0 4px 12px -4px color-mix(in oklch, var(--primary) 45%, transparent);
+}
+
+:root[data-style="liquid-glass"] [data-slot="tabs-trigger"][data-state="active"],
+:root:not([data-style]) [data-slot="tabs-trigger"][data-state="active"] {
+  background: var(--surface-chrome-bg);
+  box-shadow: var(--surface-chrome-rim), 0 2px 8px -2px rgba(15, 23, 42, 0.12);
+}
+
+/* Frosted Aurora component accents */
+:root[data-style="frosted-aurora"] [data-slot="button"][data-variant="default"] {
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.32), 0 6px 16px -6px color-mix(in oklch, var(--primary) 50%, transparent);
+}
+
+:root[data-style="frosted-aurora"] [data-slot="tabs-trigger"][data-state="active"] {
+  background: var(--surface-card-bg);
+  box-shadow: var(--surface-specular-rim), 0 2px 10px -4px color-mix(in oklch, var(--mesh-primary) 24%, rgba(0, 0, 0, 0.12));
+}
+
+/* Material 3 Expressive component accents & tactile press morph */
+:root[data-style="material-expressive"] [data-slot="button"] {
+  transition: transform 150ms cubic-bezier(0.34, 1.56, 0.64, 1), border-radius 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+:root[data-style="material-expressive"] [data-slot="button"]:active {
+  transform: scale(0.97);
+  border-radius: 0.75rem;
+}
+
+:root[data-style="material-expressive"] [data-slot="tabs-list"] {
+  background: var(--surface-low);
+  padding: 4px;
+}
+
+:root[data-style="material-expressive"] [data-slot="tabs-trigger"][data-state="active"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+/* Precision Craft component accents */
+:root[data-style="precision-craft"] [data-slot="tabs-list"] {
+  border-radius: 0.625rem;
+}
+
+:root[data-style="precision-craft"] [data-slot="tabs-trigger"] {
+  border-radius: 0.4375rem;
+}
+
+/* Floating Chrome (Dialog & Popover) */
+[data-slot="dialog-content"],
+[data-slot="popover-content"] {
+  background: var(--surface-overlay-bg);
+  border-color: var(--surface-chrome-border);
+  box-shadow: var(--surface-shadow-chrome), var(--surface-chrome-rim);
+  border-radius: var(--radius-hero);
+  -webkit-backdrop-filter: var(--chrome-backdrop-filter);
+  backdrop-filter: var(--chrome-backdrop-filter);
+}
+
+[data-slot="popover-content"] {
+  border-radius: var(--radius-card);
+}
+
+/* ============================================
+   MOBILE WEB TARGETED CHROME BUDGET (<768px)
+   Keep chrome blur light; scrolling cards stay 0-blur
+   ============================================ */
+@media (max-width: 767px) {
+  :root[data-style="liquid-glass"],
+  :root[data-style="frosted-aurora"],
+  :root[data-style="precision-craft"],
+  :root:not([data-style]) {
+    --chrome-backdrop-filter: blur(12px) saturate(145%);
+  }
+
+  body {
+    background-attachment: scroll;
+  }
+}
+
+/* ============================================
+   ACCESSIBILITY & REDUCED EFFECTS SAFEGUARDS
+   ============================================ */
+:root[data-effects="reduced"] {
+  --chrome-backdrop-filter: none;
+  --canvas-atmosphere: none;
+  --surface-hero-bg: var(--card-elevated);
+  --surface-card-bg: var(--card);
+  --surface-metric-bg: var(--card);
+  --surface-subtle-bg: var(--surface-low);
+  --surface-chrome-bg: var(--background);
+  --surface-overlay-bg: var(--popover);
+  --surface-specular-rim: none;
+  --surface-chrome-rim: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --chrome-backdrop-filter: none;
+    --surface-hero-bg: var(--card-elevated);
+    --surface-card-bg: var(--card);
+    --surface-metric-bg: var(--card);
+    --surface-chrome-bg: var(--background);
+    --surface-overlay-bg: var(--popover);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root * {
+    scroll-behavior: auto !important;
+  }
+}

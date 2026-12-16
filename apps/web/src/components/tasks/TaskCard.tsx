@@ -42,8 +42,10 @@ function TaskCardSurface(params: {
       dragElastic={{ left: 0.6, right: 0.6 }}
       style={{ x: vm.x }}
       onDragEnd={vm.handleDragEnd}
+      data-surface="card"
+      data-domain="tasks"
       className={cn(
-        'group relative rounded-2xl border transition-transform transition-colors duration-200 hover:-translate-y-0.5 hover:shadow-md bg-card border-border shadow-xs hover:border-primary/35',
+        'surface-card group relative transition-transform transition-colors duration-200 hover:-translate-y-0.5 hover:shadow-md',
         compact ? 'p-3' : 'p-5',
         isDone && 'opacity-60 grayscale-[0.3]'
       )}

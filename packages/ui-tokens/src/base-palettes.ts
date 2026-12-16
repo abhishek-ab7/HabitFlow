@@ -43,6 +43,13 @@ export const BASE_LIGHT_TOKENS: ThemeTokenMap = {
   categoryPersonal: 'oklch(0.58 0.15 350)',
   categoryFinance: 'oklch(0.52 0.14 163)',
   categoryRelationships: 'oklch(0.62 0.16 35)',
+  surfaceLowest: 'oklch(0.996 0.002 240)',
+  surfaceLow: 'oklch(0.976 0.004 240)',
+  surfaceContainer: 'oklch(0.958 0.005 240)',
+  surfaceHigh: 'oklch(0.942 0.007 240)',
+  surfaceHighest: 'oklch(0.922 0.009 240)',
+  meshPrimary: 'oklch(0.72 0.14 163)',
+  meshSecondary: 'oklch(0.68 0.13 235)',
 };
 
 export const BASE_DARK_TOKENS: ThemeTokenMap = {
@@ -85,6 +92,13 @@ export const BASE_DARK_TOKENS: ThemeTokenMap = {
   categoryPersonal: 'oklch(0.71 0.15 350)',
   categoryFinance: 'oklch(0.73 0.145 163)',
   categoryRelationships: 'oklch(0.73 0.15 35)',
+  surfaceLowest: 'oklch(0.112 0.005 240)',
+  surfaceLow: 'oklch(0.148 0.006 240)',
+  surfaceContainer: 'oklch(0.175 0.007 240)',
+  surfaceHigh: 'oklch(0.208 0.008 240)',
+  surfaceHighest: 'oklch(0.242 0.009 240)',
+  meshPrimary: 'oklch(0.62 0.15 163)',
+  meshSecondary: 'oklch(0.56 0.14 235)',
 };
 
 function accentPatch(
@@ -207,5 +221,47 @@ export const ACCENT_PATCHES: Record<
       accentForeground: 'oklch(0.94 0.003 250)',
       ring: 'oklch(0.76 0.006 250)',
     },
+  },
+  glacier: {
+    light: accentPatch(
+      'oklch(0.54 0.165 245)',
+      'oklch(0.99 0.004 240)',
+      'oklch(0.94 0.032 240)',
+      'oklch(0.34 0.115 245)'
+    ),
+    dark: accentPatch(
+      'oklch(0.75 0.15 232)',
+      'oklch(0.13 0.025 240)',
+      'oklch(0.24 0.042 238)',
+      'oklch(0.85 0.105 232)'
+    ),
+  },
+  violet: {
+    light: accentPatch(
+      'oklch(0.52 0.19 282)',
+      'oklch(0.99 0.004 282)',
+      'oklch(0.94 0.035 282)',
+      'oklch(0.34 0.13 282)'
+    ),
+    dark: accentPatch(
+      'oklch(0.74 0.175 286)',
+      'oklch(0.14 0.03 282)',
+      'oklch(0.24 0.055 284)',
+      'oklch(0.86 0.115 286)'
+    ),
+  },
+  rose: {
+    light: accentPatch(
+      'oklch(0.55 0.155 8)',
+      'oklch(0.99 0.004 12)',
+      'oklch(0.942 0.032 12)',
+      'oklch(0.36 0.11 8)'
+    ),
+    dark: accentPatch(
+      'oklch(0.74 0.145 12)',
+      'oklch(0.14 0.028 355)',
+      'oklch(0.245 0.045 8)',
+      'oklch(0.86 0.095 12)'
+    ),
   },
 };

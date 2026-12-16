@@ -32,7 +32,9 @@ export function AICoachFloating() {
         {isExpanded ? (
           <div
             data-testid="ai-coach-floating-panel"
-            className="relative w-[calc(100vw-2rem)] sm:w-[390px] max-h-[75vh] overflow-y-auto rounded-2xl shadow-2xl border border-border bg-card"
+            data-surface="chrome"
+            data-domain="ai"
+            className="surface-chrome domain-ai-rim relative w-[calc(100vw-2rem)] sm:w-[390px] max-h-[75vh] overflow-y-auto rounded-2xl border shadow-2xl"
           >
             <Button
               type="button"
@@ -55,9 +57,11 @@ export function AICoachFloating() {
           <button
             type="button"
             data-testid="ai-coach-floating-pill"
+            data-surface="chrome"
+            data-domain="ai"
             aria-label="Open AI Coach"
             onClick={() => setIsExpanded(true)}
-            className="inline-flex items-center gap-2 h-11 px-3.5 rounded-full border border-primary/35 shadow-lg bg-card md:bg-card/95 md:backdrop-blur-xl text-foreground hover:border-primary/60 hover:bg-primary/10 transition-colors"
+            className="surface-chrome domain-ai-rim inline-flex items-center gap-2 h-11 px-3.5 rounded-full border text-foreground hover:border-primary/60 transition-colors"
           >
             <Sparkles className="h-4 w-4 text-primary" />
             <span className="text-xs font-semibold">AI Coach</span>

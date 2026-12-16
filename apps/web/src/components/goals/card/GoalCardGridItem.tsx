@@ -38,7 +38,7 @@ export function GoalCardGridItem(params: {
   const { goal, milestones, nextMilestone, stats, areaStyle, priorityStyle, unifiedStatus } = params;
   return (
     <ScaleOnHover scale={1.01} lift className="h-full min-w-0 w-full">
-      <Card className="relative w-full min-w-0 overflow-hidden transition-all h-full flex flex-col rounded-2xl border border-border/80 bg-card shadow-none hover:border-border hover:shadow-sm">
+      <Card surface="card" domain="goals" className="relative w-full min-w-0 overflow-hidden transition-all h-full flex flex-col hover:shadow-sm">
         <CardHeader className="pb-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs min-w-0 truncate">

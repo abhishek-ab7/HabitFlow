@@ -77,8 +77,10 @@ function DroppableQuadrant({ id, title, subtitle, count, bgClass, textClass, bor
   return (
     <div
       ref={setNodeRef}
+      data-surface="card"
+      data-domain="tasks"
       className={cn(
-        "rounded-2xl p-4 flex flex-col min-h-[260px] border transition-colors",
+        "surface-card rounded-2xl p-4 flex flex-col min-h-[260px] border transition-colors",
         bgClass,
         borderClass,
         isOver && "brightness-95 dark:brightness-105 ring-2 ring-primary/30"

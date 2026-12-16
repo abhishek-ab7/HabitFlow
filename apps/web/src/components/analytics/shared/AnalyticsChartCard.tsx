@@ -36,8 +36,10 @@ function AnalyticsChartCardInner({
 }: AnalyticsChartCardProps) {
   return (
     <section
+      data-surface="card"
+      data-domain="analytics"
       className={cn(
-        'rounded-2xl border border-border bg-card p-4 sm:p-5 flex flex-col gap-3',
+        'surface-card domain-chart-frame p-4 sm:p-5 flex flex-col gap-3',
         className
       )}
     >
