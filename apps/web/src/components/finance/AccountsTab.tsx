@@ -301,30 +301,26 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
     <div className="space-y-6">
       <AccountsSummaryHeader netWorth={netWorth} onAddAccount={() => openNewAccountModal('upi')} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-6">
-          <LiquidAccountsSection
-            assetAccounts={assetAccounts}
-            onEdit={openEditAccount}
-            onReconcile={openReconcileDialog}
-            onSetDefault={async (acc) => {
-              await setDefaultAccount(acc.id);
-              toast.success(`${acc.name} set as default payment method`);
-            }}
-            onAddAccount={() => openNewAccountModal('upi')}
-          />
-        </div>
-        <div className="lg:col-span-6">
-          <CreditCardsSection
-            creditCards={creditCards}
-            onEdit={openEditAccount}
-            onSetDefault={async (acc) => {
-              await setDefaultAccount(acc.id);
-              toast.success(`${acc.name} set as default payment method`);
-            }}
-            onAddCreditCard={() => openNewAccountModal('credit_card')}
-          />
-        </div>
+      <div className="space-y-6">
+        <LiquidAccountsSection
+          assetAccounts={assetAccounts}
+          onEdit={openEditAccount}
+          onReconcile={openReconcileDialog}
+          onSetDefault={async (acc) => {
+            await setDefaultAccount(acc.id);
+            toast.success(`${acc.name} set as default payment method`);
+          }}
+          onAddAccount={() => openNewAccountModal('upi')}
+        />
+        <CreditCardsSection
+          creditCards={creditCards}
+          onEdit={openEditAccount}
+          onSetDefault={async (acc) => {
+            await setDefaultAccount(acc.id);
+            toast.success(`${acc.name} set as default payment method`);
+          }}
+          onAddCreditCard={() => openNewAccountModal('credit_card')}
+        />
       </div>
 
       <div className="space-y-3">

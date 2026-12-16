@@ -212,7 +212,7 @@ export function CreditCardsSection(params: {
           Add a Credit Card account to track utilization %, statement cycles, and bill due dates.
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
           {creditCards.map((card) => (
             <CreditCardItem
               key={card.id}
