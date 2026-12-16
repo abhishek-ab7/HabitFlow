@@ -12,7 +12,6 @@ import {
   Wallet,
 } from 'lucide-react-native';
 import { usePlatform, useUserSettingsStore } from '@habitflow/controllers';
-import { hexWithAlpha } from '../../theme/material-engine';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { MoreSheet } from '../../components/MoreSheet';
 import { PomodoroFloatingHost } from '../../components/pomodoro';
@@ -27,9 +26,9 @@ interface NavSlotProps {
 }
 
 function NavSlot({ label, active, icon: Icon, onPress }: NavSlotProps) {
-  const { tokens, material, isDark } = useAppTheme();
-  const color = active ? tokens.primary : tokens.mutedForeground;
-  const activeBg = hexWithAlpha(tokens.primary, isDark ? 0.22 : 0.14);
+  const { tokens, material } = useAppTheme();
+  const color = active ? tokens.primaryForeground : tokens.mutedForeground;
+  const activeBg = tokens.primary;
   const pillRadius =
     material.styleId === 'precision-craft'
       ? 8

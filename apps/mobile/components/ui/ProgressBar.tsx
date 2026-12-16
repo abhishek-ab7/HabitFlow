@@ -8,6 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { RADII, SPACING, type DomainKey } from '@habitflow/ui-tokens';
+import { hexWithAlpha } from '../../theme/material-engine';
 import { useAppTheme } from '../../theme/ThemeProvider';
 
 export type ProgressSemanticTone =
@@ -43,7 +44,7 @@ export function ProgressBar({
   style,
   accessibilityLabel,
 }: ProgressBarProps): React.JSX.Element {
-  const { tokens, material, domainAccents } = useAppTheme();
+  const { tokens, material, domainAccents, isDark } = useAppTheme();
   const clamped = Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : 0;
   const animValue = useRef(new Animated.Value(clamped)).current;
 
@@ -60,8 +61,7 @@ export function ProgressBar({
   }, [clamped, animated, material.reducedEffects, animValue]);
 
   const fillColor = color ?? (domain ? domainAccents[domain] : tokens[tone]);
-  const trackBg =
-    material.styleId === 'material-expressive' ? tokens.surfaceHighest : tokens.muted;
+  const trackBg = hexWithAlpha(tokens.foreground, isDark ? 0.14 : 0.11);
 
   const widthInterpolated = animValue.interpolate({
     inputRange: [0, 100],
