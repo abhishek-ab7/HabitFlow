@@ -20,6 +20,7 @@ export interface ModalSheetProps {
   onClose: () => void;
   title?: string;
   subtitle?: string;
+  header?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
   scrollable?: boolean;
@@ -34,6 +35,7 @@ export function ModalSheet({
   onClose,
   title,
   subtitle,
+  header,
   children,
   footer,
   scrollable = true,
@@ -101,7 +103,11 @@ export function ModalSheet({
               <View style={[styles.handle, { backgroundColor: tokens.border }]} />
             </View>
 
-            {title || subtitle || showCloseButton ? (
+            {header ? (
+              <View style={[styles.customHeader, { borderBottomColor: tokens.border }]}>
+                {header}
+              </View>
+            ) : title || subtitle || showCloseButton ? (
               <View style={[styles.header, { borderBottomColor: tokens.border }]}>
                 <View style={styles.headerText}>
                   {title ? (
@@ -181,6 +187,11 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: RADII.full,
+  },
+  customHeader: {
+    paddingHorizontal: SPACING.md + 2,
+    paddingBottom: SPACING.sm + 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   header: {
     flexDirection: 'row',

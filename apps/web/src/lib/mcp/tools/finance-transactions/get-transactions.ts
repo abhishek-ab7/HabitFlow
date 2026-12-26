@@ -12,6 +12,7 @@ const EQUAL_FILTER_PAIRS = [
   ['needsReview', 'needs_review'],
   ['splitGroupId', 'split_group_id'],
   ['statementCycleKey', 'statement_cycle_key'],
+  ['linkedGoalId', 'linked_goal_id'],
 ] as const;
 
 function applyTransactionFilters(query: any, args: Record<string, any>) {
@@ -47,6 +48,7 @@ export function registerGetTransactionsTool(server: McpServer) {
         needsReview: z.boolean().optional(),
         splitGroupId: z.string().uuid().optional(),
         statementCycleKey: z.string().optional(),
+        linkedGoalId: z.string().uuid().optional().describe('Filter by linked savings goal UUID'),
         includeDeleted: z.boolean().optional().default(false).describe('Include soft-deleted transactions'),
         limit: z.number().int().min(1).max(100).optional().default(50),
         offset: z.number().int().min(0).optional().default(0),

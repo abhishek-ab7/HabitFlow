@@ -248,6 +248,9 @@ export interface ScannedReceiptDraft {
   notes?: string;
   confidence: number;
   fileName?: string;
+  sourceImageIndex?: number;
+  extractionSource?: 'gemini' | 'offline_ocr';
+  isMultiTransactionImage?: boolean;
   duplicateWarning?: ScannedReceiptDuplicateWarning;
 }
 

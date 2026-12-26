@@ -17,9 +17,11 @@ type CommitmentLedgerItem = ReturnType<typeof calculateCommitmentLedger>;
 export function CommitmentsTrackerList({
   ledgers,
   onEditCommitment,
+  onLogCommitmentPayment,
 }: {
   ledgers: CommitmentLedgerItem[];
   onEditCommitment?: (commitment: MonthlyCommitment) => void;
+  onLogCommitmentPayment?: (commitmentId: string) => void;
 }): React.JSX.Element {
   const { tokens } = useAppTheme();
 
@@ -62,6 +64,14 @@ export function CommitmentsTrackerList({
             label={`Remaining: ${formatInr(ledger.remainingBalance)}`}
             showPercentage
           />
+          {onLogCommitmentPayment ? (
+            <Button
+              label="Log Payment"
+              size="sm"
+              variant="secondary"
+              onPress={() => onLogCommitmentPayment(ledger.commitment.id)}
+            />
+          ) : null}
         </Card>
       ))}
     </>
@@ -72,10 +82,12 @@ export function FriendsDebtTrackerList({
   friendGroups,
   onShareUpiSettlement,
   onEditDebtRecord,
+  onLogDebtPayment,
 }: {
   friendGroups: FriendLedgerGroup[];
   onShareUpiSettlement: (group: FriendLedgerGroup) => void;
   onEditDebtRecord?: (record: DebtRecord) => void;
+  onLogDebtPayment?: (debtId: string) => void;
 }): React.JSX.Element {
   const { tokens } = useAppTheme();
 
@@ -123,13 +135,31 @@ export function FriendsDebtTrackerList({
                 </Pressable>
               ) : null}
             </View>
-            <Button
-              label="Share UPI Settlement"
-              size="sm"
-              variant="secondary"
-              leftIcon={<Share2 size={14} color={tokens.foreground} />}
-              onPress={() => onShareUpiSettlement(group)}
-            />
+            <View style={styles.actionsRow}>
+              {onLogDebtPayment && (group.everydayRecords[0] || group.longTermLoans[0]) ? (
+                <View style={styles.flexBtn}>
+                  <Button
+                    label="Log Payment"
+                    size="sm"
+                    variant="primary"
+                    onPress={() =>
+                      onLogDebtPayment((group.everydayRecords[0] ?? group.longTermLoans[0])!.id)
+                    }
+                    fullWidth
+                  />
+                </View>
+              ) : null}
+              <View style={styles.flexBtn}>
+                <Button
+                  label="Share UPI Settlement"
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<Share2 size={14} color={tokens.foreground} />}
+                  onPress={() => onShareUpiSettlement(group)}
+                  fullWidth
+                />
+              </View>
+            </View>
           </Card>
         );
       })}
@@ -144,4 +174,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: '700' },
   sub: { fontSize: 12 },
   amount: { fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  actionsRow: { flexDirection: 'row', gap: SPACING.sm },
+  flexBtn: { flex: 1 },
 });

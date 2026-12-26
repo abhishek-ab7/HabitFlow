@@ -820,4 +820,70 @@ describe('FinanceSyncEngine — Push, Pull, Deletions & Auto-Migration', () => {
     spySips.mockRestore();
     spyTxs.mockRestore();
   });
+
+  test('21. Round-trips linkedGoalId on financeTransactions and clears linked_goal_id on 23503 FK fallback', async () => {
+    const payloads: any[] = [];
+    customTableHandlers['finance_transactions'] = {
+      upsert: vi.fn(async (payload: any) => {
+        payloads.push(payload);
+        if (payloads.length === 1) {
+          return { error: { message: 'violates foreign key constraint', code: '23503' } };
+        }
+        return { error: null };
+      }),
+      delete: mockDelete,
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockResolvedValue({
+          data: [
+            {
+              id: 'tx-remote-goal',
+              user_id: userId,
+              title: 'Vacation Fund Deposit',
+              amount: 3500,
+              type: 'investment',
+              category_id: 'cat-1',
+              account_id: 'acc-1',
+              date: '2026-12-26',
+              month_key: '2026-12',
+              tags: ['savings-deposit'],
+              linked_goal_id: 'goal-vacation-1',
+              generation_counter: 1,
+              updated_at: new Date(Date.now() + 10000).toISOString(),
+            },
+          ],
+          error: null,
+        }),
+      }),
+    };
+
+    const syncer = new FinanceSyncEngine();
+    const now = new Date().toISOString();
+
+    await db.financeTransactions.add({
+      id: 'tx-local-goal',
+      userId,
+      title: 'Emergency Fund Deposit',
+      amount: 5000,
+      type: 'investment',
+      categoryId: 'cat-1',
+      accountId: 'acc-1',
+      date: '2026-12-26',
+      monthKey: '2026-12',
+      tags: ['savings-deposit'],
+      isRecurring: false,
+      linkedGoalId: 'goal-emergency-1',
+      isDirty: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const result = await syncer.sync(userId);
+    expect(result.status).toBe('success');
+    expect(payloads).toHaveLength(2);
+    expect(payloads[0].linked_goal_id).toBe('goal-emergency-1');
+    expect(payloads[1].linked_goal_id).toBeNull();
+
+    const pulledTx = await db.financeTransactions.get('tx-remote-goal');
+    expect(pulledTx?.linkedGoalId).toBe('goal-vacation-1');
+  });
 });

@@ -151,6 +151,7 @@ export interface FinanceTransaction {
   linkedDebtInstallmentId?: string | null;
   linkedEmiId?: string | null;
   linkedSipId?: string | null;
+  linkedGoalId?: string | null;
   // Credit card cycle metadata & bill payment linking
   statementCycleKey?: string | null;
   paidStatementId?: string | null;

@@ -10,15 +10,18 @@ import {
   HeartHandshake,
   Landmark,
   List,
+  PiggyBank,
   Repeat,
   TrendingUp,
   Users,
 } from 'lucide-react';
 import { useFinanceStore } from '@/lib/stores/finance-store';
+import { useGoalStore } from '@/lib/stores/goal-store';
 import type { FinancialObligationItem } from '@/lib/types';
 import { useFeedback } from '@/hooks/use-feedback';
 import { toast } from 'sonner';
 import { FinanceAmount } from './shared/FinancePrivacyContext';
+import { isFinanceSavingsGoal } from './trackers/SavingsGoalsSection';
 
 const SectionFallback = () => (
   <div className="h-44 rounded-2xl border border-border/70 bg-card animate-pulse" />
@@ -48,12 +51,17 @@ const EmisPayoffSection = dynamic(
   () => import('./trackers/EmisPayoffSection').then((m) => ({ default: m.EmisPayoffSection })),
   { ssr: false, loading: SectionFallback }
 );
+const SavingsGoalsSection = dynamic(
+  () => import('./trackers/SavingsGoalsSection').then((m) => ({ default: m.SavingsGoalsSection })),
+  { ssr: false, loading: SectionFallback }
+);
+
+export type TrackerCategory = 'all' | 'bills' | 'emis' | 'sips' | 'commitments' | 'friends' | 'savings';
 
 interface TrackersTabProps {
   onLogOffsetExpense: (commitmentId: string) => void;
+  initialCategory?: TrackerCategory;
 }
-
-type TrackerCategory = 'all' | 'bills' | 'emis' | 'sips' | 'commitments' | 'friends';
 
 const OBLIGATION_CTA_LABELS: Record<FinancialObligationItem['type'], string> = {
   sip: 'Log SIP',
@@ -191,13 +199,14 @@ function CollapsibleTrackerSection({
   );
 }
 
-export function TrackersTab({ onLogOffsetExpense }: TrackersTabProps) {
+export function TrackersTab({ onLogOffsetExpense, initialCategory = 'all' }: TrackersTabProps) {
   const selectedMonth = useFinanceStore((s) => s.selectedMonth);
   const recurringBills = useFinanceStore((s) => s.recurringBills);
   const emiTrackers = useFinanceStore((s) => s.emiTrackers);
   const sipPlans = useFinanceStore((s) => s.sipPlans);
   const commitments = useFinanceStore((s) => s.commitments);
   const debtRecords = useFinanceStore((s) => s.debtRecords);
+  const goals = useGoalStore((s) => s.goals);
 
   const getUpcomingFinancialObligations = useFinanceStore((s) => s.getUpcomingFinancialObligations);
   const payRecurringBill = useFinanceStore((s) => s.payRecurringBill);
@@ -206,8 +215,15 @@ export function TrackersTab({ onLogOffsetExpense }: TrackersTabProps) {
   const settleCommitmentBalance = useFinanceStore((s) => s.settleCommitmentBalance);
 
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
-  const [categoryFilter, setCategoryFilter] = useState<TrackerCategory>('all');
+  const [categoryFilter, setCategoryFilter] = useState<TrackerCategory>(initialCategory);
   const feedback = useFeedback();
+
+  React.useEffect(() => {
+    if (initialCategory) {
+      setCategoryFilter(initialCategory);
+      setViewMode('list');
+    }
+  }, [initialCategory]);
 
   const upcoming30d = useMemo(
     () => getUpcomingFinancialObligations(31),
@@ -222,21 +238,24 @@ export function TrackersTab({ onLogOffsetExpense }: TrackersTabProps) {
     const sips = sipPlans.filter((s) => !s.deletedAt && s.isActive).length;
     const comms = commitments.filter((c) => !c.deletedAt && c.isActive).length;
     const friends = debtRecords.filter((d) => !d.deletedAt && d.status !== 'settled').length;
+    const savings = goals.filter((g) => isFinanceSavingsGoal(g) && g.status !== 'completed').length;
     return {
-      all: bills + emis + sips + comms + friends,
+      all: bills + emis + sips + comms + friends + savings,
       bills,
       emis,
       sips,
       commitments: comms,
       friends,
+      savings,
     };
-  }, [recurringBills, emiTrackers, sipPlans, commitments, debtRecords]);
+  }, [recurringBills, emiTrackers, sipPlans, commitments, debtRecords, goals]);
 
   const filterChips: Array<{ id: TrackerCategory; label: string; count: number }> = [
     { id: 'all', label: 'All', count: counts.all },
     { id: 'bills', label: 'Bills & Subs', count: counts.bills },
     { id: 'emis', label: 'EMIs', count: counts.emis },
     { id: 'sips', label: 'SIPs', count: counts.sips },
+    { id: 'savings', label: 'Savings', count: counts.savings },
     { id: 'commitments', label: 'Commitments', count: counts.commitments },
     { id: 'friends', label: 'Friends', count: counts.friends },
   ];
@@ -383,6 +402,18 @@ export function TrackersTab({ onLogOffsetExpense }: TrackersTabProps) {
                 forceOpen={categoryFilter === 'sips'}
               >
                 <SipsSection />
+              </CollapsibleTrackerSection>
+            )}
+
+            {(categoryFilter === 'all' || categoryFilter === 'savings') && (
+              <CollapsibleTrackerSection
+                title="Savings Goals"
+                count={counts.savings}
+                icon={PiggyBank}
+                defaultOpen={counts.savings > 0}
+                forceOpen={categoryFilter === 'savings'}
+              >
+                <SavingsGoalsSection />
               </CollapsibleTrackerSection>
             )}
 

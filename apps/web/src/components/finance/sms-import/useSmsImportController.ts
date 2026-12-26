@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
+import { parseOfflineMultiExpenseText } from '@habitflow/core';
 import { useFinanceStore } from '@/lib/stores/finance-store';
 import { useFitnessStore } from '@/lib/stores/fitness';
 import {
@@ -29,6 +30,7 @@ async function fetchAiParsedExpense(
   categories: ReturnType<typeof useFinanceStore.getState>['categories'],
   accounts: ReturnType<typeof useFinanceStore.getState>['accounts']
 ): Promise<ParsedSmsExpense[]> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return [];
   try {
     const res = await fetch('/api/ai/parse-expense', {
       method: 'POST',
@@ -169,10 +171,39 @@ async function runSmsParseBatch(params: {
   const detected = parseSmsOrNotificationBatch(
     trimmed, params.categories, params.accounts, params.transactions, params.categorizationRules
   );
-  if (detected.length === 0 && !trimmed.includes('\n')) {
-    return fetchAiParsedExpense(trimmed, params.categories, params.accounts);
+  if (detected.length > 0) return detected;
+
+  if (!trimmed.includes('\n')) {
+    const aiParsed = await fetchAiParsedExpense(trimmed, params.categories, params.accounts);
+    if (aiParsed.length > 0) return aiParsed;
   }
-  return detected;
+
+  const offlineParsed = parseOfflineMultiExpenseText(trimmed, {
+    categories: params.categories,
+    accounts: params.accounts,
+    rules: params.categorizationRules,
+    existingTransactions: params.transactions,
+  });
+
+  return offlineParsed.map((item) => ({
+    id: item.id,
+    rawText: item.rawText,
+    title: item.title,
+    rawMerchant: item.merchantName,
+    amount: item.amount,
+    type: item.type,
+    categoryId: item.categoryId,
+    categorySlug: item.categorySlug,
+    accountId: item.accountId,
+    paymentMethodType: item.paymentMethodType,
+    date: item.date,
+    referenceId: item.referenceId,
+    tags: item.tags,
+    matchedRuleId: item.matchedRuleId,
+    isDuplicate: Boolean(item.duplicateWarning),
+    confidence: item.confidence,
+    selected: !item.duplicateWarning,
+  }));
 }
 
 function useHydrateSmsDependencies(params: {

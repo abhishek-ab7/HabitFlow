@@ -7,7 +7,10 @@ import {
   TasksExtractionSchema,
   WeeklyReviewDigestInputSchema,
   WeeklyReviewOutputSchema,
+  WeeklyWrappedNarrationInputSchema,
+  WeeklyWrappedNarrationOutputSchema,
   createHabitFlowApiClient,
+  responseSchemas,
 } from '../index';
 
 function makeJsonResponse(body: unknown, init?: { status?: number; headers?: Record<string, string> }) {
@@ -214,7 +217,7 @@ describe('createHabitFlowApiClient', () => {
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
-  it('routes all 16 methods and rejects malformed success payloads to their exact /api/ai/* endpoints', async () => {
+  it('routes all methods and rejects malformed success payloads to their exact /api/ai/* endpoints', async () => {
     const calledPaths: string[] = [];
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
       calledPaths.push(String(input));
@@ -226,6 +229,27 @@ describe('createHabitFlowApiClient', () => {
       getAccessToken: async () => null,
       fetchImpl: fetchMock,
     });
+
+    const weeklyWrappedPayload = {
+      periodLabel: 'Dec 15 – Dec 21',
+      txFingerprint: 'fnv1a-abc123',
+      totalSpentInr: 4200,
+      prevWeekSpentInr: 5000,
+      deltaPct: -16,
+      totalIncomeInr: 0,
+      totalInvestedInr: 2000,
+      txCount: 9,
+      topCategoryName: 'Food & Dining',
+      topCategorySharePct: 45,
+      topMerchantName: 'Swiggy',
+      noSpendDaysCount: 2,
+      peakSpendDayLabel: 'Sat',
+      peakSpendAmountInr: 1450,
+      junkSpendInr: 350,
+      workoutCount: 3,
+      habitCompletionRatePct: 82,
+      localInsights: ['Spend dropped 16% vs last week'],
+    };
 
     const results = await Promise.allSettled([
       client.universalCapture({ text: 'paid 100' }),
@@ -243,6 +267,8 @@ describe('createHabitFlowApiClient', () => {
         avgSteps7d: 8500,
         catalog: { habits: [], categories: [], tasks: [] },
       }),
+      client.weeklyWrappedNarration(weeklyWrappedPayload),
+      client.getWeeklyWrappedNarration(weeklyWrappedPayload),
       client.scanReceipt({ images: [{ data: 'AA==', mimeType: 'image/jpeg' }] }),
       client.parseExpense({ rawText: 'zomato 320' }),
       client.analyzeGoal({ goal: { id: 'g1', title: 'Run 10k' } }),
@@ -276,6 +302,8 @@ describe('createHabitFlowApiClient', () => {
       '/api/ai/finance-qa',
       '/api/ai/coach',
       '/api/ai/weekly-review',
+      '/api/ai/weekly-wrapped',
+      '/api/ai/weekly-wrapped',
       '/api/ai/scan-receipt',
       '/api/ai/parse-expense',
       '/api/ai/analyze-goal',
@@ -288,6 +316,59 @@ describe('createHabitFlowApiClient', () => {
       '/api/ai/personalize-quote',
       '/api/ai/live-token',
     ]);
+  });
+
+  it('fetches weekly wrapped narration and falls back to direct BYOK generation on 503', async () => {
+    const validOutput = {
+      badgeTitle: 'Disciplined Builder',
+      slideHeadlines: [
+        'Spend dropped 16% week-over-week',
+        'Swiggy led your dining outlay',
+        'Two solid no-spend days',
+      ],
+      aiTakeaway: 'Keeping weekend delivery in check preserved ₹800 more for your SIPs.',
+    };
+    const payload = {
+      periodLabel: 'Dec 15 – Dec 21',
+      txFingerprint: 'fnv1a-abc123',
+      totalSpentInr: 4200,
+      prevWeekSpentInr: 5000,
+      deltaPct: -16,
+      totalIncomeInr: 0,
+      totalInvestedInr: 2000,
+      txCount: 9,
+      topCategoryName: 'Food & Dining',
+      topCategorySharePct: 45,
+      topMerchantName: 'Swiggy',
+      noSpendDaysCount: 2,
+      peakSpendDayLabel: 'Sat',
+      peakSpendAmountInr: 1450,
+      junkSpendInr: 350,
+      workoutCount: 3,
+      habitCompletionRatePct: 82,
+      localInsights: ['Spend dropped 16% vs last week'],
+    };
+
+    const fetchOk = vi.fn<typeof fetch>().mockResolvedValue(makeJsonResponse(validOutput));
+    const clientOk = createHabitFlowApiClient({
+      baseUrl: '',
+      getAccessToken: async () => 'token',
+      fetchImpl: fetchOk,
+    });
+    await expect(clientOk.getWeeklyWrappedNarration(payload)).resolves.toEqual(validOutput);
+
+    const generate = vi.fn(async () => validOutput);
+    const fetch503 = vi.fn<typeof fetch>().mockResolvedValue(
+      makeJsonResponse({ error: 'Unavailable', code: 'AI_UNAVAILABLE' }, { status: 503 })
+    );
+    const clientFallback = createHabitFlowApiClient({
+      baseUrl: 'https://habitflow.tech',
+      getAccessToken: async () => 'token',
+      fetchImpl: fetch503,
+      fallback: { getKey: async () => 'byok-key', generate },
+    });
+    await expect(clientFallback.weeklyWrappedNarration(payload)).resolves.toEqual(validOutput);
+    expect(generate).toHaveBeenCalledOnce();
   });
 });
 
@@ -368,5 +449,85 @@ describe('Zod contract schemas', () => {
       source: 'gemini',
     });
     expect(output.proposals).toHaveLength(2);
+  });
+
+  it('validates weekly wrapped narration schemas and multi-tx scan-receipt fields', () => {
+    const wrappedInput = WeeklyWrappedNarrationInputSchema.parse({
+      periodLabel: 'Dec 15 – Dec 21',
+      txFingerprint: 'fnv1a-1234',
+      totalSpentInr: 4200,
+      prevWeekSpentInr: 5000,
+      deltaPct: null,
+      totalIncomeInr: 0,
+      totalInvestedInr: 1500,
+      txCount: 6,
+      topCategoryName: null,
+      topCategorySharePct: 0,
+      topMerchantName: null,
+      noSpendDaysCount: 3,
+      peakSpendDayLabel: null,
+      peakSpendAmountInr: 0,
+      junkSpendInr: 0,
+      workoutCount: 2,
+      habitCompletionRatePct: null,
+      localInsights: ['Three no-spend days this week'],
+    });
+    expect(wrappedInput.noSpendDaysCount).toBe(3);
+
+    expect(
+      WeeklyWrappedNarrationInputSchema.safeParse({ ...wrappedInput, noSpendDaysCount: 8 }).success
+    ).toBe(false);
+
+    const wrappedOutput = WeeklyWrappedNarrationOutputSchema.parse({
+      badgeTitle: 'Quiet Saver',
+      slideHeadlines: ['Zero junk spend all week'],
+      aiTakeaway: 'Staying home cooked paid off with 3 no-spend days.',
+    });
+    expect(wrappedOutput.slideHeadlines).toHaveLength(1);
+
+    expect(
+      WeeklyWrappedNarrationOutputSchema.safeParse({
+        badgeTitle: 'Quiet Saver',
+        slideHeadlines: [],
+        aiTakeaway: 'Missing headlines',
+      }).success
+    ).toBe(false);
+
+    const scanResult = responseSchemas['/api/ai/scan-receipt'].parse({
+      items: [
+        {
+          id: 'draft-1',
+          title: 'Zomato',
+          merchantName: 'Zomato',
+          amount: 340,
+          type: 'expense',
+          date: '2026-12-20',
+          categorySlug: 'food-dining',
+          paymentMethodType: 'upi',
+          confidence: 0.92,
+          sourceImageIndex: 0,
+          extractionSource: 'gemini',
+          isMultiTransactionImage: true,
+        },
+        {
+          id: 'draft-2',
+          title: 'Uber',
+          merchantName: 'Uber',
+          amount: 185,
+          type: 'expense',
+          date: '2026-12-20',
+          categorySlug: 'transport-fuel',
+          paymentMethodType: 'upi',
+          confidence: 0.88,
+          sourceImageIndex: 1,
+          extractionSource: 'offline_ocr',
+          isMultiTransactionImage: false,
+        },
+      ],
+    });
+    expect(scanResult.items[0].sourceImageIndex).toBe(0);
+    expect(scanResult.items[0].extractionSource).toBe('gemini');
+    expect(scanResult.items[0].isMultiTransactionImage).toBe(true);
+    expect(scanResult.items[1].extractionSource).toBe('offline_ocr');
   });
 });

@@ -134,6 +134,7 @@ export const TABLE_SQL_SPECS: Readonly<Record<SyncTableName, TableSqlSpec>> = {
       { prop: 'accountId', col: 'account_id', kind: 'TEXT' },
       { prop: 'toAccountId', col: 'to_account_id', kind: 'TEXT' },
       { prop: 'paidStatementId', col: 'paid_statement_id', kind: 'TEXT' },
+      { prop: 'linkedGoalId', col: 'linked_goal_id', kind: 'TEXT' },
       { prop: 'type', col: 'type', kind: 'TEXT' },
       { prop: 'amount', col: 'amount', kind: 'REAL' },
       { prop: 'needsReview', col: 'needs_review', kind: 'BOOLEAN' },
@@ -143,6 +144,7 @@ export const TABLE_SQL_SPECS: Readonly<Record<SyncTableName, TableSqlSpec>> = {
       ['user_id', 'month_key'],
       ['account_id'],
       ['category_id'],
+      ['linked_goal_id'],
     ]
   ),
   financeBudgets: defineSpec(

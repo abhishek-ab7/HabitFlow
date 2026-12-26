@@ -115,6 +115,7 @@ export function registerManageTransactionTool(server: McpServer) {
         linkedDebtId: z.string().uuid().nullable().optional(),
         linkedEmiId: z.string().uuid().nullable().optional(),
         linkedSipId: z.string().uuid().nullable().optional(),
+        linkedGoalId: z.string().uuid().nullable().optional().describe('Linked savings goal UUID'),
         isCreditCardPayment: z.boolean().optional(),
         paidStatementId: z.string().nullable().optional(),
         friendName: z.string().optional().describe('Friend name for single-friend split'),

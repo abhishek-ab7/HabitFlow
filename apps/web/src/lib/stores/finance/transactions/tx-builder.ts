@@ -14,6 +14,7 @@ function buildLinkFields(data: FinanceTransactionFormData) {
     linkedDebtInstallmentId: null,
     linkedEmiId: orNull(data.linkedEmiId),
     linkedSipId: orNull(data.linkedSipId),
+    linkedGoalId: orNull(data.linkedGoalId),
     statementCycleKey: orNull(data.statementCycleKey),
     paidStatementId: orNull(data.paidStatementId),
     splitGroupId: orNull(data.splitGroupId),

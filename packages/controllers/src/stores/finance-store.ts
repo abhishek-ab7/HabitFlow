@@ -4,7 +4,9 @@ import {
   calculateMonthlySummary,
   calculateNetWorthSummary,
   calculateUpcomingFinancialObligations,
+  generateUuid,
   getIstMonthKey,
+  getNowIso,
   type CreditCardStatement,
   type DebtInstallment,
   type DebtRecord,
@@ -17,6 +19,7 @@ import {
   type FinanceRecurringBill,
   type FinanceSipPlan,
   type FinanceTransaction,
+  type FinanceTransactionFormData,
   type MonthlyCommitment,
 } from '@habitflow/core';
 import { getControllersRuntime, loadTableFields, resolveRuntimeUserId } from '../runtime';
@@ -63,11 +66,16 @@ function mergeAccounts(accounts: FinanceAccount[], changed: FinanceAccount[]) {
 
 async function changeTransaction(id: string, patch: Partial<FinanceTransaction>) {
   const db = getControllersRuntime().db;
-  const result = await db.transaction(['financeTransactions', 'financeAccounts'], async (tx) => {
+  const isDeleting = Boolean(patch.deletedAt);
+  const tables = isDeleting
+    ? (['financeTransactions', 'financeAccounts', 'debtRecords', 'debtInstallments'] as const)
+    : (['financeTransactions', 'financeAccounts'] as const);
+  const result = await db.transaction(tables, async (tx) => {
     const table = tx.getTable<FinanceTransaction>('financeTransactions');
     const old = await table.get(id);
     if (!old || old.deletedAt || old.userId !== resolveRuntimeUserId()) return;
-    const row = { ...old, ...patch, id, userId: old.userId, updatedAt: new Date().toISOString() };
+    const now = getNowIso();
+    const row = { ...old, ...patch, id, userId: old.userId, updatedAt: now };
     row.monthKey = row.date.slice(0, 7);
     const accounts: FinanceAccount[] = [];
     if (row.deletedAt || row.type !== old.type || row.amount !== old.amount ||
@@ -75,8 +83,31 @@ async function changeTransaction(id: string, patch: Partial<FinanceTransaction>)
       accounts.push(...await applyTransactionBalance(tx, old, -1));
       if (!row.deletedAt) accounts.push(...await applyTransactionBalance(tx, row));
     }
+    let updatedDebt: DebtRecord | undefined;
+    let revertedInstallmentId: string | undefined;
+    if (isDeleting && old.linkedDebtId && old.linkedDebtInstallmentId) {
+      const debtTable = tx.getTable<DebtRecord>('debtRecords');
+      const debt = await debtTable.get(old.linkedDebtId);
+      if (debt && !debt.deletedAt) {
+        const newRepaid = Math.max(0, debt.totalRepaidAmount - old.amount);
+        const newRemaining = Math.max(0, debt.principalAmount - newRepaid);
+        const debtPatch: Partial<DebtRecord> = {
+          totalRepaidAmount: newRepaid,
+          remainingAmount: newRemaining,
+          status: newRemaining > 0 ? 'active' : 'settled',
+          updatedAt: now,
+        };
+        await debtTable.update(debt.id, debtPatch);
+        updatedDebt = { ...debt, ...debtPatch };
+      }
+      await tx.getTable<DebtInstallment>('debtInstallments').update(old.linkedDebtInstallmentId, {
+        deletedAt: now,
+        updatedAt: now,
+      });
+      revertedInstallmentId = old.linkedDebtInstallmentId;
+    }
     await table.update(id, { ...patch, id, userId: row.userId, updatedAt: row.updatedAt, monthKey: row.monthKey });
-    return { row, accounts };
+    return { row, accounts, updatedDebt, revertedInstallmentId };
   });
   return result;
 }
@@ -141,11 +172,99 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   deleteCategory: async (id) => set({ categories: await softDeleteFinanceRecord('financeCategories', get().categories, id) }),
 
   createTransaction: async (data) => {
+    const uid = resolveRuntimeUserId();
     const db = getControllersRuntime().db;
-    const { row, accounts } = await db.transaction(['financeTransactions', 'financeAccounts'], (tx) =>
-      insertFinanceTransaction(tx, data, resolveRuntimeUserId()));
-    set((s) => ({ transactions: [row, ...s.transactions], accounts: mergeAccounts(s.accounts, accounts) }));
+    const tables = data.linkedDebtId
+      ? (['financeTransactions', 'financeAccounts', 'debtRecords', 'debtInstallments'] as const)
+      : (['financeTransactions', 'financeAccounts'] as const);
+    const { row, accounts, updatedDebt, installment } = await db.transaction(tables, async (tx) => {
+      const debt = data.linkedDebtId
+        ? await tx.getTable<DebtRecord>('debtRecords').get(data.linkedDebtId)
+        : undefined;
+      const validDebt = debt && !debt.deletedAt && (!debt.userId || debt.userId === uid) ? debt : undefined;
+      const installmentId = validDebt ? generateUuid() : undefined;
+      const txPayload = validDebt ? { ...data, linkedDebtInstallmentId: installmentId } : data;
+      const inserted = await insertFinanceTransaction(tx, txPayload, uid);
+      let nextDebt: DebtRecord | undefined;
+      let nextInstallment: DebtInstallment | undefined;
+      if (validDebt && installmentId) {
+        const now = getNowIso();
+        const newRepaid = validDebt.totalRepaidAmount + inserted.row.amount;
+        const newRemaining = Math.max(0, validDebt.principalAmount - newRepaid);
+        nextInstallment = {
+          id: installmentId,
+          userId: uid,
+          debtId: validDebt.id,
+          amount: inserted.row.amount,
+          date: inserted.row.date,
+          monthKey: inserted.row.monthKey,
+          paymentMethod: 'offset_expense',
+          transactionId: inserted.row.id,
+          note: inserted.row.title,
+          balanceAfterPayment: newRemaining,
+          deletedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const debtPatch: Partial<DebtRecord> = {
+          totalRepaidAmount: newRepaid,
+          remainingAmount: newRemaining,
+          status: newRemaining <= 0 ? 'settled' : 'active',
+          updatedAt: now,
+        };
+        await tx.getTable<DebtInstallment>('debtInstallments').add(nextInstallment);
+        await tx.getTable<DebtRecord>('debtRecords').update(validDebt.id, debtPatch);
+        nextDebt = { ...validDebt, ...debtPatch };
+      }
+      return { row: inserted.row, accounts: inserted.accounts, updatedDebt: nextDebt, installment: nextInstallment };
+    });
+    set((s) => ({
+      transactions: [row, ...s.transactions].sort((a, b) => b.date.localeCompare(a.date)),
+      accounts: mergeAccounts(s.accounts, accounts),
+      ...(updatedDebt
+        ? { debtRecords: s.debtRecords.map((d) => (d.id === updatedDebt.id ? updatedDebt : d)) }
+        : {}),
+      ...(installment ? { debtInstallments: [installment, ...s.debtInstallments] } : {}),
+    }));
     return row;
+  },
+  addSplitTransactions: async ({ base, splits }) => {
+    const validSplits = splits.filter((s) => s.amount > 0 && s.categoryId);
+    if (validSplits.length === 0) return [];
+    const uid = resolveRuntimeUserId();
+    const db = getControllersRuntime().db;
+    const splitGroupId = generateUuid();
+    const categoriesById = new Map(get().categories.map((c) => [c.id, c]));
+    const { created, changedAccounts } = await db.transaction(
+      ['financeTransactions', 'financeAccounts'],
+      async (tx) => {
+        const createdRows: FinanceTransaction[] = [];
+        const accountMap = new Map<string, FinanceAccount>();
+        for (let i = 0; i < validSplits.length; i++) {
+          const part = validSplits[i];
+          const cat = categoriesById.get(part.categoryId);
+          const legData: FinanceTransactionFormData = {
+            ...base,
+            title: `${base.title.trim()} (${cat?.name || `Part ${i + 1}`})`,
+            amount: Number(part.amount),
+            categoryId: part.categoryId,
+            subcategory: part.subcategory ?? base.subcategory,
+            notes: [base.notes, part.note].filter(Boolean).join(' · ') || undefined,
+            tags: Array.from(new Set([...(base.tags ?? []), 'multi-split'])),
+            splitGroupId,
+          };
+          const { row, accounts } = await insertFinanceTransaction(tx, legData, uid);
+          createdRows.push(row);
+          for (const acc of accounts) accountMap.set(acc.id, acc);
+        }
+        return { created: createdRows, changedAccounts: Array.from(accountMap.values()) };
+      }
+    );
+    set((s) => ({
+      transactions: [...created, ...s.transactions].sort((a, b) => b.date.localeCompare(a.date)),
+      accounts: mergeAccounts(s.accounts, changedAccounts),
+    }));
+    return created;
   },
   splitTransactionWithFriend: (params) => splitTransactionWithFriendInStore(set, params),
   updateTransaction: async (id, patch) => {
@@ -158,11 +277,57 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     return result.row;
   },
   deleteTransaction: async (id) => {
-    const result = await changeTransaction(id, { deletedAt: new Date().toISOString() });
+    const result = await changeTransaction(id, { deletedAt: getNowIso() });
     if (result) set((s) => ({
       transactions: s.transactions.filter((t) => t.id !== id),
       accounts: mergeAccounts(s.accounts, result.accounts),
+      ...(result.updatedDebt
+        ? { debtRecords: s.debtRecords.map((d) => (d.id === result.updatedDebt!.id ? result.updatedDebt! : d)) }
+        : {}),
+      ...(result.revertedInstallmentId
+        ? { debtInstallments: s.debtInstallments.filter((i) => i.id !== result.revertedInstallmentId) }
+        : {}),
     }));
+  },
+  setDefaultAccount: async (accountId) => {
+    const uid = resolveRuntimeUserId();
+    const target = get().accounts.find((a) => a.id === accountId && !a.deletedAt && !a.archived);
+    if (!target) return;
+    const db = getControllersRuntime().db;
+    const now = getNowIso();
+    const updatedRows = await db.transaction(['financeAccounts'], async (tx) => {
+      const table = tx.getTable<FinanceAccount>('financeAccounts');
+      const userAccounts = await table.getActive(uid);
+      const changed: FinanceAccount[] = [];
+      for (const acc of userAccounts) {
+        const shouldBeDefault = acc.id === accountId;
+        if (Boolean(acc.isDefault) !== shouldBeDefault) {
+          const patch = { isDefault: shouldBeDefault, updatedAt: now };
+          await table.update(acc.id, patch);
+          changed.push({ ...acc, ...patch });
+        }
+      }
+      return changed;
+    });
+    if (updatedRows.length > 0) {
+      set((s) => ({ accounts: mergeAccounts(s.accounts, updatedRows) }));
+    }
+  },
+  applyCategorizationRules: (rawTextOrMerchant) => {
+    const normalized = (rawTextOrMerchant || '').toLowerCase();
+    if (!normalized) return {};
+    const matched = get().financeCategorizationRules.find((r) => {
+      if (!r.isActive || r.deletedAt) return false;
+      const pattern = r.matchPattern.toLowerCase().trim();
+      return Boolean(pattern) && normalized.includes(pattern);
+    });
+    if (!matched) return {};
+    return {
+      rule: matched,
+      categoryId: matched.categoryId,
+      cleanMerchantName: matched.cleanMerchantName,
+      tags: matched.defaultTags,
+    };
   },
 
   upsertBudget: async (data) => {

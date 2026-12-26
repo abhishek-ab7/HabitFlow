@@ -266,6 +266,26 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     return supp;
   },
 
+  restockSupplement: async (id, params) => {
+    const existing = get().supplementInventory.find((s) => s.id === id && !s.deletedAt);
+    if (!existing) return undefined;
+    const now = getNowIso();
+    const added = Math.max(1, Math.round(params.servingsAdded));
+    const changes: Partial<SupplementInventory> = {
+      totalServings: existing.totalServings + added,
+      remainingServings: Math.max(0, existing.remainingServings) + added,
+      costInr: params.costInr ?? existing.costInr,
+      linkedTransactionId: params.linkedTransactionId ?? existing.linkedTransactionId,
+      lastRestockedAt: params.date ?? now,
+      isActive: true,
+      updatedAt: now,
+    };
+    await getControllersRuntime().db.getTable<SupplementInventory>('supplementInventory').update(id, changes);
+    const updated: SupplementInventory = { ...existing, ...changes };
+    set((s) => ({ supplementInventory: s.supplementInventory.map((x) => (x.id === id ? updated : x)) }));
+    return updated;
+  },
+
   updateSupplement: async (id, patch) => {
     const existing = get().supplementInventory.find((s) => s.id === id);
     if (!existing) return undefined;

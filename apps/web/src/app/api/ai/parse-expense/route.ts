@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Type } from '@google/genai';
 import {
+  parseOfflineExpenseText,
+  type FinanceCategory,
+} from '@habitflow/core';
+import {
   DEFAULT_GEMINI_MODEL,
   resolveGeminiApiKeys,
   runWithGeminiFailover,
@@ -40,102 +44,75 @@ function getTodayIso(): string {
   return getIstIsoDate();
 }
 
-function extractRelativeDate(rawText: string): string {
-  const lower = rawText.toLowerCase();
-  const isoMatch = rawText.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
-  if (isoMatch) return isoMatch[1];
-
-  let daysOffset = 0;
-  if (/\byesterday\b/.test(lower)) {
-    daysOffset = 1;
-  } else {
-    const daysAgo = lower.match(/\b(\d+)\s*days?\s*ago\b/);
-    if (daysAgo) {
-      daysOffset = parseInt(daysAgo[1], 10);
-    }
-  }
-  const target = new Date(Date.now() - daysOffset * 86_400_000);
-  return getIstIsoDate(target);
-}
-
-const PAYMENT_METHOD_RULES: Array<[RegExp, ParsedExpenseResult['paymentMethodType']]> = [
-  [/\b(credit\s*card|cc|amex|hdfc\s*card|icici\s*card|sbi\s*card)\b/, 'credit_card'],
-  [/\bcash\b/, 'cash'],
-  [/\b(bank|neft|imps|netbanking|debit)\b/, 'bank'],
-  [/\bwallet\b/, 'wallet'],
-];
-
-const EXPENSE_CATEGORY_RULES: Array<[RegExp, string, string?]> = [
-  [/\b(momos?|samosa|pakora|chaat|pani\s*puri|golgappa|jalebi|fries|chips|kurkure|lays|ice\s*cream|pastry|brownie|waffle|donut|burger|pizza|dominos|kfc|mcdonald|junk\s*food)\b/, 'junk-food', 'Fast Food & Street'],
-  [/\b(zomato|swiggy|food|dinner|lunch|breakfast|coffee|chai|cafe|restaurant)\b/, 'food-dining', 'Online Delivery'],
-  [/\b(zepto|blinkit|instamart|grocery|groceries|bigbasket|dmart|milk|vegetables)\b/, 'groceries-household', 'Supermarket'],
-  [/\b(pharmacy|medicine|doctor|apollo|1mg|protein|whey|supplement|hospital)\b/, 'medical-supplements'],
-  [/\b(electricity|wifi|broadband|recharge|bill|water|gas|jio|airtel)\b/, 'utilities-bills'],
-  [/\b(uber|ola|rapido|metro|fuel|petrol|diesel|cab|auto|flight|train|irctc)\b/, 'transport-fuel'],
-  [/\b(netflix|spotify|prime|movie|gym|subscription|hotstar|youtube)\b/, 'entertainment-subscriptions'],
-  [/\b(mother|mom|father|dad|parents|family|gift)\b/, 'family-commitments'],
-  [/\b(emi|loan|credit card bill|repay)\b/, 'emis-debt-repayment'],
-];
-
 function inferTxType(lower: string): ParsedExpenseResult['type'] {
   if (/\b(salary|received|credited|income|bonus|refund|cashback|dividend)\b/.test(lower)) return 'income';
   if (/\b(sip|mutual fund|nifty|index fund|stocks|zerodha|groww|invested)\b/.test(lower)) return 'investment';
   return 'expense';
 }
 
-function inferCategoryAndSub(type: ParsedExpenseResult['type'], lower: string): { categorySlug: string; subcategory: string } {
-  if (type !== 'expense') return { categorySlug: 'investments-savings', subcategory: '' };
-  const match = EXPENSE_CATEGORY_RULES.find(([re]) => re.test(lower));
-  return { categorySlug: match?.[1] ?? 'shopping-personal-care', subcategory: match?.[2] ?? '' };
-}
-
 function inferCommitmentKeyword(lower: string): string | null {
-  if (/\b(mother|mom|mummy|amma)\b/.test(lower)) return 'mother';
+  if (/\b(mother|mom|mummy|amma|maa)\b/.test(lower)) return 'mother';
   if (/\b(father|dad|papa)\b/.test(lower)) return 'father';
   return null;
 }
 
-function cleanExpenseTitle(text: string, type: ParsedExpenseResult['type']): string {
-  const cleaned = text
-    .replace(/(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?/gi, '')
-    .replace(/\b[\d,]+(?:\.\d{1,2})?\s*(?:rs|inr|rupees|bucks)?\b/gi, '')
-    .replace(/\b(spent|paid|bought|sent|received|got|for|on|at|to|via|using|by|with|from|yesterday|today|upi|gpay|phonepe|paytm|cash|credit card|card|bank|hdfc|icici|sbi)\b/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  if (cleaned) return (cleaned.charAt(0).toUpperCase() + cleaned.slice(1)).slice(0, 80);
-  return type === 'income' ? 'Income Entry' : 'Quick Expense';
+function toCoreCategories(categories: CategoryInput[], nowIso: string): FinanceCategory[] {
+  return categories.map((cat, idx) => ({
+    id: cat.id,
+    userId: 'api-parse-expense',
+    name: cat.name,
+    slug: cat.slug,
+    type: cat.slug === 'investments-savings' ? 'both' : 'expense',
+    icon: 'Tag',
+    color: '#64748b',
+    monthlyBudgetLimit: 0,
+    subcategories: Array.isArray(cat.subcategories) ? cat.subcategories : [],
+    order: idx,
+    isSystem: false,
+    archived: false,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  }));
 }
 
-function extractExpenseAmount(text: string): number {
-  const amountMatch =
-    text.match(/(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d{1,2})?)/i) ||
-    text.match(/\b([\d,]+(?:\.\d{1,2})?)\s*(?:rs|inr|rupees|bucks)\b/i) ||
-    text.match(/\b(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\b/);
-  const parsed = amountMatch ? parseFloat(amountMatch[1].replace(/,/g, '')) : 0;
-  return Number.isNaN(parsed) ? 0 : parsed;
-}
+function parseExpenseDeterministically(
+  rawText: string,
+  categories: CategoryInput[],
+  todayIso: string
+): ParsedExpenseResult {
+  const coreCategories = toCoreCategories(categories, `${todayIso}T00:00:00.000Z`);
+  const parsed = parseOfflineExpenseText(rawText, {
+    todayIso,
+    categories: coreCategories,
+    accounts: [],
+  });
 
-function parseExpenseDeterministically(rawText: string): ParsedExpenseResult {
-  const text = rawText.trim();
-  const lower = text.toLowerCase();
-  const amount = extractExpenseAmount(text);
-
-  const type = inferTxType(lower);
-  const paymentMethodType = PAYMENT_METHOD_RULES.find(([re]) => re.test(lower))?.[1] ?? 'upi';
-  const { categorySlug, subcategory } = inferCategoryAndSub(type, lower);
+  if (parsed) {
+    return {
+      title: parsed.title,
+      amount: parsed.amount,
+      type: parsed.type,
+      categorySlug: parsed.categorySlug,
+      subcategory: parsed.subcategory ?? '',
+      paymentMethodType: parsed.paymentMethodType,
+      date: parsed.date,
+      suggestedCommitmentKeyword: parsed.suggestedCommitmentKeyword,
+      tags: parsed.tags,
+      confidence: parsed.confidence,
+    };
+  }
 
   return {
-    title: cleanExpenseTitle(text, type),
-    amount,
-    type,
-    categorySlug,
-    subcategory,
-    paymentMethodType,
-    date: extractRelativeDate(text),
-    suggestedCommitmentKeyword: inferCommitmentKeyword(lower),
+    title: 'Quick Expense',
+    amount: 0,
+    type: 'expense',
+    categorySlug: 'shopping-personal-care',
+    subcategory: '',
+    paymentMethodType: 'upi',
+    date: todayIso,
+    suggestedCommitmentKeyword: inferCommitmentKeyword(rawText.toLowerCase()),
     tags: [],
-    confidence: amount > 0 ? 78 : 40,
+    confidence: 40,
   };
 }
 
@@ -218,13 +195,14 @@ async function parseExpenseWithGemini(params: {
   rawText: string;
   categories: CategoryInput[];
   fallback: ParsedExpenseResult;
+  todayIso: string;
 }): Promise<{ data: ParsedExpenseResult; source: 'gemini' | 'deterministic' }> {
-  const { rawText, categories, fallback } = params;
+  const { rawText, categories, fallback, todayIso } = params;
   try {
     const response = await runWithGeminiFailover((ai) =>
       ai.models.generateContent({
         model: DEFAULT_GEMINI_MODEL,
-        contents: buildExpensePrompt({ rawText, categories, todayIso: getTodayIso() }),
+        contents: buildExpensePrompt({ rawText, categories, todayIso }),
         config: { responseMimeType: 'application/json', responseSchema: EXPENSE_RESPONSE_SCHEMA },
       })
     );
@@ -285,12 +263,13 @@ export async function POST(req: NextRequest) {
     }
 
     const categories: CategoryInput[] = Array.isArray(body?.categories) ? body.categories : [];
-    const fallback = parseExpenseDeterministically(rawText);
+    const todayIso = getTodayIso();
+    const fallback = parseExpenseDeterministically(rawText, categories, todayIso);
     if (resolveGeminiApiKeys().length === 0) {
       return NextResponse.json({ data: fallback, source: 'deterministic' });
     }
 
-    return NextResponse.json(await parseExpenseWithGemini({ rawText, categories, fallback }));
+    return NextResponse.json(await parseExpenseWithGemini({ rawText, categories, fallback, todayIso }));
   } catch (error) {
     console.error('[parse-expense] Unexpected error:', error);
     return NextResponse.json({ error: 'Failed to parse expense text' }, { status: 500 });

@@ -1,5 +1,7 @@
 const CACHE_NAME = 'habit-tracker-v5';
+const SHARE_INBOX_CACHE = 'habitflow-share-inbox-v1';
 const MAX_CACHED_ASSETS = 80;
+const MAX_SHARED_IMAGES = 5;
 const STATIC_ASSETS = [
   '/manifest.json',
   '/icons/icon-192.png',
@@ -34,7 +36,7 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// Activate event - clean ALL old caches and claim clients
+// Activate event - clean ALL old caches (preserve active static & share inbox caches) and claim clients
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
@@ -42,7 +44,7 @@ self.addEventListener('activate', (event) => {
       .then((cacheNames) =>
         Promise.all(
           cacheNames
-            .filter((name) => name !== CACHE_NAME)
+            .filter((name) => name !== CACHE_NAME && name !== SHARE_INBOX_CACHE)
             .map((name) => caches.delete(name))
         )
       )
@@ -91,8 +93,73 @@ function handleStaticAssetFetch(event) {
   });
 }
 
-// Fetch event - ONLY cache static public assets (manifest, icons, images, fonts).
+async function handleShareTargetPost(request) {
+  try {
+    const formData = await request.formData();
+    const title = String(formData.get('title') || '').trim();
+    const text = String(formData.get('text') || '').trim();
+    const url = String(formData.get('url') || '').trim();
+
+    const rawFiles = formData.getAll('screenshots');
+    const validFiles = rawFiles
+      .filter((entry) => entry && typeof entry === 'object' && typeof entry.arrayBuffer === 'function' && entry.size > 0)
+      .slice(0, MAX_SHARED_IMAGES);
+
+    const cache = await caches.open(SHARE_INBOX_CACHE);
+    const existingKeys = await cache.keys();
+    await Promise.all(existingKeys.map((req) => cache.delete(req)));
+
+    const storedFiles = [];
+    for (let i = 0; i < validFiles.length; i++) {
+      const file = validFiles[i];
+      const key = `/__share-inbox/image-${i}`;
+      const mimeType = file.type || 'image/jpeg';
+      await cache.put(
+        key,
+        new Response(file, {
+          headers: { 'Content-Type': mimeType },
+        })
+      );
+      storedFiles.push({
+        key,
+        name: file.name || `shared-receipt-${i + 1}.jpg`,
+        type: mimeType,
+        size: file.size,
+      });
+    }
+
+    await cache.put(
+      '/__share-inbox/meta.json',
+      new Response(
+        JSON.stringify({
+          title,
+          text,
+          url,
+          files: storedFiles,
+          receivedAt: Date.now(),
+        }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+        }
+      )
+    );
+
+    return Response.redirect('/finance?shared=1', 303);
+  } catch {
+    return Response.redirect('/finance?share_fallback=1', 303);
+  }
+}
+
+// Fetch event - Intercept POST /finance/share-target and cache ONLY static public assets for GET.
 self.addEventListener('fetch', (event) => {
+  if (event.request.method === 'POST') {
+    const postUrl = new URL(event.request.url);
+    if (postUrl.origin === self.location.origin && postUrl.pathname === '/finance/share-target') {
+      event.respondWith(handleShareTargetPost(event.request));
+    }
+    return;
+  }
+
   if (event.request.method !== 'GET') return;
   if (!event.request.url.startsWith(self.location.origin)) return;
 

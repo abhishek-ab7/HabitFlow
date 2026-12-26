@@ -672,6 +672,7 @@ export interface FinanceTransaction {
   linkedDebtInstallmentId?: string | null;
   linkedEmiId?: string | null;
   linkedSipId?: string | null;
+  linkedGoalId?: string | null;
   // Credit card cycle metadata & bill payment linking
   statementCycleKey?: string | null;
   paidStatementId?: string | null;
@@ -1058,6 +1059,7 @@ export interface FinanceTransactionFormData {
   linkedDebtId?: string | null;
   linkedEmiId?: string | null;
   linkedSipId?: string | null;
+  linkedGoalId?: string | null;
   statementCycleKey?: string | null;
   paidStatementId?: string | null;
   isCreditCardPayment?: boolean;

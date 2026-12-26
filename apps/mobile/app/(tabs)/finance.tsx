@@ -1,5 +1,6 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,7 +18,7 @@ import {
   MoreHorizontal,
   Plus,
 } from 'lucide-react-native';
-import { getIstIsoDate, type FinanceTransaction } from '@habitflow/core';
+import { getIstIsoDate, type FinanceTransaction, type Goal } from '@habitflow/core';
 import { useFinanceOverviewController, useFinanceStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../../services/bootstrap';
@@ -25,6 +26,12 @@ import { useAppTheme } from '../../theme/ThemeProvider';
 import { ScreenHeader } from '../../components/ui';
 import { BiometricFinanceGate } from '../../components/security/BiometricFinanceGate';
 import { SmsImportSheet } from '../../components/sms-capture/SmsImportSheet';
+import {
+  clearPendingSharedPayloads,
+  getPendingSharedPayloads,
+  subscribeToSharedPayloads,
+  type SharedPayload,
+} from '../../native-modules/android-sms-capture';
 import {
   AddTransactionSheet,
   AskFinancesSheet,
@@ -35,8 +42,12 @@ import {
   FinanceTrackersTab,
   MonthlyBudgetSheet,
   ReceiptCameraScanner,
+  SavingsDepositSheet,
+  SavingsGoalSheet,
+  WeeklyWrappedSheet,
   formatMonthLabel,
   shiftMonthKey,
+  type TrackerCategory,
 } from '../../components/finance';
 import {
   FinancePrivacyProvider,
@@ -75,11 +86,86 @@ function FinanceScreenBody(): React.JSX.Element {
 
   const [txSheetVisible, setTxSheetVisible] = useState(false);
   const [editingTx, setEditingTx] = useState<FinanceTransaction | null>(null);
+  const [defaultCommitmentId, setDefaultCommitmentId] = useState<string | null>(null);
+  const [defaultDebtId, setDefaultDebtId] = useState<string | null>(null);
   const [actionsSheetVisible, setActionsSheetVisible] = useState(false);
   const [budgetSheetVisible, setBudgetSheetVisible] = useState(false);
   const [askAiVisible, setAskAiVisible] = useState(false);
   const [scannerVisible, setScannerVisible] = useState(false);
+  const [sharedImageUris, setSharedImageUris] = useState<string[] | undefined>(undefined);
   const [smsSheetVisible, setSmsSheetVisible] = useState(false);
+  const [sharedText, setSharedText] = useState<string | null>(null);
+  const [wrappedVisible, setWrappedVisible] = useState(false);
+  const [savingsGoalSheetOpen, setSavingsGoalSheetOpen] = useState(false);
+  const [editingSavingsGoal, setEditingSavingsGoal] = useState<Goal | null>(null);
+  const [depositGoal, setDepositGoal] = useState<Goal | null>(null);
+  const [depositDirection, setDepositDirection] = useState<'deposit' | 'withdrawal'>('deposit');
+  const [trackerFilterSignal, setTrackerFilterSignal] = useState<{
+    category: TrackerCategory;
+    nonce: number;
+  } | null>(null);
+
+  const handleSharedPayloads = useCallback((payloads: SharedPayload[]) => {
+    if (payloads.length === 0) return;
+    const imageUris = payloads
+      .flatMap((p) => p.imageUris ?? [])
+      .filter((uri) => typeof uri === 'string' && uri.trim().length > 0)
+      .slice(0, 5);
+
+    if (imageUris.length > 0) {
+      setSmsSheetVisible(false);
+      setSharedText(null);
+      setSharedImageUris(imageUris);
+      setScannerVisible(true);
+      return;
+    }
+
+    const latestTextPayload = [...payloads]
+      .reverse()
+      .find((p) => typeof p.text === 'string' && p.text.trim().length > 0);
+    if (latestTextPayload?.text) {
+      setScannerVisible(false);
+      setSharedImageUris(undefined);
+      setSharedText(latestTextPayload.text);
+      setSmsSheetVisible(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    const drainPendingShares = () => {
+      void getPendingSharedPayloads()
+        .then(async (payloads) => {
+          if (!active || payloads.length === 0) return;
+          await clearPendingSharedPayloads();
+          if (active) {
+            handleSharedPayloads(payloads);
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    drainPendingShares();
+
+    const unsubShare = subscribeToSharedPayloads((payload) => {
+      if (!active) return;
+      void clearPendingSharedPayloads().catch(() => undefined);
+      handleSharedPayloads([payload]);
+    });
+
+    const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        drainPendingShares();
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubShare();
+      appStateSub.remove();
+    };
+  }, [handleSharedPayloads]);
 
   const upcoming30d = useMemo(
     () => getUpcomingObligations(todayIso, 30),
@@ -115,17 +201,43 @@ function FinanceScreenBody(): React.JSX.Element {
 
   const openNewTransaction = useCallback(() => {
     setEditingTx(null);
+    setDefaultCommitmentId(null);
+    setDefaultDebtId(null);
     setTxSheetVisible(true);
   }, []);
 
   const openEditTransaction = useCallback((tx: FinanceTransaction) => {
     setEditingTx(tx);
+    setDefaultCommitmentId(null);
+    setDefaultDebtId(null);
+    setTxSheetVisible(true);
+  }, []);
+
+  const openLogCommitmentPayment = useCallback((commitmentId: string) => {
+    setEditingTx(null);
+    setDefaultDebtId(null);
+    setDefaultCommitmentId(commitmentId);
+    setTxSheetVisible(true);
+  }, []);
+
+  const openLogDebtPayment = useCallback((debtId: string) => {
+    setEditingTx(null);
+    setDefaultCommitmentId(null);
+    setDefaultDebtId(debtId);
     setTxSheetVisible(true);
   }, []);
 
   const handleOpenReviewInActivity = useCallback(() => {
     setReviewFilterSignal((n) => n + 1);
     setActiveTab('activity');
+  }, []);
+
+  const handleOpenSavingsTab = useCallback(() => {
+    setTrackerFilterSignal((prev) => ({
+      category: 'savings',
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+    setActiveTab('trackers');
   }, []);
 
   const bottomPadding = Math.max(insets.bottom, 16) + 84;
@@ -288,6 +400,28 @@ function FinanceScreenBody(): React.JSX.Element {
               onOpenAccountsTab={() => setActiveTab('accounts')}
               onOpenBillsTab={() => setActiveTab('trackers')}
               onReviewPending={handleOpenReviewInActivity}
+              onOpenScanReceipt={() => {
+                setSharedImageUris(undefined);
+                setScannerVisible(true);
+              }}
+              onOpenWeeklyWrapped={() => setWrappedVisible(true)}
+              onOpenSavingsTab={handleOpenSavingsTab}
+              onOpenAddSavingsGoal={() => {
+                setEditingSavingsGoal(null);
+                setSavingsGoalSheetOpen(true);
+              }}
+              onEditSavingsGoal={(goal) => {
+                setEditingSavingsGoal(goal);
+                setSavingsGoalSheetOpen(true);
+              }}
+              onDepositSavingsGoal={(goal) => {
+                setDepositDirection('deposit');
+                setDepositGoal(goal);
+              }}
+              onWithdrawSavingsGoal={(goal) => {
+                setDepositDirection('withdrawal');
+                setDepositGoal(goal);
+              }}
             />
           ) : null}
 
@@ -310,6 +444,9 @@ function FinanceScreenBody(): React.JSX.Element {
               debtRecords={debtRecords}
               transactions={transactions}
               upcomingObligations={upcoming30d}
+              onLogCommitmentPayment={openLogCommitmentPayment}
+              onLogDebtPayment={openLogDebtPayment}
+              filterSignal={trackerFilterSignal}
             />
           ) : null}
         </ScrollView>
@@ -329,6 +466,12 @@ function FinanceScreenBody(): React.JSX.Element {
         visible={txSheetVisible}
         onClose={() => setTxSheetVisible(false)}
         editingTransaction={editingTx}
+        defaultCommitmentId={defaultCommitmentId}
+        defaultDebtId={defaultDebtId}
+        onOpenSmsImport={() => {
+          setTxSheetVisible(false);
+          setSmsSheetVisible(true);
+        }}
       />
 
       <MonthlyBudgetSheet
@@ -347,12 +490,41 @@ function FinanceScreenBody(): React.JSX.Element {
 
       <ReceiptCameraScanner
         visible={scannerVisible}
-        onClose={() => setScannerVisible(false)}
+        initialImageUris={sharedImageUris}
+        onClose={() => {
+          setScannerVisible(false);
+          setSharedImageUris(undefined);
+        }}
       />
 
       <SmsImportSheet
         visible={smsSheetVisible}
-        onClose={() => setSmsSheetVisible(false)}
+        initialText={sharedText}
+        onClose={() => {
+          setSmsSheetVisible(false);
+          setSharedText(null);
+        }}
+      />
+
+      <WeeklyWrappedSheet
+        visible={wrappedVisible}
+        onClose={() => setWrappedVisible(false)}
+      />
+
+      <SavingsGoalSheet
+        visible={savingsGoalSheetOpen}
+        editingGoal={editingSavingsGoal}
+        onClose={() => {
+          setSavingsGoalSheetOpen(false);
+          setEditingSavingsGoal(null);
+        }}
+      />
+
+      <SavingsDepositSheet
+        visible={depositGoal !== null}
+        goal={depositGoal}
+        initialDirection={depositDirection}
+        onClose={() => setDepositGoal(null)}
       />
     </SafeAreaView>
   );

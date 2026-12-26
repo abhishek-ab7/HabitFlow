@@ -4,7 +4,13 @@ import { useState, useRef } from 'react';
 import type { FinanceAccount, FinanceCategory, FinanceTransactionType } from '@/lib/types';
 import { toast } from 'sonner';
 import type { ScannedDraftItem, SpeechRecognitionLike } from './tx-modal-types';
-import { requestNlpExpenseParse, scanReceiptImagesRequest, type NlpParsedExpense } from './tx-capture-service';
+import {
+  requestNlpExpenseParse,
+  scanReceiptImagesRequest,
+  setLastNlpParseMeta,
+  type NlpParseSource,
+  type NlpParsedExpense,
+} from './tx-capture-service';
 
 const PARSED_TYPE_SET = new Set<FinanceTransactionType>(['expense', 'income', 'investment', 'transfer']);
 
@@ -146,7 +152,8 @@ export function useTxSmartCapture(params: {
   } = params;
   const setters: CaptureFormSetters = { setType, setAmountStr, setTitle, setCategoryId, setAccountId, setDate, setNotes, setShowMoreOptions, setTags };
 
-  const [nlpInput, setNlpInput] = useState('');
+  const [nlpInput, setNlpInputState] = useState('');
+  const [nlpParseSource, setNlpParseSource] = useState<NlpParseSource | null>(null);
   const [isNlpParsing, setIsNlpParsing] = useState(false);
   const [isListeningVoice, setIsListeningVoice] = useState(false);
   const [isScanningReceipts, setIsScanningReceipts] = useState(false);
@@ -156,16 +163,36 @@ export function useTxSmartCapture(params: {
   const receiptInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
+  const setNlpInput: React.Dispatch<React.SetStateAction<string>> = (next) => {
+    setNlpParseSource(null);
+    setLastNlpParseMeta(null);
+    setNlpInputState(next);
+  };
+
   const runNlpParse = async (textToParse: string) => {
     const clean = textToParse.trim();
     if (!clean) return;
     setIsNlpParsing(true);
+    setNlpParseSource(null);
     try {
-      const { parsed, source, error } = await requestNlpExpenseParse({ rawText: clean, categories: activeCategories });
+      const { parsed, source, error } = await requestNlpExpenseParse({
+        rawText: clean,
+        categories: activeCategories,
+        accounts: activeAccounts,
+      });
       if (error) return void toast.error(error);
       if (!parsed?.amount) return void toast.info('No clear amount detected in that phrase');
       applyParsedNlpToForm({ parsed, clean, activeCategories, activeAccounts, applyCategorizationRules, setters });
-      toast.success(source === 'gemini' ? 'Form filled via Gemini AI' : 'Form filled via Smart Offline Parser');
+      const resolvedSource = source ?? 'deterministic';
+      setNlpParseSource(resolvedSource);
+      setLastNlpParseMeta({ text: clean, source: resolvedSource });
+      if (resolvedSource === 'gemini') {
+        toast.success('Form filled via Gemini AI');
+      } else if (resolvedSource === 'offline_on_device') {
+        toast.success('Parsed Offline (On-Device)');
+      } else {
+        toast.success('Form filled via Smart Offline Parser');
+      }
     } catch {
       toast.error('Smart parse failed. Enter details manually.');
     } finally {
@@ -235,7 +262,7 @@ export function useTxSmartCapture(params: {
   };
 
   return {
-    nlpInput, setNlpInput, isNlpParsing, runNlpParse,
+    nlpInput, setNlpInput, nlpParseSource, isNlpParsing, runNlpParse,
     isListeningVoice, handleToggleVoice, recognitionRef,
     isScanningReceipts, receiptInputRef, handleReceiptFilesSelected,
     scannedBatch, setScannedBatch, isSavingBatch, handleSaveScannedBatch,

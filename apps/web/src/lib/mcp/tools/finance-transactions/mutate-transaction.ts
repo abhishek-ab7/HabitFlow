@@ -23,6 +23,7 @@ const TX_UPDATE_COLUMNS = [
   ['linkedDebtId', 'linked_debt_id'],
   ['linkedEmiId', 'linked_emi_id'],
   ['linkedSipId', 'linked_sip_id'],
+  ['linkedGoalId', 'linked_goal_id'],
   ['isCreditCardPayment', 'is_credit_card_payment'],
   ['paidStatementId', 'paid_statement_id'],
 ] as const;

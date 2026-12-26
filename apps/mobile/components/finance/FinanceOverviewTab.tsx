@@ -22,6 +22,7 @@ import {
   type FinanceCategory,
   type FinanceTransaction,
   type FinancialObligationItem,
+  type Goal,
   type MonthlyFinanceSummary,
   type NetWorthSummaryResult,
 } from '@habitflow/core';
@@ -29,6 +30,9 @@ import type { SafeToSpendSnapshot } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Card, ProgressBar, SectionHeader } from '../ui';
+import { QuickCaptureStrip } from './QuickCaptureStrip';
+import { SavingsGoalsSection } from './SavingsGoalsSection';
+import { WeeklyWrappedCard } from './WeeklyWrappedCard';
 import { BalanceSparklineSvg } from './shared/BalanceSparklineSvg';
 import { buildMobileLiquidBalanceSeries } from './shared/balance-sparkline';
 import { FinanceAmount } from './shared/FinancePrivacyContext';
@@ -52,6 +56,13 @@ export interface FinanceOverviewTabProps {
   onOpenAccountsTab: () => void;
   onOpenBillsTab: () => void;
   onReviewPending: () => void;
+  onOpenScanReceipt?: () => void;
+  onOpenWeeklyWrapped?: () => void;
+  onOpenSavingsTab?: () => void;
+  onOpenAddSavingsGoal?: () => void;
+  onEditSavingsGoal?: (goal: Goal) => void;
+  onDepositSavingsGoal?: (goal: Goal) => void;
+  onWithdrawSavingsGoal?: (goal: Goal) => void;
 }
 
 const ACCOUNT_TYPE_LABELS: Record<FinanceAccountType, string> = {
@@ -112,6 +123,13 @@ export function FinanceOverviewTab({
   onOpenAccountsTab,
   onOpenBillsTab,
   onReviewPending,
+  onOpenScanReceipt,
+  onOpenWeeklyWrapped,
+  onOpenSavingsTab,
+  onOpenAddSavingsGoal,
+  onEditSavingsGoal,
+  onDepositSavingsGoal,
+  onWithdrawSavingsGoal,
 }: FinanceOverviewTabProps): React.JSX.Element {
   const { tokens } = useAppTheme();
   const [heroMode, setHeroMode] = useState<'liquid' | 'net_worth'>('liquid');
@@ -188,6 +206,12 @@ export function FinanceOverviewTab({
           </View>
         </Pressable>
       ) : null}
+
+      {/* Quick Capture Strip */}
+      <QuickCaptureStrip
+        onOpenScanReceipt={onOpenScanReceipt ?? (() => {})}
+        onOpenAddTransaction={onAddTransaction}
+      />
 
       {/* 1. Balance Hero */}
       <Card surface="hero" domain="finance" style={styles.card}>
@@ -291,6 +315,21 @@ export function FinanceOverviewTab({
           </View>
         )}
       </Card>
+
+      {/* Weekly Wrapped Story Recap */}
+      {onOpenWeeklyWrapped ? (
+        <WeeklyWrappedCard onOpen={onOpenWeeklyWrapped} />
+      ) : null}
+
+      {/* Savings Goals Progress */}
+      <SavingsGoalsSection
+        variant="overview"
+        onAddGoal={onOpenAddSavingsGoal ?? onOpenBillsTab}
+        onEditGoal={onEditSavingsGoal ?? (() => onOpenSavingsTab?.() ?? onOpenBillsTab())}
+        onDeposit={onDepositSavingsGoal ?? (() => onOpenSavingsTab?.() ?? onOpenBillsTab())}
+        onWithdraw={onWithdrawSavingsGoal ?? (() => onOpenSavingsTab?.() ?? onOpenBillsTab())}
+        onOpenSavingsTab={onOpenSavingsTab ?? onOpenBillsTab}
+      />
 
       {/* 2. Top Accounts */}
       <Card surface="card" domain="finance" style={styles.card}>

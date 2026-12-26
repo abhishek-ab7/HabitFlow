@@ -405,4 +405,82 @@ describe('Cross-device fitnessDailyLogs sync across two SQLite instances', () =>
       rawDb.close();
     }
   });
+
+  it('upgrades a v1 database to v2 by adding linked_goal_id and its index idempotently', async () => {
+    const rawDb = new Database(':memory:');
+    openRawDbs.push(rawDb);
+    const driver = createBetterSqliteDriver(rawDb);
+
+    // Simulate a legacy v1 schema lacking linked_goal_id
+    runSqliteMigrations(driver);
+    driver.exec(`
+      DROP INDEX IF EXISTS "idx_finance_transactions_linked_goal_id";
+      ALTER TABLE "finance_transactions" DROP COLUMN "linked_goal_id";
+      PRAGMA user_version = 1;
+    `);
+    driver.run(
+      `INSERT INTO "finance_transactions" (id, user_id, date, month_key, category_id, account_id, type, amount, needs_review, updated_at, is_dirty, generation_counter, payload_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        'tx-v1',
+        'u-v1',
+        '2026-12-01',
+        '2026-12',
+        'cat-1',
+        'acc-1',
+        'expense',
+        100,
+        0,
+        '2026-12-01T00:00:00.000Z',
+        1,
+        1,
+        JSON.stringify({
+          id: 'tx-v1',
+          userId: 'u-v1',
+          title: 'Legacy Tx',
+          amount: 100,
+          type: 'expense',
+          categoryId: 'cat-1',
+          accountId: 'acc-1',
+          date: '2026-12-01',
+          monthKey: '2026-12',
+        }),
+      ]
+    );
+
+    runSqliteMigrations(driver);
+
+    const versionRow = driver.get<{ user_version: number }>('PRAGMA user_version');
+    expect(versionRow?.user_version).toBe(2);
+
+    const cols = driver.all<{ name: string }>('PRAGMA table_info("finance_transactions")');
+    expect(cols.some((c) => c.name === 'linked_goal_id')).toBe(true);
+
+    const indexes = driver.all<{ name: string }>('PRAGMA index_list("finance_transactions")');
+    expect(indexes.some((idx) => idx.name === 'idx_finance_transactions_linked_goal_id')).toBe(true);
+
+    // Re-running migration at v2 must be a no-op
+    expect(() => runSqliteMigrations(driver)).not.toThrow();
+
+    const adapter = createSqliteDatabaseAdapter(driver);
+    expect((await adapter.financeTransactions.get('tx-v1'))?.title).toBe('Legacy Tx');
+
+    await adapter.financeTransactions.add({
+      id: 'tx-goal-1',
+      userId: 'u-v1',
+      title: 'Emergency Fund Deposit',
+      amount: 5000,
+      type: 'investment',
+      categoryId: 'cat-1',
+      accountId: 'acc-1',
+      date: '2026-12-26',
+      monthKey: '2026-12',
+      linkedGoalId: 'goal-emergency-1',
+    });
+
+    const byGoal = await adapter.financeTransactions.whereEquals('linkedGoalId', 'goal-emergency-1');
+    expect(byGoal).toHaveLength(1);
+    expect(byGoal[0].id).toBe('tx-goal-1');
+    expect(byGoal[0].linkedGoalId).toBe('goal-emergency-1');
+  });
 });

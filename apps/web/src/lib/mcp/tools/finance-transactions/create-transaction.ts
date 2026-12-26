@@ -236,6 +236,7 @@ function buildNewTransactionLinks(args: Record<string, any>, statementCycleKey: 
     linked_debt_id: orVal(args.linkedDebtId, null),
     linked_emi_id: orVal(args.linkedEmiId, null),
     linked_sip_id: orVal(args.linkedSipId, null),
+    linked_goal_id: orVal(args.linkedGoalId, null),
     is_credit_card_payment: orVal(args.isCreditCardPayment, false),
     paid_statement_id: orVal(args.paidStatementId, null),
     statement_cycle_key: statementCycleKey,

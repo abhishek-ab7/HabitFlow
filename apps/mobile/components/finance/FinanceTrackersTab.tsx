@@ -9,6 +9,7 @@ import {
   Landmark,
   List,
   Pencil,
+  PiggyBank,
   Plus,
   Repeat,
   TrendingUp,
@@ -25,9 +26,10 @@ import {
   type FinanceTransaction,
   type FinancialObligationItem,
   type FriendLedgerGroup,
+  type Goal,
   type MonthlyCommitment,
 } from '@habitflow/core';
-import { useFinanceStore } from '@habitflow/controllers';
+import { useFinanceStore, useGoalStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button, Card, Chip, EmptyState, ModalSheet } from '../ui';
@@ -35,6 +37,9 @@ import { BillCalendar } from './BillCalendar';
 import { BillsTrackerList, EmisTrackerList } from './BillsAndEmisSection';
 import { DebtPayoffSimulator } from './DebtPayoffSimulator';
 import { buildFriendSettlementText, formatInr } from './finance-format';
+import { SavingsDepositSheet } from './SavingsDepositSheet';
+import { SavingsGoalSheet } from './SavingsGoalSheet';
+import { SavingsGoalsSection } from './SavingsGoalsSection';
 import { FinanceAmount } from './shared/FinancePrivacyContext';
 import {
   CommitmentsTrackerList,
@@ -42,7 +47,14 @@ import {
 } from './TrackerCommitmentAndFriends';
 import { TrackerSheetsHost, type TrackerModalTarget } from './TrackerSheetsHost';
 
-type TrackerCategory = 'all' | 'bills' | 'emis' | 'sips' | 'commitments' | 'friends';
+export type TrackerCategory =
+  | 'all'
+  | 'savings'
+  | 'bills'
+  | 'emis'
+  | 'sips'
+  | 'commitments'
+  | 'friends';
 
 export interface FinanceTrackersTabProps {
   selectedMonthKey: string;
@@ -53,6 +65,9 @@ export interface FinanceTrackersTabProps {
   debtRecords: DebtRecord[];
   transactions: FinanceTransaction[];
   upcomingObligations?: FinancialObligationItem[];
+  onLogCommitmentPayment?: (commitmentId: string) => void;
+  onLogDebtPayment?: (debtId: string) => void;
+  filterSignal?: { category: TrackerCategory; nonce: number } | null;
 }
 
 function CollapsibleTrackerSection({
@@ -114,14 +129,28 @@ export function FinanceTrackersTab({
   debtRecords,
   transactions,
   upcomingObligations = [],
+  onLogCommitmentPayment,
+  onLogDebtPayment,
+  filterSignal,
 }: FinanceTrackersTabProps): React.JSX.Element {
   const { tokens } = useAppTheme();
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
   const [categoryFilter, setCategoryFilter] = useState<TrackerCategory>('all');
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [modalTarget, setModalTarget] = useState<TrackerModalTarget | null>(null);
+  const [savingsGoalSheetOpen, setSavingsGoalSheetOpen] = useState(false);
+  const [editingSavingsGoal, setEditingSavingsGoal] = useState<Goal | null>(null);
+  const [depositGoal, setDepositGoal] = useState<Goal | null>(null);
+  const [depositDirection, setDepositDirection] = useState<'deposit' | 'withdrawal'>('deposit');
   const todayIso = getIstIsoDate();
 
+  React.useEffect(() => {
+    if (!filterSignal) return;
+    setViewMode('list');
+    setCategoryFilter(filterSignal.category);
+  }, [filterSignal]);
+
+  const goals = useGoalStore((s) => s.goals);
   const accounts = useFinanceStore((s) => s.accounts);
   const categories = useFinanceStore((s) => s.categories);
   const createTransaction = useFinanceStore((s) => s.createTransaction);
@@ -133,6 +162,17 @@ export function FinanceTrackersTab({
     accounts.find((a) => a.isDefault && !a.archived)?.id ?? accounts[0]?.id ?? 'default';
   const defaultCategoryId = categories[0]?.id ?? 'other';
 
+  const savingsGoals = useMemo(
+    () =>
+      goals.filter(
+        (g) =>
+          !g.archived &&
+          !(g as { deletedAt?: string | null }).deletedAt &&
+          g.areaOfLife === 'finance' &&
+          g.financialLink?.type === 'savings_target'
+      ),
+    [goals]
+  );
   const activeBills = useMemo(
     () => recurringBills.filter((b) => b.isActive && !b.deletedAt),
     [recurringBills]
@@ -164,11 +204,13 @@ export function FinanceTrackersTab({
 
   const counts = {
     all:
+      savingsGoals.length +
       activeBills.length +
       activeEmis.length +
       activeSips.length +
       commitmentLedgers.length +
       friendGroups.length,
+    savings: savingsGoals.length,
     bills: activeBills.length,
     emis: activeEmis.length,
     sips: activeSips.length,
@@ -178,6 +220,7 @@ export function FinanceTrackersTab({
 
   const filterChips: Array<{ id: TrackerCategory; label: string; count: number }> = [
     { id: 'all', label: 'All', count: counts.all },
+    { id: 'savings', label: 'Savings', count: counts.savings },
     { id: 'bills', label: 'Bills', count: counts.bills },
     { id: 'emis', label: 'EMIs', count: counts.emis },
     { id: 'sips', label: 'SIPs', count: counts.sips },
@@ -340,6 +383,36 @@ export function FinanceTrackersTab({
             ))}
           </ScrollView>
 
+          {categoryFilter === 'all' || categoryFilter === 'savings' ? (
+            <CollapsibleTrackerSection
+              title="Savings Goals"
+              count={counts.savings}
+              icon={PiggyBank}
+              defaultOpen={counts.savings > 0}
+              forceOpen={categoryFilter === 'savings'}
+            >
+              <SavingsGoalsSection
+                variant="section"
+                onAddGoal={() => {
+                  setEditingSavingsGoal(null);
+                  setSavingsGoalSheetOpen(true);
+                }}
+                onEditGoal={(goal) => {
+                  setEditingSavingsGoal(goal);
+                  setSavingsGoalSheetOpen(true);
+                }}
+                onDeposit={(goal) => {
+                  setDepositDirection('deposit');
+                  setDepositGoal(goal);
+                }}
+                onWithdraw={(goal) => {
+                  setDepositDirection('withdrawal');
+                  setDepositGoal(goal);
+                }}
+              />
+            </CollapsibleTrackerSection>
+          ) : null}
+
           {categoryFilter === 'all' || categoryFilter === 'bills' ? (
             <CollapsibleTrackerSection
               title="Bills & Subscriptions"
@@ -448,6 +521,7 @@ export function FinanceTrackersTab({
               <CommitmentsTrackerList
                 ledgers={commitmentLedgers}
                 onEditCommitment={(commitment) => setModalTarget({ kind: 'commitment', commitment })}
+                onLogCommitmentPayment={onLogCommitmentPayment}
               />
             </CollapsibleTrackerSection>
           ) : null}
@@ -464,6 +538,7 @@ export function FinanceTrackersTab({
                 friendGroups={friendGroups}
                 onShareUpiSettlement={(group) => void handleShareUpiSettlement(group)}
                 onEditDebtRecord={(debt) => setModalTarget({ kind: 'debt', debt })}
+                onLogDebtPayment={onLogDebtPayment}
               />
             </CollapsibleTrackerSection>
           ) : null}
@@ -476,7 +551,20 @@ export function FinanceTrackersTab({
         title="Add Bill or Plan"
       >
         <View>
-          {addOptions.map((opt, idx) => (
+          <Pressable
+            onPress={() => {
+              setAddSheetOpen(false);
+              setEditingSavingsGoal(null);
+              setSavingsGoalSheetOpen(true);
+            }}
+            style={styles.addOptionRow}
+          >
+            <Text style={[styles.addOptionText, { color: tokens.foreground }]}>
+              Savings Goal Target
+            </Text>
+            <ChevronRight size={16} color={tokens.mutedForeground} />
+          </Pressable>
+          {addOptions.map((opt) => (
             <Pressable
               key={opt.kind}
               onPress={() => {
@@ -485,9 +573,7 @@ export function FinanceTrackersTab({
               }}
               style={[
                 styles.addOptionRow,
-                idx > 0
-                  ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tokens.border }
-                  : null,
+                { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tokens.border },
               ]}
             >
               <Text style={[styles.addOptionText, { color: tokens.foreground }]}>{opt.label}</Text>
@@ -498,6 +584,22 @@ export function FinanceTrackersTab({
       </ModalSheet>
 
       <TrackerSheetsHost target={modalTarget} onClose={() => setModalTarget(null)} />
+
+      <SavingsGoalSheet
+        visible={savingsGoalSheetOpen}
+        editingGoal={editingSavingsGoal}
+        onClose={() => {
+          setSavingsGoalSheetOpen(false);
+          setEditingSavingsGoal(null);
+        }}
+      />
+
+      <SavingsDepositSheet
+        visible={depositGoal !== null}
+        goal={depositGoal}
+        initialDirection={depositDirection}
+        onClose={() => setDepositGoal(null)}
+      />
     </View>
   );
 }

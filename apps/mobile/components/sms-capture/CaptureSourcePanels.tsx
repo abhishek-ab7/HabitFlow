@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   BellRing,
@@ -21,7 +21,10 @@ export interface CaptureSourcePanelsProps {
   onOpenNotificationSettings: () => void;
   onImportPendingAlerts: () => void;
   onParseManualText: () => void;
+  onAutoParseManualText?: (text: string) => void;
 }
+
+const FINANCIAL_CUE_REGEX = /(?:\u20B9|rs\.?|inr|\d+(?:[.,]\d+)?)/i;
 
 export function CaptureSourcePanels({
   listenerEnabled,
@@ -32,8 +35,50 @@ export function CaptureSourcePanels({
   onOpenNotificationSettings,
   onImportPendingAlerts,
   onParseManualText,
+  onAutoParseManualText,
 }: CaptureSourcePanelsProps): React.JSX.Element {
   const { tokens } = useAppTheme();
+  const prevLenRef = useRef<number>(manualText.length);
+  const lastAutoParsedRef = useRef<string>('');
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleManualTextChange = (nextVal: string) => {
+    const prevLen = prevLenRef.current;
+    prevLenRef.current = nextVal.length;
+    onChangeManualText(nextVal);
+
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+
+    const trimmed = nextVal.trim();
+    const looksLikePaste =
+      nextVal.length - prevLen >= 10 || (prevLen === 0 && trimmed.length >= 12);
+    if (
+      looksLikePaste &&
+      trimmed.length >= 12 &&
+      FINANCIAL_CUE_REGEX.test(trimmed) &&
+      lastAutoParsedRef.current !== trimmed
+    ) {
+      debounceTimerRef.current = setTimeout(() => {
+        lastAutoParsedRef.current = trimmed;
+        if (onAutoParseManualText) {
+          onAutoParseManualText(nextVal);
+        } else {
+          onParseManualText();
+        }
+      }, 250);
+    }
+  };
 
   return (
     <>
@@ -146,10 +191,10 @@ export function CaptureSourcePanels({
         </View>
         <TextInput
           value={manualText}
-          onChangeText={onChangeManualText}
+          onChangeText={handleManualTextChange}
           multiline
           numberOfLines={3}
-          placeholder="Paste bank SMS or UPI notification text..."
+          placeholder="Paste bank SMS or UPI notification text (auto-parses on paste)..."
           placeholderTextColor={tokens.mutedForeground}
           textAlignVertical="top"
           style={[

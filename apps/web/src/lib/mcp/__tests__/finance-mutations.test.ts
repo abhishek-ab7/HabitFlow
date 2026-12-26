@@ -4,6 +4,7 @@ import {
   calculateReversedTransactionBalanceDeltas,
 } from '../sync-helpers';
 import { calculateFriendLedgerGroups, calculateNetWorthSummary } from '@/lib/finance/shared-analytics';
+import { mapFinanceTransactionFromRow } from '../mapper-modules/finance-core-mappers';
 
 describe('MCP Finance Mutations & Isolated Ledgers', () => {
   it('calculateTransactionBalanceDeltas correctly adjusts account balances by transaction type', () => {
@@ -94,5 +95,34 @@ describe('MCP Finance Mutations & Isolated Ledgers', () => {
 
     // They are NOT merged into a single pooled net number!
     expect(rohan.everydayNet).not.toBe(rohan.everydayNet + rohan.longTermNetPosition);
+  });
+
+  it('mapFinanceTransactionFromRow maps linked_goal_id to linkedGoalId', () => {
+    const mappedWithGoal = mapFinanceTransactionFromRow({
+      id: 'tx-1',
+      user_id: 'u-1',
+      title: 'Emergency Fund Deposit',
+      amount: 5000,
+      type: 'investment',
+      category_id: 'cat-1',
+      account_id: 'acc-1',
+      date: '2026-12-26',
+      month_key: '2026-12',
+      linked_goal_id: 'goal-emergency-1',
+    });
+    expect(mappedWithGoal.linkedGoalId).toBe('goal-emergency-1');
+
+    const mappedWithoutGoal = mapFinanceTransactionFromRow({
+      id: 'tx-2',
+      user_id: 'u-1',
+      title: 'Lunch',
+      amount: 250,
+      type: 'expense',
+      category_id: 'cat-1',
+      account_id: 'acc-1',
+      date: '2026-12-26',
+      month_key: '2026-12',
+    });
+    expect(mappedWithoutGoal.linkedGoalId).toBeNull();
   });
 });

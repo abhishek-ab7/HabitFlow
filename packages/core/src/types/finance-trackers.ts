@@ -274,6 +274,7 @@ export interface FinanceTransactionFormData {
   linkedDebtInstallmentId?: string | null;
   linkedEmiId?: string | null;
   linkedSipId?: string | null;
+  linkedGoalId?: string | null;
   statementCycleKey?: string | null;
   paidStatementId?: string | null;
   isCreditCardPayment?: boolean;

@@ -14,14 +14,20 @@ import { UpcomingBillsCard } from './overview/UpcomingBillsCard';
 import { MonthlyPulseCard, OverviewNoticeBanner, type AnomalyAlertItem } from './overview/OverviewAlertsAndHero';
 import { OverviewCategorySection } from './overview/OverviewCategorySection';
 import { OverviewRecentTransactions } from './overview/OverviewRightColumn';
+import { QuickCaptureStrip } from './overview/QuickCaptureStrip';
+import { WeeklyWrappedBanner } from './overview/WeeklyWrappedBanner';
+import { OverviewSavingsGoalsCard } from './overview/OverviewSavingsGoalsCard';
 
 interface OverviewTabProps {
   onEditTransaction: (tx: FinanceTransaction) => void;
   onOpenBudgetModal: (focusCategoryId?: string) => void;
   onOpenTrackersTab: () => void;
+  onOpenSavingsTab?: () => void;
   onOpenAccountsTab?: () => void;
   onOpenActivityTab?: (categoryId?: string) => void;
   onOpenAddTransaction: () => void;
+  onOpenBatchScan?: () => void;
+  onOpenWeeklyWrapped?: () => void;
 }
 
 function useOverviewViewModel() {
@@ -156,9 +162,12 @@ export function OverviewTab({
   onEditTransaction,
   onOpenBudgetModal,
   onOpenTrackersTab,
+  onOpenSavingsTab,
   onOpenAccountsTab,
   onOpenActivityTab,
   onOpenAddTransaction,
+  onOpenBatchScan,
+  onOpenWeeklyWrapped,
 }: OverviewTabProps) {
   const setFilters = useFinanceStore((s) => s.setFilters);
   const payRecurringBill = useFinanceStore((s) => s.payRecurringBill);
@@ -225,6 +234,13 @@ export function OverviewTab({
         onAnomalyAction={handleAlertAction}
       />
 
+      <QuickCaptureStrip
+        onOpenBatchScan={onOpenBatchScan ?? (() => {})}
+        onOpenAddTransaction={onOpenAddTransaction}
+      />
+
+      <WeeklyWrappedBanner onOpenWrapped={onOpenWeeklyWrapped ?? (() => {})} />
+
       {/* Row 1: Balance Hero + Top Accounts */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <div className="lg:col-span-7 flex flex-col">
@@ -267,6 +283,8 @@ export function OverviewTab({
           />
         </div>
       </div>
+
+      <OverviewSavingsGoalsCard onOpenSavingsTab={onOpenSavingsTab ?? onOpenTrackersTab} />
 
       {/* Row 3: Top Categories + Recent Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

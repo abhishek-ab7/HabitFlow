@@ -1,21 +1,32 @@
-import { formatINR } from '@/lib/stores/finance-store';
-import type { FinanceAccount, FinanceCategory, FinanceTransaction, FinanceTransactionType } from '@/lib/types';
+import { parseOfflineExpenseText } from '@habitflow/core';
+import { formatINR, useFinanceStore } from '@/lib/stores/finance-store';
+import type {
+  FinanceAccount,
+  FinanceCategorizationRule,
+  FinanceCategory,
+  FinanceTransaction,
+  FinanceTransactionType,
+  MonthlyCommitment,
+} from '@/lib/types';
 import { useFitnessStore } from '@/lib/stores/fitness';
 import { matchExpenseToSupplement } from '@/lib/fitness/supplement-meal-bridge';
 import { findBestTransactionMealMatch } from '@/lib/fitness/meal-finance-matcher';
 import { toast } from 'sonner';
 import { readFileAsBase64, type ScannedDraftItem } from './tx-modal-types';
 
+export type NlpParseSource = 'gemini' | 'deterministic' | 'offline_on_device';
+
 interface RawScannedItem {
   title?: string;
   merchantName?: string;
   amount: number;
-  type?: 'expense' | 'income';
+  type?: 'expense' | 'income' | 'investment';
   categorySlug?: string;
   paymentMethodType?: string;
   date?: string;
   notes?: string;
   tags?: string[];
+  sourceImageIndex?: number;
 }
 
 export interface NlpParsedExpense {
@@ -30,21 +41,103 @@ export interface NlpParsedExpense {
   tags?: string[];
 }
 
+interface LastParseMeta {
+  text: string;
+  source: NlpParseSource;
+}
+
+let lastParseMeta: LastParseMeta | null = null;
+const parseMetaListeners = new Set<(meta: LastParseMeta | null) => void>();
+
+export function setLastNlpParseMeta(meta: LastParseMeta | null) {
+  lastParseMeta = meta;
+  parseMetaListeners.forEach((listener) => listener(meta));
+}
+
+export function getLastNlpParseMeta(): LastParseMeta | null {
+  return lastParseMeta;
+}
+
+export function subscribeLastNlpParseMeta(listener: (meta: LastParseMeta | null) => void): () => void {
+  parseMetaListeners.add(listener);
+  return () => {
+    parseMetaListeners.delete(listener);
+  };
+}
+
+function runOfflineNlpFallback(params: {
+  rawText: string;
+  categories: FinanceCategory[];
+  accounts?: FinanceAccount[];
+  rules?: FinanceCategorizationRule[];
+  existingTransactions?: FinanceTransaction[];
+  commitments?: MonthlyCommitment[];
+}): { parsed: NlpParsedExpense | null; source?: NlpParseSource; error?: string } {
+  const storeState = useFinanceStore.getState();
+  const parsed = parseOfflineExpenseText(params.rawText, {
+    categories: params.categories,
+    accounts: params.accounts ?? storeState.accounts,
+    rules: params.rules ?? storeState.categorizationRules,
+    existingTransactions: params.existingTransactions ?? storeState.transactions,
+    commitments: params.commitments ?? storeState.commitments,
+  });
+
+  if (!parsed || parsed.amount <= 0) {
+    return { parsed: null, error: 'Could not parse that text. Try entering amount & item.' };
+  }
+
+  return {
+    parsed: {
+      amount: parsed.amount,
+      type: parsed.type,
+      merchantName: parsed.merchantName,
+      title: parsed.title,
+      date: parsed.date,
+      categorySlug: parsed.categorySlug,
+      paymentMethodType: parsed.paymentMethodType,
+      tags: parsed.tags,
+    },
+    source: 'offline_on_device',
+  };
+}
+
 export async function requestNlpExpenseParse(params: {
   rawText: string;
   categories: FinanceCategory[];
-}): Promise<{ parsed: NlpParsedExpense | null; source?: string; error?: string }> {
-  const res = await fetch('/api/ai/parse-expense', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      rawText: params.rawText,
-      categories: params.categories.map((c) => ({ id: c.id, name: c.name, slug: c.slug, subcategories: c.subcategories })),
-    }),
-  });
-  if (!res.ok) return { parsed: null, error: 'Could not parse that text. Try entering amount & item.' };
-  const json = await res.json();
-  return { parsed: json?.data ?? null, source: json?.source };
+  accounts?: FinanceAccount[];
+  rules?: FinanceCategorizationRule[];
+  existingTransactions?: FinanceTransaction[];
+  commitments?: MonthlyCommitment[];
+}): Promise<{ parsed: NlpParsedExpense | null; source?: NlpParseSource; error?: string }> {
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (isOffline) {
+    return runOfflineNlpFallback(params);
+  }
+
+  try {
+    const res = await fetch('/api/ai/parse-expense', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        rawText: params.rawText,
+        categories: params.categories.map((c) => ({
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          subcategories: c.subcategories,
+        })),
+      }),
+    });
+    if (!res.ok) {
+      return runOfflineNlpFallback(params);
+    }
+    const json = await res.json();
+    const apiSource: NlpParseSource =
+      json?.source === 'gemini' ? 'gemini' : 'deterministic';
+    return { parsed: json?.data ?? null, source: apiSource };
+  } catch {
+    return runOfflineNlpFallback(params);
+  }
 }
 
 function mapScannedReceiptItem(params: {
@@ -107,7 +200,14 @@ export async function scanReceiptImagesRequest(params: {
   const mapped = rawItems
     .filter((it) => Number(it.amount) > 0)
     .map((it, idx) =>
-      mapScannedReceiptItem({ it, fileName: fileList[idx]?.name, categories, accounts, todayStr, applyCategorizationRules })
+      mapScannedReceiptItem({
+        it,
+        fileName: fileList[it.sourceImageIndex ?? idx]?.name ?? fileList[0]?.name,
+        categories,
+        accounts,
+        todayStr,
+        applyCategorizationRules,
+      })
     );
   if (mapped.length === 0) return { items: [], info: 'No valid amounts extracted from images' };
   return { items: mapped };

@@ -31,6 +31,10 @@ import type {
   TranscribeAudioOutput,
 } from './types';
 import type { WeeklyReviewDigestInput, WeeklyReviewOutput } from './weekly-review-schemas';
+import type {
+  WeeklyWrappedNarrationInput,
+  WeeklyWrappedNarrationOutput,
+} from './weekly-wrapped-schemas';
 
 export type HabitFlowApiErrorCode =
   | 'UNAUTHORIZED'
@@ -253,6 +257,10 @@ export function createHabitFlowApiClient(config: HabitFlowApiClientConfig) {
       request<CoachSwarmOutput>('/api/ai/coach', payload, options),
     weeklyReview: (payload: WeeklyReviewDigestInput, options?: ApiRequestOptions) =>
       request<WeeklyReviewOutput>('/api/ai/weekly-review', payload, options),
+    weeklyWrappedNarration: (payload: WeeklyWrappedNarrationInput, options?: ApiRequestOptions) =>
+      request<WeeklyWrappedNarrationOutput>('/api/ai/weekly-wrapped', payload, options),
+    getWeeklyWrappedNarration: (payload: WeeklyWrappedNarrationInput, options?: ApiRequestOptions) =>
+      request<WeeklyWrappedNarrationOutput>('/api/ai/weekly-wrapped', payload, options),
     scanReceipt: (payload: ScanReceiptInput, options?: ApiRequestOptions) =>
       request<ScanReceiptOutput>('/api/ai/scan-receipt', payload, options),
     parseExpense: (payload: ExpenseParseInput, options?: ApiRequestOptions) =>

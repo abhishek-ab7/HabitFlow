@@ -58,17 +58,37 @@ CREATE TABLE IF NOT EXISTS "_kv_meta" (
 );
 `.trim();
 
+const TARGET_USER_VERSION = 2;
+
+function upgradeV1ToV2(driver: SqliteQueryDriver): void {
+  const columns = driver.all<{ name: string }>('PRAGMA table_info("finance_transactions")');
+  if (!columns.some((col) => col.name === 'linked_goal_id')) {
+    driver.exec('ALTER TABLE "finance_transactions" ADD COLUMN "linked_goal_id" TEXT;');
+  }
+  driver.exec(
+    'CREATE INDEX IF NOT EXISTS "idx_finance_transactions_linked_goal_id" ON "finance_transactions" ("linked_goal_id");'
+  );
+  driver.exec(`PRAGMA user_version = ${TARGET_USER_VERSION};`);
+}
+
 /**
  * Runs idempotent SQLite PRAGMAs, table DDL, and index DDL for all 27 synced
  * HabitFlow tables plus `_sync_outbox` and `_kv_meta`.
  */
 export function runSqliteMigrations(driver: SqliteQueryDriver): void {
   driver.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF;');
-  if ((driver.get<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0) >= 1) return;
+  const currentVersion =
+    driver.get<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
+  if (currentVersion >= TARGET_USER_VERSION) return;
+
   driver.exec('BEGIN IMMEDIATE');
   try {
-    const ddl = SYNC_TABLE_NAMES.map((name) => buildTableDdl(TABLE_SQL_SPECS[name]));
-    driver.exec([...ddl, META_TABLES_DDL, 'PRAGMA user_version = 1;'].join('\n'));
+    if (currentVersion < 1) {
+      const ddl = SYNC_TABLE_NAMES.map((name) => buildTableDdl(TABLE_SQL_SPECS[name]));
+      driver.exec([...ddl, META_TABLES_DDL, `PRAGMA user_version = ${TARGET_USER_VERSION};`].join('\n'));
+    } else if (currentVersion === 1) {
+      upgradeV1ToV2(driver);
+    }
     driver.exec('COMMIT');
   } catch (error) {
     driver.exec('ROLLBACK');

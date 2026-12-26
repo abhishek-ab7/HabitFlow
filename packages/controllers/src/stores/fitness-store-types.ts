@@ -47,6 +47,10 @@ export interface FitnessStoreState {
   deleteWorkout: (id: string) => Promise<void>;
 
   addSupplement: (data: SupplementInventoryFormData) => Promise<SupplementInventory>;
+  restockSupplement: (
+    id: string,
+    params: { servingsAdded: number; costInr?: number; linkedTransactionId?: string | null; date?: string }
+  ) => Promise<SupplementInventory | undefined>;
   updateSupplement: (id: string, patch: Partial<SupplementInventory>) => Promise<SupplementInventory | undefined>;
   deleteSupplement: (id: string) => Promise<void>;
 

@@ -1,11 +1,16 @@
 'use client';
 
-import React from 'react';
-import { Sparkles, Mic, MicOff, Camera, Check, Loader2, Send } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Sparkles, Mic, MicOff, Camera, Check, Loader2, Send, WifiOff } from 'lucide-react';
 import { formatINR } from '@/lib/stores/finance-store';
 import type { FinanceCategory } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import type { ScannedDraftItem } from './tx-modal-types';
+import {
+  getLastNlpParseMeta,
+  subscribeLastNlpParseMeta,
+  type NlpParseSource,
+} from './tx-capture-service';
 
 function ScannedBatchChecklist(params: {
   scannedBatch: ScannedDraftItem[];
@@ -33,6 +38,7 @@ function ScannedBatchChecklist(params: {
             <div key={item.id} className="flex items-center justify-between gap-2 rounded-lg bg-background border border-border px-2.5 py-1.5 text-xs">
               <button
                 type="button"
+                aria-label={item.selected ? `Deselect ${item.merchantName}` : `Select ${item.merchantName}`}
                 onClick={() => setScannedBatch((prev) => prev.map((x) => (x.id === item.id ? { ...x, selected: !x.selected } : x)))}
                 className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
                   item.selected ? 'bg-primary border-primary text-primary-foreground' : 'border-input bg-background'
@@ -59,6 +65,7 @@ function ScannedBatchChecklist(params: {
 export function SmartCaptureBar(params: {
   nlpInput: string;
   setNlpInput: React.Dispatch<React.SetStateAction<string>>;
+  nlpParseSource?: NlpParseSource | null;
   isNlpParsing: boolean;
   onRunNlpParse: (text: string) => void;
   isListeningVoice: boolean;
@@ -73,11 +80,19 @@ export function SmartCaptureBar(params: {
   onSaveScannedBatch: () => void;
 }) {
   const {
-    nlpInput, setNlpInput, isNlpParsing, onRunNlpParse,
+    nlpInput, setNlpInput, nlpParseSource, isNlpParsing, onRunNlpParse,
     isListeningVoice, onToggleVoice, isScanningReceipts, receiptInputRef,
     onReceiptFilesSelected, scannedBatch, setScannedBatch, activeCategories,
     isSavingBatch, onSaveScannedBatch,
   } = params;
+
+  const [subscribedMeta, setSubscribedMeta] = useState(() => getLastNlpParseMeta());
+
+  useEffect(() => subscribeLastNlpParseMeta(setSubscribedMeta), []);
+
+  const effectiveSource =
+    nlpParseSource ??
+    (subscribedMeta && subscribedMeta.text === nlpInput.trim() ? subscribedMeta.source : null);
 
   return (
     <div className="rounded-xl border border-border bg-card p-2 space-y-2">
@@ -89,6 +104,7 @@ export function SmartCaptureBar(params: {
             value={nlpInput}
             onChange={(e) => setNlpInput(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
               if (e.key === 'Enter') {
                 e.preventDefault();
                 onRunNlpParse(nlpInput);
@@ -115,6 +131,7 @@ export function SmartCaptureBar(params: {
         <button
           type="button"
           onClick={onToggleVoice}
+          aria-pressed={isListeningVoice}
           aria-label={isListeningVoice ? 'Stop voice input' : 'Voice to expense'}
           title="Voice to Expense"
           className={`h-9 w-9 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
@@ -139,6 +156,15 @@ export function SmartCaptureBar(params: {
         </button>
         <input ref={receiptInputRef} type="file" accept="image/*" multiple onChange={onReceiptFilesSelected} className="hidden" />
       </div>
+
+      {effectiveSource === 'offline_on_device' && (
+        <div role="status" className="flex items-center gap-1.5 px-1">
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+            <WifiOff className="w-3 h-3" />
+            Parsed Offline (On-Device)
+          </span>
+        </div>
+      )}
 
       <ScannedBatchChecklist
         scannedBatch={scannedBatch}

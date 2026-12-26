@@ -225,7 +225,8 @@ export function buildFinanceSpecs(logger: SyncLogger): {
               ...payload,
               linked_commitment_id: null, commitment_contribution_type: null,
               linked_debt_id: null, linked_debt_installment_id: null,
-              linked_emi_id: null, linked_sip_id: null, paid_statement_id: null,
+              linked_emi_id: null, linked_sip_id: null, linked_goal_id: null,
+              paid_statement_id: null,
             },
             { logger }
           );

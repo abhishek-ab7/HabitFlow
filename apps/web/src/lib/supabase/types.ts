@@ -497,6 +497,7 @@ export interface Database {
           linked_debt_id: string | null;
           linked_debt_installment_id: string | null;
           linked_emi_id: string | null;
+          linked_goal_id?: string | null;
           statement_cycle_key?: string | null;
           paid_statement_id?: string | null;
           is_credit_card_payment?: boolean;
@@ -525,6 +526,7 @@ export interface Database {
           linked_debt_id?: string | null;
           linked_debt_installment_id?: string | null;
           linked_emi_id?: string | null;
+          linked_goal_id?: string | null;
           statement_cycle_key?: string | null;
           paid_statement_id?: string | null;
           is_credit_card_payment?: boolean;
@@ -553,6 +555,7 @@ export interface Database {
           linked_debt_id?: string | null;
           linked_debt_installment_id?: string | null;
           linked_emi_id?: string | null;
+          linked_goal_id?: string | null;
           statement_cycle_key?: string | null;
           paid_statement_id?: string | null;
           is_credit_card_payment?: boolean;

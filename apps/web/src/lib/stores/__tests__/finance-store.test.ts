@@ -1045,4 +1045,25 @@ describe('FlowFinance Store — Fresh Start, Offsets, Partial Debts & EMI Engine
     expect(netWorth.creditCardLiabilities).toBe(20000);
     expect(netWorth.netWorth).toBe(8000);
   });
+
+  test('21. Persists and indexes linkedGoalId on financeTransactions in Dexie v20', async () => {
+    const store = useFinanceStore.getState();
+    const investCat = store.categories.find((c) => c.slug === 'investments-savings')!;
+    const bankAcc = store.accounts.find((a) => a.type === 'bank')!;
+
+    const tx = await store.addTransaction({
+      title: 'Emergency Fund Deposit',
+      amount: 5000,
+      type: 'investment',
+      categoryId: investCat.id,
+      accountId: bankAcc.id,
+      date: `${currentMonth}-15`,
+      linkedGoalId: 'goal-emergency-1',
+    });
+
+    expect(tx.linkedGoalId).toBe('goal-emergency-1');
+    const indexed = await db.financeTransactions.where('linkedGoalId').equals('goal-emergency-1').toArray();
+    expect(indexed).toHaveLength(1);
+    expect(indexed[0].id).toBe(tx.id);
+  });
 });

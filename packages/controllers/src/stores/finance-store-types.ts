@@ -74,11 +74,22 @@ export interface FinanceStoreState {
   deleteCategory: (id: string) => Promise<void>;
 
   createTransaction: (data: FinanceTransactionFormData) => Promise<FinanceTransaction>;
+  addSplitTransactions: (params: {
+    base: Omit<FinanceTransactionFormData, 'amount' | 'categoryId'>;
+    splits: Array<{ categoryId: string; amount: number; subcategory?: string; note?: string }>;
+  }) => Promise<FinanceTransaction[]>;
   splitTransactionWithFriend: (
     params: SplitTransactionWithFriendParams
   ) => Promise<SplitTransactionWithFriendResult>;
   updateTransaction: (id: string, patch: Partial<FinanceTransaction>) => Promise<FinanceTransaction | undefined>;
   deleteTransaction: (id: string) => Promise<void>;
+  setDefaultAccount: (accountId: string) => Promise<void>;
+  applyCategorizationRules: (rawTextOrMerchant: string) => {
+    rule?: FinanceCategorizationRule;
+    categoryId?: string;
+    cleanMerchantName?: string;
+    tags?: string[];
+  };
 
   upsertBudget: (data: NewFinanceEntity<FinanceBudget>) => Promise<FinanceBudget>;
   deleteBudget: (id: string) => Promise<void>;

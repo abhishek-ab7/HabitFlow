@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -12,6 +12,10 @@ import {
   replayQueuedNativeActions,
 } from '../services/headless-tasks';
 import { ensureAlertNotificationChannels } from '../services/alert-notifications';
+import {
+  getPendingSharedPayloads,
+  subscribeToSharedPayloads,
+} from '../native-modules/android-sms-capture';
 
 registerHabitFlowWidgets();
 registerHabitFlowAutomationTasks();
@@ -23,7 +27,9 @@ function RootNavigator(): React.JSX.Element {
   const router = useRouter();
 
   const isAuthenticated = Boolean(userId) || isOfflineDemo;
-  const firstSegment = segments[0];
+  const segmentList = segments as string[];
+  const firstSegment = segmentList[0];
+  const secondSegment = segmentList[1];
 
   useEffect(() => {
     if (!isReady) return;
@@ -38,6 +44,45 @@ function RootNavigator(): React.JSX.Element {
       router.replace('/(tabs)');
     }
   }, [isReady, isAuthenticated, firstSegment, router]);
+
+  // Peek-only OS Share-to-Track router: never clear the shared queue here;
+  // (tabs)/finance.tsx exclusively consumes and clears getPendingSharedPayloads().
+  useEffect(() => {
+    if (!isReady || !isAuthenticated || firstSegment === '(auth)') return;
+    let active = true;
+
+    const routeToFinanceIfPending = () => {
+      void getPendingSharedPayloads()
+        .then((payloads) => {
+          if (!active || payloads.length === 0) return;
+          if (firstSegment !== '(tabs)' || secondSegment !== 'finance') {
+            router.push('/(tabs)/finance');
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    routeToFinanceIfPending();
+
+    const unsubShare = subscribeToSharedPayloads(() => {
+      if (!active) return;
+      if (firstSegment !== '(tabs)' || secondSegment !== 'finance') {
+        router.push('/(tabs)/finance');
+      }
+    });
+
+    const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        routeToFinanceIfPending();
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubShare();
+      appStateSub.remove();
+    };
+  }, [isReady, isAuthenticated, firstSegment, secondSegment, router]);
 
   if (!isReady) {
     return (

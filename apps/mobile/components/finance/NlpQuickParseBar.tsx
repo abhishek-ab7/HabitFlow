@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Sparkles } from 'lucide-react-native';
-import type {
-  DebtRecord,
-  FinanceAccount,
-  FinanceCategory,
-  FinanceTransactionType,
-  MonthlyCommitment,
+import { Cpu, Sparkles } from 'lucide-react-native';
+import {
+  parseOfflineExpenseText,
+  type DebtRecord,
+  type FinanceAccount,
+  type FinanceCategory,
+  type FinanceTransactionType,
+  type MonthlyCommitment,
 } from '@habitflow/core';
-import { usePlatform } from '@habitflow/controllers';
+import { useFinanceStore, usePlatform } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button } from '../ui';
@@ -39,20 +40,59 @@ export function NlpQuickParseBar({
   onApplyParsed,
 }: NlpQuickParseBarProps): React.JSX.Element {
   const { tokens } = useAppTheme();
-  const { api } = usePlatform();
+  const { api, capabilities } = usePlatform();
+  const transactions = useFinanceStore((s) => s.transactions);
+  const rules = useFinanceStore((s) => s.financeCategorizationRules);
 
   const [nlpText, setNlpText] = useState('');
   const [isParsing, setIsParsing] = useState(false);
   const [parseNote, setParseNote] = useState<string | null>(null);
+  const [isOfflineBadge, setIsOfflineBadge] = useState(false);
+
+  const runOfflineFallback = (raw: string): boolean => {
+    const offline = parseOfflineExpenseText(raw, {
+      categories: activeCategories,
+      accounts: activeAccounts,
+      rules,
+      existingTransactions: transactions,
+      commitments,
+    });
+    if (!offline || offline.amount <= 0) {
+      return false;
+    }
+
+    onApplyParsed({
+      amount: String(offline.amount),
+      title: offline.title || undefined,
+      type: offline.type || undefined,
+      date: offline.date || undefined,
+      categoryId: offline.categoryId || undefined,
+      accountId: offline.accountId || undefined,
+    });
+    setIsOfflineBadge(true);
+    setParseNote('Parsed Offline (On-Device)');
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+      () => undefined
+    );
+    return true;
+  };
 
   const handleNlpParse = async () => {
     const raw = nlpText.trim();
     if (!raw || isParsing) return;
     setIsParsing(true);
     setParseNote(null);
+    setIsOfflineBadge(false);
     void Haptics.selectionAsync().catch(() => undefined);
 
     try {
+      if (!capabilities.isOnline()) {
+        if (!runOfflineFallback(raw)) {
+          setParseNote('Could not parse text offline. Enter details below.');
+        }
+        return;
+      }
+
       const res = await api.parseExpense({
         rawText: raw,
         categories: activeCategories.map((c) => ({
@@ -90,10 +130,16 @@ export function NlpQuickParseBar({
         accountId: accMatch?.id,
       });
 
-      setParseNote(`Auto-filled via ${res.source === 'gemini' ? 'Gemini AI' : 'Local Parser'}`);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      const isGemini = res.source === 'gemini';
+      setIsOfflineBadge(!isGemini);
+      setParseNote(isGemini ? 'Auto-filled via Gemini AI' : 'Parsed Offline (On-Device)');
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => undefined
+      );
     } catch {
-      setParseNote('Could not parse text automatically. Enter details below.');
+      if (!runOfflineFallback(raw)) {
+        setParseNote('Could not parse text automatically. Enter details below.');
+      }
     } finally {
       setIsParsing(false);
     }
@@ -125,7 +171,19 @@ export function NlpQuickParseBar({
         />
       </View>
       {parseNote ? (
-        <Text style={[styles.parseNote, { color: tokens.primary }]}>{parseNote}</Text>
+        isOfflineBadge ? (
+          <View
+            style={[
+              styles.offlineBadge,
+              { backgroundColor: `${tokens.warning}18`, borderColor: `${tokens.warning}50` },
+            ]}
+          >
+            <Cpu size={12} color={tokens.warning} />
+            <Text style={[styles.offlineBadgeText, { color: tokens.warning }]}>{parseNote}</Text>
+          </View>
+        ) : (
+          <Text style={[styles.parseNote, { color: tokens.primary }]}>{parseNote}</Text>
+        )
       ) : null}
     </View>
   );
@@ -137,6 +195,17 @@ const styles = StyleSheet.create({
   label: { fontSize: 12, fontWeight: '600' },
   nlpRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   parseNote: { fontSize: 11, fontWeight: '600' },
+  offlineBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: RADII.full,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  offlineBadgeText: { fontSize: 11, fontWeight: '700' },
   input: {
     borderRadius: RADII.lg,
     borderWidth: 1,

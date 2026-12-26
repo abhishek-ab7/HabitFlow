@@ -217,6 +217,103 @@ describe('@habitflow/sync-engine', () => {
     expect(await db.financeTransactions.get('tx-del')).toBeUndefined();
   });
 
+  it('round-trips linkedGoalId <-> linked_goal_id on financeTransactions', async () => {
+    const db = createMemoryDatabaseAdapter();
+    const { client, getRows } = createMockSupabase({ userId: USER_ID });
+
+    await db.financeTransactions.add({
+      id: 'tx-goal-push',
+      userId: USER_ID,
+      title: 'Emergency Fund Deposit',
+      amount: 5000,
+      type: 'investment',
+      categoryId: 'cat-1',
+      accountId: 'acc-1',
+      date: '2026-12-26',
+      monthKey: '2026-12',
+      linkedGoalId: 'goal-1',
+      createdAt: '2026-12-26T09:00:00.000Z',
+      updatedAt: '2026-12-26T09:00:00.000Z',
+    });
+
+    getRows('finance_transactions').push({
+      id: 'tx-goal-pull',
+      user_id: USER_ID,
+      title: 'Travel Fund Deposit',
+      amount: 2500,
+      type: 'investment',
+      category_id: 'cat-1',
+      account_id: 'acc-1',
+      date: '2026-12-26',
+      month_key: '2026-12',
+      linked_goal_id: 'goal-2',
+      generation_counter: 1,
+      updated_at: '2026-12-26T10:00:00.000Z',
+    });
+
+    const finance = new FinanceSyncEngine({ db, supabase: client });
+    const res = await finance.sync(USER_ID);
+    expect(res.status).toBe('success');
+
+    const pushed = getRows('finance_transactions').find((r) => r.id === 'tx-goal-push');
+    expect(pushed?.linked_goal_id).toBe('goal-1');
+
+    const pulled = await db.financeTransactions.get('tx-goal-pull');
+    expect(pulled?.linkedGoalId).toBe('goal-2');
+  });
+
+  it('clears linked_goal_id to null in financeTransactions retryUpsert on 23503 FK error', async () => {
+    const db = createMemoryDatabaseAdapter();
+    const { client, getRows } = createMockSupabase({ userId: USER_ID });
+
+    const originalFrom = client.from.bind(client);
+    const upsertPayloads: Array<Record<string, unknown>> = [];
+    client.from = ((table: string) => {
+      const tableApi = originalFrom(table);
+      if (table !== 'finance_transactions') return tableApi;
+      return {
+        ...tableApi,
+        upsert: async (payload: any, opts?: any) => {
+          upsertPayloads.push(payload);
+          if (upsertPayloads.length === 1) {
+            return {
+              error: {
+                code: '23503',
+                message: 'insert or update on table "finance_transactions" violates foreign key constraint "finance_transactions_linked_goal_id_fkey"',
+              },
+            };
+          }
+          return tableApi.upsert(payload, opts);
+        },
+      };
+    }) as any;
+
+    await db.financeTransactions.add({
+      id: 'tx-goal-fk-23503',
+      userId: USER_ID,
+      title: 'Orphaned Goal Deposit',
+      amount: 3000,
+      type: 'investment',
+      categoryId: 'cat-1',
+      accountId: 'acc-1',
+      date: '2026-12-26',
+      monthKey: '2026-12',
+      linkedGoalId: 'goal-missing-remote',
+      createdAt: '2026-12-26T09:00:00.000Z',
+      updatedAt: '2026-12-26T09:00:00.000Z',
+    });
+
+    const finance = new FinanceSyncEngine({ db, supabase: client });
+    const res = await finance.sync(USER_ID);
+    expect(res.status).toBe('success');
+    expect(res.pushed).toBe(1);
+    expect(upsertPayloads).toHaveLength(2);
+    expect(upsertPayloads[0].linked_goal_id).toBe('goal-missing-remote');
+    expect(upsertPayloads[1].linked_goal_id).toBeNull();
+    expect(getRows('finance_transactions')[0].linked_goal_id).toBeNull();
+    expect((await db.financeTransactions.get('tx-goal-fk-23503'))?.isDirty).toBe(false);
+  });
+
   it('upsertRowsWithColumnFallback strips missing PGRST204 columns and succeeds on retry', async () => {
     const { client, getRows } = createMockSupabase({
       userId: USER_ID,

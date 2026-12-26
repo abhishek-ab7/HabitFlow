@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, PermissionsAndroid, Platform, StyleSheet, Text, View } from 'react-native';
 import { buildSmsImportTags, type KeyValueStorageAdapter } from '@habitflow/core';
 import {
@@ -31,6 +31,7 @@ import { SmsDraftRow } from './SmsDraftRow';
 export interface SmsImportSheetProps {
   visible: boolean;
   onClose: () => void;
+  initialText?: string | null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -52,6 +53,7 @@ function resolveKvAdapter(): KeyValueStorageAdapter {
 export function SmsImportSheet({
   visible,
   onClose,
+  initialText,
 }: SmsImportSheetProps): React.JSX.Element {
   const { tokens } = useAppTheme();
   const { notifier } = usePlatform();
@@ -70,6 +72,8 @@ export function SmsImportSheet({
   const [isCommitting, setIsCommitting] = useState(false);
   const [hasPendingQueueDrafts, setHasPendingQueueDrafts] = useState(false);
 
+  const lastInitialTextRef = useRef<string | null>(null);
+
   const nativeAvailable = useMemo(() => isNativeSmsCaptureAvailable(), []);
   const selectedDrafts = useMemo(() => drafts.filter((d) => d.selected), [drafts]);
 
@@ -78,7 +82,10 @@ export function SmsImportSheet({
   }, []);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      lastInitialTextRef.current = null;
+      return;
+    }
     refreshListenerStatus();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') refreshListenerStatus();
@@ -109,9 +116,32 @@ export function SmsImportSheet({
       setScanSummary(
         `${label}: ${result.drafts.length} new · ${result.duplicateCount} duplicates · ${result.skippedOtpOrNoiseCount} OTP/ignored`
       );
+      return result.drafts.length;
     },
     [transactions, categories, accounts, rules]
   );
+
+  const parseAndStageText = useCallback(
+    async (raw: string, label = 'Manual Paste') => {
+      const messages = splitManualCaptureText(raw);
+      if (messages.length === 0) return;
+      const addedCount = await stageMessages(messages, label);
+      if (addedCount > 0) {
+        setManualText('');
+      }
+    },
+    [stageMessages]
+  );
+
+  useEffect(() => {
+    if (!visible) return;
+    const trimmed = initialText?.trim();
+    if (!trimmed) return;
+    if (lastInitialTextRef.current === trimmed) return;
+    lastInitialTextRef.current = trimmed;
+    setManualText(trimmed);
+    void parseAndStageText(trimmed, 'Shared Text');
+  }, [visible, initialText, parseAndStageText]);
 
   const handleScanSmsInbox = useCallback(
     async (days: 30 | 90) => {
@@ -170,11 +200,8 @@ export function SmsImportSheet({
   }, [notifier, stageMessages]);
 
   const handleParseManualText = useCallback(async () => {
-    const messages = splitManualCaptureText(manualText);
-    if (messages.length === 0) return;
-    await stageMessages(messages, 'Manual Paste');
-    setManualText('');
-  }, [manualText, stageMessages]);
+    await parseAndStageText(manualText, 'Manual Paste');
+  }, [manualText, parseAndStageText]);
 
   const handleOpenNotificationSettings = useCallback(() => {
     const opened = openNotificationListenerSettings();
@@ -269,6 +296,7 @@ export function SmsImportSheet({
         onOpenNotificationSettings={handleOpenNotificationSettings}
         onImportPendingAlerts={() => void handleImportPendingAlerts()}
         onParseManualText={() => void handleParseManualText()}
+        onAutoParseManualText={(text) => void parseAndStageText(text, 'Auto-Paste')}
       />
 
       {scanSummary ? (

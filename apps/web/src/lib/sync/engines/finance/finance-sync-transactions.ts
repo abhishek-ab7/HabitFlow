@@ -63,6 +63,7 @@ function mapTxLinksToRemote(tx: FinanceTransaction) {
     linked_debt_installment_id: orVal(tx.linkedDebtInstallmentId, null),
     linked_emi_id: orVal(tx.linkedEmiId, null),
     linked_sip_id: orVal(tx.linkedSipId, null),
+    linked_goal_id: orVal(tx.linkedGoalId, null),
     statement_cycle_key: tx.statementCycleKey ?? null,
     paid_statement_id: tx.paidStatementId ?? null,
     is_credit_card_payment: !!tx.isCreditCardPayment,
@@ -105,6 +106,7 @@ function mapTxLinksToLocal(r: any, local: FinanceTransaction | undefined) {
     linkedDebtInstallmentId: orVal(r.linked_debt_installment_id, null),
     linkedEmiId: orVal(r.linked_emi_id, null),
     linkedSipId: r.linked_sip_id ?? local?.linkedSipId ?? null,
+    linkedGoalId: r.linked_goal_id ?? local?.linkedGoalId ?? null,
     statementCycleKey: r.statement_cycle_key ?? local?.statementCycleKey ?? null,
     paidStatementId: r.paid_statement_id ?? local?.paidStatementId ?? null,
     isCreditCardPayment: r.is_credit_card_payment ?? local?.isCreditCardPayment ?? false,
@@ -138,6 +140,7 @@ export async function syncTransactions(supabase: any, userId: string): Promise<S
         linked_debt_installment_id: null,
         linked_emi_id: null,
         linked_sip_id: null,
+        linked_goal_id: null,
         paid_statement_id: null,
       });
     },

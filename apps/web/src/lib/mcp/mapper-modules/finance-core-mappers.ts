@@ -85,6 +85,7 @@ function mapTransactionLinks(r: Record<string, any>) {
     linkedDebtInstallmentId: nullStr(r.linked_debt_installment_id),
     linkedEmiId: nullStr(r.linked_emi_id),
     linkedSipId: nullStr(r.linked_sip_id),
+    linkedGoalId: nullStr(r.linked_goal_id),
     statementCycleKey: nullStr(r.statement_cycle_key),
     paidStatementId: nullStr(r.paid_statement_id),
     isCreditCardPayment: bool(r.is_credit_card_payment),

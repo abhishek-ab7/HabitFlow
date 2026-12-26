@@ -10,7 +10,6 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import type { useSmsImportController } from './useSmsImportController';
 
 export function SmsAutomationGuide({
   show,
@@ -92,7 +91,23 @@ export function SmsInputControls({
           rows={4}
           value={rawText}
           onChange={(e) => setRawText(e.target.value)}
-          placeholder="Paste bank debit/credit SMS or UPI notification text here..."
+          onPaste={(e) => {
+            const el = e.currentTarget;
+            const pasted = e.clipboardData?.getData('text') ?? '';
+            if (pasted.trim()) {
+              e.preventDefault();
+              const start = el.selectionStart ?? rawText.length;
+              const end = el.selectionEnd ?? rawText.length;
+              const nextValue = `${rawText.slice(0, start)}${pasted}${rawText.slice(end)}`;
+              setRawText(nextValue);
+              void runParse(nextValue);
+              return;
+            }
+            setTimeout(() => {
+              if (el.value.trim()) void runParse(el.value);
+            }, 0);
+          }}
+          placeholder="Paste bank debit/credit SMS or UPI notification text here (auto-parses on paste)..."
           className="w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-y"
         />
         <div className="flex items-center justify-between gap-2">

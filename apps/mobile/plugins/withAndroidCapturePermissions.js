@@ -92,6 +92,24 @@ function ensureShareIntentFilters(mainActivity) {
       });
     }
   }
+
+  const hasSendMultipleImages = mainActivity["intent-filter"].some((filter) => {
+    const hasSendMultipleAction = (filter.action ?? []).some(
+      (action) => action.$?.["android:name"] === "android.intent.action.SEND_MULTIPLE"
+    );
+    const hasImageMimeType = (filter.data ?? []).some(
+      (data) => data.$?.["android:mimeType"] === "image/*"
+    );
+    return hasSendMultipleAction && hasImageMimeType;
+  });
+
+  if (!hasSendMultipleImages) {
+    mainActivity["intent-filter"].push({
+      action: [{ $: { "android:name": "android.intent.action.SEND_MULTIPLE" } }],
+      category: [{ $: { "android:name": "android.intent.category.DEFAULT" } }],
+      data: [{ $: { "android:mimeType": "image/*" } }],
+    });
+  }
 }
 
 function ensureAutomationComponents(mainApplication) {

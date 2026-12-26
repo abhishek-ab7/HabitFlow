@@ -423,6 +423,12 @@ db.version(19).stores({
   monthlyCommitments: 'id, userId, isActive, dueDayOfMonth, defaultCategoryId, updatedAt',
 });
 
+// Schema version 20 - Add linkedGoalId index on financeTransactions for Savings Goals deposits/withdrawals
+db.version(20).stores({
+  financeTransactions:
+    'id, userId, date, [userId+date], monthKey, categoryId, accountId, toAccountId, paidStatementId, type, linkedCommitmentId, linkedDebtId, linkedEmiId, linkedSipId, linkedGoalId, splitGroupId, needsReview, [userId+monthKey], updatedAt',
+});
+
 // Register hooks for syncing database tables automatically
 const syncTables = [
   'habits', 'completions', 'goals', 'milestones', 
