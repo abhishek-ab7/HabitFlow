@@ -1,220 +1,200 @@
 <div align="center">
-  <img src="./public/logo.png" alt="HabitFlow Logo" width="160" />
+  <img src="./apps/web/public/logo.png" alt="HabitFlow Logo" width="120" />
   <h1>HabitFlow</h1>
-  <p>A premium, visually-rich, offline-first habit tracker and SMART goal planner with <b>real-time cloud sync</b> and <b>9 advanced AI-powered intelligence features</b>.</p>
+  <p>An offline-first personal Life OS monorepo combining <b>Habits, Tasks, SMART Goals, Personal Finance, and Fitness</b> across Web (Next.js 16) and Android (Expo SDK 55), backed by real-time <b>Supabase</b> sync and <b>Gemini 2.5</b> AI.</p>
 
   <p>
-    <a href="https://habit-flow-ochre-two.vercel.app"><img src="https://img.shields.io/badge/Live_Demo-HabitFlow-indigo?style=for-the-badge&logo=vercel" alt="Live App" /></a>
-    <a href="https://nextjs.org"><img src="https://img.shields.io/badge/Next.js-16--black?style=for-the-badge&logo=next.js" alt="Next.js" /></a>
-    <a href="https://supabase.com"><img src="https://img.shields.io/badge/Supabase-Database-green?style=for-the-badge&logo=supabase" alt="Supabase" /></a>
-    <a href="https://typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-5.0-blue?style=for-the-badge&logo=typescript" alt="TypeScript" /></a>
-    <a href="https://playwright.dev"><img src="https://img.shields.io/badge/Playwright-E2E-orange?style=for-the-badge&logo=playwright" alt="Playwright" /></a>
+    <a href="https://habitflow.tech"><img src="https://img.shields.io/badge/Live-habitflow.tech-indigo?style=for-the-badge&logo=vercel" alt="Live App" /></a>
+    <img src="https://img.shields.io/badge/Next.js-16-black?style=for-the-badge&logo=next.js" alt="Next.js" />
+    <img src="https://img.shields.io/badge/Expo-SDK_55-000020?style=for-the-badge&logo=expo" alt="Expo SDK 55" />
+    <img src="https://img.shields.io/badge/Supabase-28_Tables-3ECF8E?style=for-the-badge&logo=supabase" alt="Supabase" />
+    <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript" alt="TypeScript" />
   </p>
 </div>
 
 ---
 
-## 🌟 Visual Showcase
+## Table of Contents
 
-### HabitFlow High-Fidelity Landing Page & Interactive Dashboard
-![HabitFlow Landing Page](./3.png)
-
-### 🎬 Interactive Demo Simulator
-Experience the live, fully animatable **Productivity & Companion Simulator** directly on the landing page! Click the **"View Interactive Demo"** button on the live site to watch your companion evolve, complete mock habits, check off tasks, and view dynamic graphs in real-time.
-
-[![Launch Interactive Demo Simulator](https://img.shields.io/badge/Launch-Interactive_Demo_Simulator-indigo?style=for-the-badge&logo=vercel)](https://habit-flow-ochre-two.vercel.app#simulator)
-
----
-
-## 📖 Table of Contents
-1. [Core Features](#-core-features)
-2. [RPG Gamification Mechanics](#-rpg-gamification-mechanics)
-3. [9 Premium AI Features](#-9-premium-ai-features)
-4. [Offline-First Sync Architecture](#-offline-first-sync-architecture)
-5. [E2E Testing Suite](#-e2e-testing-suite)
-6. [Tech Stack](#-tech-stack)
-7. [Environment Configuration](#-environment-configuration)
-8. [Quick Start & Setup](#-quick-start--setup)
-9. [Deployment](#-deployment)
-10. [License](#-license)
+1. [Monorepo Architecture](#monorepo-architecture)
+2. [Core Domains & Features](#core-domains--features)
+3. [AI Intelligence & MCP Server](#ai-intelligence--mcp-server)
+4. [Offline-First Sync Architecture](#offline-first-sync-architecture)
+5. [Tech Stack](#tech-stack)
+6. [Environment Configuration](#environment-configuration)
+7. [Quick Start & Commands](#quick-start--commands)
+8. [Testing & CI](#testing--ci)
+9. [Deployment](#deployment)
 
 ---
 
-## ✨ Core Features
+## Monorepo Architecture
 
-### 1. Habit Loop Tracking
-- **Habit Grid View**: Displays weekly and monthly completion history using a responsive, fluid grid.
-- **Dynamic Difficulty**: Set habit difficulty (Easy, Medium, Hard) to adjust XP/Gem rewards proportionally.
-- **Archiving & Templates**: Temporarily archive completed habits or use evidence-based templates (Health, Finance, Focus, Creativity) to build routines instantly.
+Managed with **npm workspaces** (`npm@11.5.2`) and **Turborepo** across 8 packages:
 
-### 2. Task Checklist & Board
-- **Checklist**: Responsive checklist for tracking daily tasks.
-- **Drag-and-Drop Widgets**: Arrange today's tasks directly within a customizable, draggable Bento grid.
-- **Subtask Boards**: Break down checklist tasks into multiple micro-subtasks with their own tracking metrics.
-
-### 3. SMART Goal Planning
-- **Goal Deadlines**: Track long-term achievements with deadline countdowns.
-- **Milestones**: Breakdown objectives into progress-tracked sub-milestones with automated estimated durations.
-- **Momentum Score**: Tracks daily goals combined with habit completion rates to compute a real-time progress momentum indicator.
-
-### 4. Custom Workspace Toggles
-- **Habit-Only Mode**: Toggle settings to strip out Tasks and Goals, turning HabitFlow into a ultra-minimalist habit-focused tracker.
-- **Module Settings**: Enable/disable Tasks and Goals & Milestones with reactive visual fade-outs and link-filtering across headers and dashboard grids.
-
----
-
-## 🎮 RPG Gamification Mechanics
-
-HabitFlow turns productivity into an interactive role-playing game (RPG) featuring level progressions, stats, and shields:
-
-- **XP & Level Progressions**: Completing habits and goals yields Experience Points (XP). Level up as your XP bar fills!
-- **Stats Attribution**: Core habits contribute directly to developer-centric RPG stats (Vitality, Intelligence, Discipline, Charisma, Wealth, Creativity).
-- **Gem Economy**: Earn virtual Gems upon completing daily checklists or achieving streak milestones.
-- **Streak Freeze & Shields**: Protect your active habit streaks! Retroactively freeze missed days from the past 7 days. Purchase **Streak Shields** in the Gem shop on-the-fly to safeguard your progress.
+```text
+HabitFlow/
+├── apps/
+│   ├── web/                # @habitflow/web — Next.js 16 (App Router), React 19, Tailwind v4, Dexie, Playwright
+│   └── mobile/             # @habitflow/mobile — Android-only Expo SDK 55, React Native 0.83, Expo SQLite
+├── packages/
+│   ├── core/               # @habitflow/core — Pure TS domain types, calculations, analytics, and parsers
+│   ├── storage/            # @habitflow/storage — LocalDatabaseAdapter interface & 28-table contracts
+│   ├── sync-engine/        # @habitflow/sync-engine — Offline-first Supabase sync engine & mappers
+│   ├── controllers/        # @habitflow/controllers — Shared Zustand stores & headless controllers
+│   ├── ai-contracts/       # @habitflow/ai-contracts — Shared Zod schemas, AI contracts, and API types
+│   └── ui-tokens/          # @habitflow/ui-tokens — Canonical theme tokens shared by Web and Android
+└── supabase/
+    └── migrations/         # Incremental PostgreSQL migrations & RLS policies
+```
 
 ---
 
-## 🧠 9 Premium AI Features
+## Core Domains & Features
 
-HabitFlow boasts an advanced server-side AI intelligence layer powered by **Gemini 2.0 Flash** with persistent caching to remain 100% free-tier compatible.
+### Habits, Tasks & SMART Goals
+- **Habit Tracking**: Weekly/monthly grids, dynamic difficulty, archiving, habit stacking, and **Quit habits** with clean-streak tracking and urge timer support.
+- **Tasks**: Checklists, subtask decomposition, task notes, Top 3 MITs, and customizable drag-and-drop dashboard widgets.
+- **SMART Goals & Milestones**: Deadline tracking, progress-tracked milestones, focus goals, and cross-domain momentum.
+- **Analytics**: Cross-domain insights connecting habits, tasks, mood, finance, and fitness.
+- **Theme Studio**: Multi-material theme system powered by shared `@habitflow/ui-tokens` across web and Android.
 
-| AI Feature | API Endpoint | Description | Cache TTL |
-| :--- | :--- | :--- | :--- |
-| 🎙️ **AI Coach Briefing** | `/api/ai/coach` | Daily diagnostic of your tasks/habits with highly personalized, actionable advice. | `6 Hours` |
-| ⚡ **Task Prioritization** | `/api/ai/prioritize-task` | Organizes your cluttered daily checklist into a structured, high-to-low priority matrix. | `6 Hours` |
-| 🏃 **Habit Recommendations** | `/api/ai/recommend-habits` | Analyzes historical routines to recommend fresh, scientific habits suited for you. | `24 Hours` |
-| 🚨 **Burnout Detection** | `/api/ai/burnout-check` | Proactive monitoring of task load/streak decay to warn you before fatigue hits. | `4 Hours` |
-| 🛠️ **Subtask Generation** | `/api/ai/generate-subtasks` | Instantly decomposes massive, intimidating projects into manageable, bite-sized tasks. | `None` |
-| 🎯 **Milestone Generator** | `/api/ai/generate-milestones` | Breaks down long-term SMART goals into a 4-7 milestone path with custom deadlines. | `7 Days` |
-| 🔗 **Smart Habit Stacking** | `/api/ai/suggest-habit-stacks` | Pairs new habits to existing triggers (e.g., "After I do X, I will immediately do Y"). | `3 Days` |
-| 💭 **Personalized Quote Generator** | `/api/ai/personalize-quote` | Generates mood-aligned, context-aware motivational quotes based on daily success. | `6 Hours` |
-| 📝 **Evidence-Based Descriptions** | `/api/ai/generate-habit-description` | Provides scientific benefits, common pitfalls, and actionable tips for custom habits. | `30 Days` |
+### Personal Finance
+- **Accounts, Cards & Cash Flow**: UPI/bank accounts, credit card billing cycles and statements, monthly budgets, recurring bills, monthly commitments, EMIs, SIP plans, and net worth snapshots.
+- **Friend Splits & Ledgers**: Multi-friend expense splitting with atomic commits (`commit_friend_split`), debt tracking, and installment settlements.
+- **Privacy & Automation**: Privacy masking lock, unified finance calculation engine, and smart categorization rules.
+- **Smart Capture**: Multi-transaction OCR receipt scanning, quick SMS paste/import, on-device offline NLP expense parsing, and **PWA share-to-track** inbox.
+
+### Fitness & Life OS
+- **Gym Workouts**: Autosave unfinished workout drafts (recovered across reloads/remounts), reusable **workout templates** synced across devices, previous-performance lookup per exercise, unchecked-set confirmation on finish, and paginated history.
+- **Nutrition, Body & Supplements**: Meal templates & macro logs, daily body metrics, and supplement inventory/logging.
+- **Finance ↔ Fitness Bridges**: Automatic junk-food meal logging from expenses and supplement restock flows from health/supplement transactions.
+- **Android Native**: Expo Router app with Expo SQLite, Health Connect integration, biometric lock (`expo-local-authentication`), home screen widgets (`react-native-android-widget`), notifications, and SMS/background capture bridges.
 
 ---
 
-## 🔄 Offline-First Sync Architecture
+## AI Intelligence & MCP Server
 
-HabitFlow implements a modern, resilient offline-first design to guarantee zero-latency performance even with patchy networks.
+Server-side AI runs in `apps/web` using the **`@google/genai` SDK** (`gemini-2.5-flash` default, `gemini-2.5-flash-lite` fast tier) with key failover, caching, and optional Upstash Redis rate limiting. Set `NEXT_PUBLIC_ENABLE_AI_FEATURES=true` to enable AI routes.
+
+| Category | Endpoints |
+| :--- | :--- |
+| **Coaching & Review** | `/api/ai/coach`, `/api/ai/weekly-review`, `/api/ai/personalize-quote`, `/api/ai/live-token` |
+| **Planning & Habits** | `/api/ai/analyze-goal`, `/api/ai/generate-milestones`, `/api/ai/generate-subtasks`, `/api/ai/prioritize-task`, `/api/ai/recommend-habits`, `/api/ai/suggest-habit-stacks`, `/api/ai/generate-habit-description` |
+| **Capture & Finance** | `/api/ai/universal-capture`, `/api/ai/parse-expense`, `/api/ai/scan-receipt`, `/api/ai/transcribe-audio`, `/api/ai/finance-qa` |
+| **Automation** | `/api/cron/proactive-nudges` |
+| **MCP & OAuth** | `/api/mcp`, `/api/mcp/[token]`, `/api/mcp/connections`, `/api/oauth/register`, `/api/oauth/token`, `/api/oauth/revoke` |
+
+---
+
+## Offline-First Sync Architecture
+
+All 28 canonical tables defined in [`packages/storage/src/table-names.ts`](./packages/storage/src/table-names.ts) share one contract across **Web (Dexie v22)**, **Android (Expo SQLite)**, and **Supabase PostgreSQL**:
 
 ```mermaid
 graph TD
-    User(["User Action"]) -->|1. Write| LocalDB[("IndexedDB / Dexie")]
-    LocalDB -->|2. Fast UI Update| UI["Client View"]
-    
-    subgraph SyncEngine ["SyncCoordinator"]
-        LocalDB -->|3. Check isDirty flags| Sync["Sync Engine"]
-        Sync -->|4. Push Batch - Logical Counters| Supabase[("Supabase Cloud")]
-        Supabase -->|5. Broadcast Updates| Realtime["Supabase Realtime"]
-        Realtime -->|6. Merge Pull| LocalDB
+    User(["User Action"]) -->|1. Instant Local Write| LocalDB[("Dexie / Expo SQLite")]
+    LocalDB -->|2. Immediate UI Update| UI["Web / Android UI"]
+
+    subgraph SyncEngine ["Shared Sync Engine (@habitflow/sync-engine)"]
+        LocalDB -->|3. Dirty records| Sync["Push / Pull Sync"]
+        Sync -->|4. Upsert batch| Supabase[("Supabase PostgreSQL + RLS")]
+        Supabase -->|5. Realtime changes| Realtime["Supabase Realtime"]
+        Realtime -->|6. Merge pull| LocalDB
     end
 ```
 
-### 1. IndexedDB Client (Dexie.js)
-All mutations (Habits, Completions, Tasks, Goals) write instantly to a local IndexedDB instance, allowing the UI to react under **<100ms** latency without waiting for network responses.
-
-### 2. State & Conflict Resolution
-- **Generation Counters**: Every row is tracked using a `generationCounter` logical timestamp.
-- **Sync Engine**: When connection is restored, a background `SyncCoordinator` bulk-pushes dirty records (`isDirty: true`) to Supabase.
-- **Last-Write-Wins**: Conflicts are resolved dynamically by matching and upgrading generation counters during sync loops.
+**Synced domains (28 tables):**
+- **Productivity (7):** `habits`, `completions`, `goals`, `milestones`, `userSettings`, `tasks`, `moodLogs`
+- **Finance (13):** `financeCategories`, `financeAccounts`, `financeTransactions`, `financeBudgets`, `monthlyCommitments`, `debtRecords`, `debtInstallments`, `emiTrackers`, `financeSipPlans`, `financeCategorizationRules`, `financeRecurringBills`, `financeNetWorthSnapshots`, `creditCardStatements`
+- **Fitness (8):** `fitnessProfiles`, `fitnessDailyLogs`, `mealTemplates`, `mealLogs`, `workoutSessions`, `workoutTemplates`, `supplementInventory`, `supplementLogs`
 
 ---
 
-## 🧪 E2E Testing Suite
+## Tech Stack
 
-HabitFlow includes a production-ready, highly-isolated end-to-end (E2E) testing suite engineered using **Playwright**.
-
-### Key Architectural Highlights
-- **Page Object Model (POM)**: Abstracted locators and helper functions into reusable `AuthPage`, `DashboardPage`, and `HabitsPage` classes.
-- **Isolated User Lifecycle**: Every test creates a temporary test user in Supabase and automatically purges all related tables and records upon completion to prevent leakages.
-- **Browser-side IndexedDB Seeding**: Standardized database clear and seed operations running evaluated code directly within standard IndexedDB transactions.
-
-### Running E2E Tests
-To execute all Playwright E2E tests locally:
-```bash
-CI=true npx playwright test
-```
+- **Web (`apps/web`)**: Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Radix UI, Framer Motion, Recharts, Dexie 4, Zustand 5
+- **Mobile (`apps/mobile`)**: Expo SDK 55 (Android), React Native 0.83, Expo Router, Expo SQLite, FlashList, Reanimated 4, Health Connect, Android Widgets
+- **Backend**: Supabase (PostgreSQL, Auth, Realtime, RLS, SQL migrations)
+- **AI & Integration**: Google `@google/genai` (Gemini 2.5 Flash / Flash Lite), Model Context Protocol (`@modelcontextprotocol/sdk`, `mcp-handler`), Upstash Redis
+- **Tooling & Testing**: Turborepo, ESLint 9, Vitest, React Testing Library, Playwright
 
 ---
 
-## 🛠 Tech Stack
+## Environment Configuration
 
-- **Framework**: Next.js 16 (App Router), React 19, TypeScript 5.0
-- **Styling**: Tailwind CSS v4, Lucide Icons, Framer Motion
-- **State Management**: Zustand (Unified Cross-Domain Action Mediator)
-- **Local Persistence**: IndexedDB (Dexie.js)
-- **Cloud Backend**: Supabase (PostgreSQL, Auth, Realtime Sync, RLS Policies)
-- **Testing**: Playwright (E2E), Vitest & React Testing Library (Unit/Integration)
-- **API Model**: Google @google/genai SDK (Gemini 2.0 Flash)
-
----
-
-## ⚙️ Environment Configuration
-
-Create a `.env.local` file in the root directory and populate it with your own credentials (never commit this file to git):
+Create `apps/web/.env.local` (and configure corresponding `EXPO_PUBLIC_*` variables for Android) with your own credentials — never commit `.env*` files:
 
 ```env
-# Supabase Backend Configuration
+# Supabase
 NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
 SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 
-# App URL Configuration
+# App URL
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 
-# Google AI Core Configuration
+# Google Gemini AI
+NEXT_PUBLIC_ENABLE_AI_FEATURES=true
 GEMINI_API_KEY=your_gemini_api_key
 
-# Optional Rate Limiting — Upstash Redis
+# Optional Rate Limiting (Upstash Redis)
 UPSTASH_REDIS_REST_URL=your_upstash_redis_rest_url
 UPSTASH_REDIS_REST_TOKEN=your_upstash_redis_rest_token
 ```
 
 ---
 
-## 🏁 Quick Start & Setup
+## Quick Start & Commands
 
-### 1. Setup Your Database
-1. Create a project at [Supabase](https://supabase.com).
-2. Open the **SQL Editor** in the Supabase Dashboard.
-3. Paste and run the contents of [supabase-schema-fresh.sql](./supabase-schema-fresh.sql) to initialize the base tables, trigger functions, RLS policies, and sync support indexes.
+### 1. Database Setup
+1. Create a project in [Supabase](https://supabase.com).
+2. Run [`supabase-schema-fresh.sql`](./supabase-schema-fresh.sql) in the Supabase SQL Editor, then apply any newer migrations from [`supabase/migrations/`](./supabase/migrations/) in chronological order (e.g., `202612280001_finance_calculation_inputs.sql`, `202612280002_add_workout_templates.sql`).
 
 ### 2. Install Dependencies
 ```bash
-npm install
+npm install --legacy-peer-deps
 ```
 
-### 3. Launch Development Server
+### 3. Run Development Servers
 ```bash
-npm run dev
+npm run dev:web      # Start Next.js web app at http://localhost:3000
+npm run dev:mobile   # Start Expo Android dev server
 ```
-Open [http://localhost:3000](http://localhost:3000) to view the application.
 
-### 4. Verify Code Quality
+### 4. Workspace Verification
 ```bash
-npm run typecheck  # Run TypeScript compiler checks
-npm run test       # Run unit and integration tests
-CI=true npm run test:e2e  # Run end-to-end tests
+npm run typecheck    # Typecheck all 8 workspaces via Turbo
+npm run lint         # Lint workspaces via Turbo
+npm run test         # Run Vitest unit/integration suites
+npm run build:web    # Production build for @habitflow/web
 ```
 
 ---
 
-## 🚀 Deployment
+## Testing & CI
 
-### Deploying to Vercel
-Deploying is seamless using the Vercel Platform:
+### End-to-End Tests (Playwright)
+E2E specs live in [`apps/web/e2e/`](./apps/web/e2e/) (auth, dashboard, habit loop, sync engine, features, journey, workout autosave & templates):
 
 ```bash
-vercel
+npm --workspace=@habitflow/web run test:e2e
 ```
 
-Ensure all your environmental variables (especially `GEMINI_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `NEXT_PUBLIC_SUPABASE_URL`) are loaded securely inside the Vercel project configuration dashboard.
+### GitHub Actions Workflows
+- **Security Scan** (`.github/workflows/security-scan.yml`) — Trivy filesystem vulnerability scan (`CRITICAL,HIGH`, fails on fixable CVEs)
+- **Test and Coverage** (`.github/workflows/codecov.yml`) — Web Vitest suite with coverage, production build, and Codecov upload
+- **Mobile CI (Android-Only)** (`.github/workflows/mobile-ci.yml`) — Full 8-workspace typecheck, mobile lint, shared package/mobile/web Vitest suites, web build gate, and Android APK release builds on `android-v*` tags or manual dispatch
 
 ---
 
-## 📄 License
+## Deployment
 
-This project is licensed under the MIT License.
+- **Web**: Deploy `apps/web` to Vercel (set `NEXT_PUBLIC_SUPABASE_*`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_APP_URL`, and `GEMINI_API_KEY` in project settings).
+- **Android**: Push an `android-v*` git tag (or trigger `workflow_dispatch` on **Mobile CI**) to assemble and publish the release APK to GitHub Releases.
 
 ---
 
-**Build better habits, levels stats, and achieve your SMART goals with HabitFlow.** 🚀
+## License
+
+This project is private / unlicensed unless a `LICENSE` file is added by the repository owner.
