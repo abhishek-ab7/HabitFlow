@@ -1,3 +1,4 @@
+import { recurringBillDueDate } from '@habitflow/core';
 import { addDays, getLocalIsoDate, normalizeIsoDate } from '@/lib/finance/credit-card-cycles';
 import { calculateSupplementStockAndRoi } from '@/lib/fitness/shared-analytics';
 import { formatHumanDate } from '@/lib/date-format';
@@ -79,10 +80,13 @@ function addRecurringBillEvents(
 ) {
   for (const bill of recurringBills) {
     if (!bill.isActive || bill.deletedAt) continue;
-    pushClampedEvent(map, daysInMonth, bill.dueDayOfMonth, {
+    const date = recurringBillDueDate({ ...bill, lastPaidMonthKey: undefined }, selectedMonth);
+    if (!date) continue;
+    const day = Number(date.slice(8, 10));
+    pushClampedEvent(map, daysInMonth, day, {
       id: `bill-${bill.id}`,
       sourceId: bill.id,
-      day: bill.dueDayOfMonth,
+      day,
       kind: 'bill',
       title: bill.name,
       subtitle: `Recurring · ${bill.cadence}`,

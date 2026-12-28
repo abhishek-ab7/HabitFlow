@@ -79,6 +79,11 @@ export interface AccountFormDialogProps {
   setAccBillingDay: React.Dispatch<React.SetStateAction<string>>;
   accDueDay: string;
   setAccDueDay: React.Dispatch<React.SetStateAction<string>>;
+  confirmSpendable?: boolean;
+  setConfirmSpendable?: (confirmed: boolean) => void;
+  linkedBankId?: string;
+  setLinkedBankId?: (id: string) => void;
+  bankAccounts?: FinanceAccount[];
   accIsDefault: boolean;
   setAccIsDefault: React.Dispatch<React.SetStateAction<boolean>>;
 }
@@ -158,6 +163,21 @@ export function AccountFormDialog(props: AccountFormDialogProps) {
           </div>
           <AccountTypeAndBalanceRow isEdit={isEdit} form={props} />
           {props.accType === 'credit_card' && <CreditCardFieldsSection form={props} />}
+          {['bank', 'cash', 'upi', 'wallet'].includes(props.accType) && props.setConfirmSpendable && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={props.confirmSpendable} onChange={(e) => props.setConfirmSpendable?.(e.target.checked)} />
+              Include this confirmed balance in Safe-to-Spend
+            </label>
+          )}
+          {props.accType === 'upi' && props.bankAccounts && (
+            <label className="grid gap-1 text-sm">
+              Linked bank account
+              <select value={props.linkedBankId ?? ''} onChange={(e) => props.setLinkedBankId?.(e.target.value)}>
+                <option value="">Separate UPI balance</option>
+                {props.bankAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+              </select>
+            </label>
+          )}
           <label className="flex items-center gap-2.5 pt-1 cursor-pointer select-none">
             <input type="checkbox" checked={props.accIsDefault} onChange={(e) => props.setAccIsDefault(e.target.checked)} className="w-4 h-4 rounded border-border accent-primary" />
             <span className="text-xs font-medium text-foreground">

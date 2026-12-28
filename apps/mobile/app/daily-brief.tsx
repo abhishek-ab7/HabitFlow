@@ -1,3 +1,6 @@
+import { executeBillMarkPaidAction } from '../services/notification-actions';
+import { useMobileApp } from '../services/bootstrap';
+import { useFinanceAccess } from '../components/security/BiometricFinanceGate';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -5,6 +8,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { Check, Moon, Sun, Trash2 } from 'lucide-react-native';
 import { getIstIsoDate, type MoodType } from '@habitflow/core';
 import {
+  getControllersRuntime,
   useFinanceOverviewController,
   useFinanceStore,
   useHabitStore,
@@ -35,16 +39,17 @@ export default function DailyBriefScreen(): React.JSX.Element {
 
   const { tokens } = useAppTheme();
   const { notifier, sensory } = usePlatform();
+  const { canViewDetails } = useFinanceAccess();
+  const { userId } = useMobileApp();
   const todayIso = getIstIsoDate();
   const monthKey = todayIso.slice(0, 7);
 
-  const finOverview = useFinanceOverviewController(todayIso);
+  const finOverview = useFinanceOverviewController(todayIso, true);
   const bills = useFinanceStore((s) => s.financeRecurringBills);
   const emis = useFinanceStore((s) => s.emiTrackers);
   const transactions = useFinanceStore((s) => s.transactions);
   const updateTransaction = useFinanceStore((s) => s.updateTransaction);
   const deleteTransaction = useFinanceStore((s) => s.deleteTransaction);
-  const updateRecurringBill = useFinanceStore((s) => s.updateRecurringBill);
 
   const tasks = useTaskStore((s) => s.tasks);
   const toggleTask = useTaskStore((s) => s.toggleTask);
@@ -95,6 +100,7 @@ export default function DailyBriefScreen(): React.JSX.Element {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {mode === 'morning' ? (
           <>
+            {canViewDetails && <>
             <Card surface="hero" domain="finance" style={styles.card}>
               <SectionHeader title="Safe-to-Spend Today" subtitle={`${finOverview.safeToSpend.remainingDaysInMonth}d left in ${monthKey}`} />
               <Text style={[styles.heroAmount, { color: tokens.foreground }]}>
@@ -118,7 +124,16 @@ export default function DailyBriefScreen(): React.JSX.Element {
                         label="Mark Paid"
                         size="sm"
                         variant="secondary"
-                        onPress={() => void updateRecurringBill(b.id, { lastPaidMonthKey: monthKey })}
+                        onPress={() => {
+                          if (!canViewDetails) return;
+                          void executeBillMarkPaidAction({
+                            db: getControllersRuntime().db, userId, alertId: b.id, billId: b.id,
+                            title: b.name, amount: b.amount, accountId: b.accountId,
+                            todayIso, dueDate: b.nextDueDate ?? todayIso,
+                          }).then(({ created }) => {
+                            if (created) notifier.success('Bill payment recorded');
+                          }).catch(() => notifier.error('Could not record the bill payment'));
+                        }}
                       />
                     </View>
                   ))}
@@ -131,6 +146,7 @@ export default function DailyBriefScreen(): React.JSX.Element {
               )}
             </Card>
 
+            </>}
             <Card surface="card" domain="tasks" style={styles.card}>
               <SectionHeader title="Top 3 MITs" subtitle="Highest-leverage tasks today" />
               {morning.topMits.length === 0 ? (
@@ -154,7 +170,7 @@ export default function DailyBriefScreen(): React.JSX.Element {
           </>
         ) : (
           <>
-            <Card surface="card" domain="finance" style={styles.card}>
+            {canViewDetails && <Card surface="card" domain="finance" style={styles.card}>
               <SectionHeader title="Pending Expense Review" subtitle={`${evening.pendingReviewTxs.length} unreviewed`} />
               {evening.pendingReviewTxs.length === 0 ? (
                 <Text style={[styles.meta, { color: tokens.mutedForeground }]}>All SMS/UPI/Widget transactions reviewed.</Text>
@@ -172,7 +188,7 @@ export default function DailyBriefScreen(): React.JSX.Element {
                   </View>
                 ))
               )}
-            </Card>
+            </Card>}
 
             <Card surface="card" domain="habits" style={styles.card}>
               <SectionHeader title="Remaining Habits Today" subtitle={`${evening.remainingHabits.length} left`} />

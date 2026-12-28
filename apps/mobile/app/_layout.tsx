@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { MobileAppProvider, useMobileApp } from '../services/bootstrap';
 import { ThemeProvider, useAppTheme } from '../theme/ThemeProvider';
+import { FinanceAccessProvider, useFinanceAccess } from '../components/security/BiometricFinanceGate';
 import { ToastBanner } from '../components/ToastBanner';
 import { registerHabitFlowWidgets } from '../widgets';
 import {
@@ -26,6 +27,7 @@ function RootNavigator(): React.JSX.Element {
   const segments = useSegments();
   const router = useRouter();
 
+  const { showFinance } = useFinanceAccess();
   const isAuthenticated = Boolean(userId) || isOfflineDemo;
   const segmentList = segments as string[];
   const firstSegment = segmentList[0];
@@ -48,7 +50,7 @@ function RootNavigator(): React.JSX.Element {
   // Peek-only OS Share-to-Track router: never clear the shared queue here;
   // (tabs)/finance.tsx exclusively consumes and clears getPendingSharedPayloads().
   useEffect(() => {
-    if (!isReady || !isAuthenticated || firstSegment === '(auth)') return;
+    if (!isReady || !isAuthenticated || !showFinance || firstSegment === '(auth)') return;
     let active = true;
 
     const routeToFinanceIfPending = () => {
@@ -82,7 +84,7 @@ function RootNavigator(): React.JSX.Element {
       unsubShare();
       appStateSub.remove();
     };
-  }, [isReady, isAuthenticated, firstSegment, secondSegment, router]);
+  }, [isReady, isAuthenticated, showFinance, firstSegment, secondSegment, router]);
 
   if (!isReady) {
     return (
@@ -125,8 +127,10 @@ export default function RootLayout(): React.JSX.Element {
       <SafeAreaProvider>
         <ThemeProvider>
           <MobileAppProvider>
-            <RootNavigator />
-            <ToastBanner />
+            <FinanceAccessProvider>
+              <RootNavigator />
+              <ToastBanner />
+            </FinanceAccessProvider>
           </MobileAppProvider>
         </ThemeProvider>
       </SafeAreaProvider>

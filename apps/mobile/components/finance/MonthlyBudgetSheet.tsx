@@ -38,7 +38,12 @@ export function MonthlyBudgetSheet({
   const [totalBudget, setTotalBudget] = useState('');
   const [expectedIncome, setExpectedIncome] = useState('');
   const [plannedSip, setPlannedSip] = useState('');
-  const [paydayOfMonth, setPaydayOfMonth] = useState('1');
+  const [paydayOfMonth, setPaydayInput] = useState('');
+  const [confirmPayday, setConfirmPayday] = useState(false);
+  const setPaydayOfMonth = (value: string) => {
+    setPaydayInput(value);
+    setConfirmPayday(/^([1-9]|[12][0-9]|3[01])$/.test(value));
+  };
   const [catCaps, setCatCaps] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
 
@@ -47,7 +52,8 @@ export function MonthlyBudgetSheet({
     setTotalBudget(existingBudget?.totalBudget ? String(existingBudget.totalBudget) : '');
     setExpectedIncome(existingBudget?.expectedIncome ? String(existingBudget.expectedIncome) : '');
     setPlannedSip(existingBudget?.plannedSipAmount ? String(existingBudget.plannedSipAmount) : '');
-    setPaydayOfMonth(String(existingBudget?.paydayOfMonth ?? 1));
+    setPaydayInput(existingBudget?.paydayOfMonth ? String(existingBudget.paydayOfMonth) : '');
+    setConfirmPayday(false);
     const nextCaps: Record<string, string> = {};
     for (const c of expenseCategories) {
       nextCaps[c.id] = c.monthlyBudgetLimit > 0 ? String(c.monthlyBudgetLimit) : '';
@@ -69,7 +75,8 @@ export function MonthlyBudgetSheet({
         totalBudget: budgetVal,
         expectedIncome: incomeVal,
         plannedSipAmount: sipVal,
-        paydayOfMonth: paydayVal,
+        paydayOfMonth: paydayOfMonth ? paydayVal : undefined,
+        paydayConfirmed: !!existingBudget?.paydayConfirmed || confirmPayday,
         budgetMode: existingBudget?.budgetMode ?? 'cap',
         currency: 'INR',
         notes: existingBudget?.notes,

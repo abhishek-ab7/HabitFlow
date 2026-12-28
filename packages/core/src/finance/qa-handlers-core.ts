@@ -56,7 +56,7 @@ export function tryAnswerKeywordSearch(ctx: QaContext): string | null {
       : matchingMerchants.reduce((sum, m) => sum + m.spent, 0);
   const lines =
     matchingTxs.length > 0
-      ? matchingTxs.slice(0, 5).map((t) => `- ${t.date}: **${t.title}** â€” ${fmtInr(t.amount)} (${t.category})`)
+      ? matchingTxs.slice(0, 5).map((t) => `- ${t.date}: **${t.title}** — ${fmtInr(t.amount)} (${t.category})`)
       : matchingMerchants.slice(0, 4).map((m) => `- **${m.merchant}**: ${fmtInr(m.spent)} (${m.count} txns in ${m.category})`);
 
   return `Found ${matchingTxs.length || matchingMerchants.length} matching item(s) totaling **${fmtInr(totalMatched)}**:\n${lines.join('\n')}`;
@@ -64,7 +64,26 @@ export function tryAnswerKeywordSearch(ctx: QaContext): string | null {
 
 export function tryAnswerAffordability(ctx: QaContext): string | null {
   if (!/\b(afford|safe(?:ly)?|daily|per\s+day|buy|left to spend|remaining budget)\b/.test(ctx.q)) return null;
-  return `You have **${fmtInr(ctx.s.safeToSpendMonthly)}** safe to spend for the rest of **${ctx.monthLabel}** (**${fmtInr(ctx.s.safeToSpendDaily)}/day** across ${ctx.s.remainingDaysInMonth || 0} remaining days), backed by **${fmtInr(ctx.nw.liquidAssets)}** in liquid accounts.`;
+  const limit = ctx.s.dailySpendLimit;
+  const breakdownParts: string[] = [];
+  if (limit) {
+    if (limit.budgetDailyLimit !== null && limit.budgetDailyLimit !== undefined) {
+      breakdownParts.push(`Budget limit: **${fmtInr(limit.budgetDailyLimit)}/day**`);
+    }
+    if (limit.cashDailyLimit !== null && limit.cashDailyLimit !== undefined) {
+      breakdownParts.push(
+        `Cash limit${limit.cashThrough ? ` (through ${limit.cashThrough})` : ''}: **${fmtInr(limit.cashDailyLimit)}/day**`
+      );
+    }
+    if (limit.shortfall > 0) {
+      breakdownParts.push(`Projected shortfall: **${fmtInr(limit.shortfall)}**`);
+    }
+    if (limit.missingSchedule) {
+      breakdownParts.push('Some recurring bill dates are unconfirmed.');
+    }
+  }
+  const detailSuffix = breakdownParts.length > 0 ? `\n\nBreakdown: ${breakdownParts.join(' · ')}` : '';
+  return `You have **${fmtInr(ctx.s.safeToSpendMonthly)}** safe to spend for the rest of **${ctx.monthLabel}** (**${fmtInr(ctx.s.safeToSpendDaily)}/day** across ${ctx.s.remainingDaysInMonth || 0} remaining days), backed by **${fmtInr(ctx.nw.liquidAssets)}** in liquid accounts.${detailSuffix}`;
 }
 
 export function tryAnswerCashflowCrunch(ctx: QaContext): string | null {
@@ -130,7 +149,7 @@ export function tryAnswerSips(ctx: QaContext): string | null {
   }
   const sipLines = ctx.sips
     .slice(0, 5)
-    .map((sp) => `- **${sp.name}**: ${fmtInr(sp.monthlyAmount)}/mo (Invested ${fmtInr(sp.totalInvested)} Â· Value ${fmtInr(sp.currentValue)})`)
+    .map((sp) => `- **${sp.name}**: ${fmtInr(sp.monthlyAmount)}/mo (Invested ${fmtInr(sp.totalInvested)} · Value ${fmtInr(sp.currentValue)})`)
     .join('\n');
   return `This month you invested **${fmtInr(ctx.s.totalInvested)}** (total investment assets: **${fmtInr(ctx.nw.investmentAssets)}**).${sipLines ? `\n\nActive SIPs:\n${sipLines}` : ''}`;
 }
@@ -150,9 +169,12 @@ export function tryAnswerAnomalies(ctx: QaContext): string | null {
 export function tryAnswerTrends(ctx: QaContext): string | null {
   if (!/\b(last month|previous|compare|trends?|vs|income|salary|save|savings?(?:\s+rate)?)\b/.test(ctx.q)) return null;
   const trendLines = ctx.trailing
-    .map((m) => `- **${m.monthKey}**: Spent ${fmtInr(m.spent)} Â· Income ${fmtInr(m.income)} Â· Invested ${fmtInr(m.invested)}`)
+    .map((m) => `- **${m.monthKey}**: Spent ${fmtInr(m.spent)} · Income ${fmtInr(m.income)} · Invested ${fmtInr(m.invested)}`)
     .join('\n');
-  return `For **${ctx.monthLabel}**, your income is **${fmtInr(ctx.s.totalIncome)}**, spending is **${fmtInr(ctx.s.totalSpent)}**, and savings rate is **${ctx.s.savingsRatePct || 0}%**.\n\nTrailing 3-month trend:\n${trendLines || '- Not enough historical months yet.'}`;
+  const totalSavingsRate = ctx.s.savingsRate ?? ctx.s.savingsRatePct ?? 0;
+  const cashSavings = ctx.s.cashSavings !== undefined ? ` · Cash savings: **${fmtInr(ctx.s.cashSavings)}** (${ctx.s.cashSavingsRate ?? 0}%)` : '';
+  const investPart = ctx.s.investmentRate !== undefined ? ` · Invested: **${fmtInr(ctx.s.totalInvested)}** (${ctx.s.investmentRate}%)` : '';
+  return `For **${ctx.monthLabel}**, your income is **${fmtInr(ctx.s.totalIncome)}**, spending is **${fmtInr(ctx.s.totalSpent)}**, total savings rate is **${totalSavingsRate}%**${cashSavings}${investPart}.\n\nTrailing 3-month trend:\n${trendLines || '- Not enough historical months yet.'}`;
 }
 
 function getTopSpendingCategories(categories: any[], limit: number) {

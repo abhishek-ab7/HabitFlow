@@ -39,6 +39,10 @@ const BillsSubsSection = dynamic(
   () => import('./trackers/BillsSubsSection').then((m) => ({ default: m.BillsSubsSection })),
   { ssr: false, loading: SectionFallback }
 );
+const SmartRulesSection = dynamic(
+  () => import('./SmartRulesSection').then((m) => ({ default: m.SmartRulesSection })),
+  { ssr: false, loading: SectionFallback }
+);
 const SipsSection = dynamic(
   () => import('./trackers/SipsSection').then((m) => ({ default: m.SipsSection })),
   { ssr: false, loading: SectionFallback }
@@ -378,6 +382,9 @@ export function TrackersTab({ onLogOffsetExpense, initialCategory = 'all' }: Tra
                 forceOpen={categoryFilter === 'bills'}
               >
                 <BillsSubsSection />
+                <div className="pt-4 border-t border-border/60">
+                  <SmartRulesSection />
+                </div>
               </CollapsibleTrackerSection>
             )}
 

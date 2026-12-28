@@ -35,7 +35,7 @@ export function extractTransactionAmount(text: SmsText): number {
     .replace(/(?:ref\s*(?:no|id|#)?|utr|txn\s*(?:id|no)?|rrn)\s*[:#-]?\s*[a-z0-9]{6,}/gi, ' ')
     .replace(/(?:a\/c|acct?|card|xx+)\s*(?:no\.?)?\s*[x*\d]{2,}/gi, ' ');
 
-  const currencyRegex = /(?:₹|rs\.?|inr)\s*(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/gi;
+  const currencyRegex = /(?:₹|rs\.?|inr)\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/gi;
   const currencyMatches = Array.from(withoutBalances.matchAll(currencyRegex));
   if (currencyMatches.length > 0) {
     const amt = parseMatchedAmount(currencyMatches[0][1]);
@@ -43,7 +43,7 @@ export function extractTransactionAmount(text: SmsText): number {
   }
 
   const verbAmountRegex =
-    /(?:debited\s*(?:by|for|with)?|credited\s*(?:by|with)?|spent|paid|sent|received)\s*(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/i;
+    /(?:debited\s*(?:by|for|with)?|credited\s*(?:by|with)?|spent|paid|sent|received)\s*(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/i;
   const verbMatch = withoutBalances.match(verbAmountRegex);
   return parseMatchedAmount(verbMatch?.[1]);
 }

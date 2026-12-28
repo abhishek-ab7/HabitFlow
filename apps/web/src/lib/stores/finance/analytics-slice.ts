@@ -1,4 +1,4 @@
-import { buildCashFlowForecast } from '@/lib/finance/forecast';
+import { buildCashFlowForecast, getIstIsoDate } from '@habitflow/core';
 import { detectSpendingAnomalies } from '@/lib/finance/anomalies';
 import { getLocalIsoDate } from '@/lib/finance/credit-card-cycles';
 import type { CommitmentLedgerSummary } from '@/lib/types';
@@ -106,8 +106,10 @@ export const createAnalyticsSlice: FinanceSliceCreator<AnalyticsSlice> = (_set, 
           s.debtInstallments,
           s.recurringBills,
           s.sipPlans,
+          s.accounts,
+          s.creditCardStatements,
         ],
-        `${targetMonth}|${getLocalIsoDate()}`,
+        `${targetMonth}|${getIstIsoDate()}`,
         () => computeMonthlySummary(s, targetMonth)
       );
     },

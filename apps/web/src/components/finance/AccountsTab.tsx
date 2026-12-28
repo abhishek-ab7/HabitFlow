@@ -78,6 +78,8 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
   const [accCreditLimit, setAccCreditLimit] = useState('100000');
   const [accDueDay, setAccDueDay] = useState('15');
   const [accBillingDay, setAccBillingDay] = useState('1');
+  const [confirmSpendable, setConfirmSpendable] = useState(false);
+  const [linkedBankId, setLinkedBankId] = useState("");
   const [accIsDefault, setAccIsDefault] = useState(false);
 
   const [reconcilingAccount, setReconcilingAccount] = useState<FinanceAccount | null>(null);
@@ -100,6 +102,8 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
     setAccBalance('0');
     setAccType(defaultType);
     setAccIsDefault(false);
+    setConfirmSpendable(false);
+    setLinkedBankId("");
     setIsNewAccountOpen(true);
   };
 
@@ -118,6 +122,8 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
     setAccDueDay(String(acc.dueDay ?? 15));
     setAccBillingDay(String(acc.billingDay ?? acc.statementDay ?? 1));
     setAccIsDefault(Boolean(acc.isDefault));
+    setConfirmSpendable(Boolean(acc.spendableBalanceConfirmed));
+    setLinkedBankId(acc.linkedBankAccountId ?? "");
   };
 
   const openReconcileDialog = (acc: FinanceAccount) => {
@@ -190,6 +196,8 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
       balance: toSignedAccountBalance(accType, bal),
       type: accType,
       isDefault: accIsDefault,
+      spendableBalanceConfirmed: confirmSpendable,
+      linkedBankAccountId: accType === "upi" ? linkedBankId || undefined : undefined,
       ...buildCreditCardFields(accType, accCreditLimit, accBillingDay, accDueDay),
     });
     if (accBalance !== initialAccBalance) {
@@ -216,6 +224,8 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
       color: ACCOUNT_COLOR_MAP[accType],
       icon: ACCOUNT_ICON_MAP[accType],
       isDefault: activeAccounts.length === 0 || accIsDefault,
+      spendableBalanceConfirmed: confirmSpendable,
+      linkedBankAccountId: accType === "upi" ? linkedBankId || undefined : undefined,
       archived: false,
     });
     if (newAccount) await maybeReconcileCardStatement(newAccount.id, Math.abs(bal), 'Opening bill statement');
@@ -375,6 +385,11 @@ export function AccountsTab({ onOpenBudgetModal }: AccountsTabProps) {
         setAccBillingDay={setAccBillingDay}
         accDueDay={accDueDay}
         setAccDueDay={setAccDueDay}
+        confirmSpendable={confirmSpendable}
+        setConfirmSpendable={setConfirmSpendable}
+        linkedBankId={linkedBankId}
+        setLinkedBankId={setLinkedBankId}
+        bankAccounts={activeAccounts.filter((account) => account.type === "bank")}
         accIsDefault={accIsDefault}
         setAccIsDefault={setAccIsDefault}
       />

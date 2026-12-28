@@ -11,6 +11,9 @@ import { AddTransactionSheet } from '../finance/AddTransactionSheet';
 
 export interface FinanceOverviewCardProps {
   todayIso?: string;
+  summaryOnly?: boolean;
+  showBudgetProgress?: boolean;
+  allowQuickExpense?: boolean;
 }
 
 function formatInr(amount: number): string {
@@ -21,10 +24,13 @@ function formatInr(amount: number): string {
 
 export function FinanceOverviewCard({
   todayIso = getIstIsoDate(),
+  summaryOnly = false,
+  showBudgetProgress = false,
+  allowQuickExpense = true,
 }: FinanceOverviewCardProps): React.JSX.Element {
   const router = useRouter();
   const { tokens } = useAppTheme();
-  const ctrl = useFinanceOverviewController(todayIso);
+  const ctrl = useFinanceOverviewController(todayIso, true);
   const [quickTxOpen, setQuickTxOpen] = useState(false);
   const [quickTxType, setQuickTxType] = useState<'expense' | 'income'>('expense');
 
@@ -34,6 +40,49 @@ export function FinanceOverviewCard({
   const progressTone =
     budgetRatio >= 95 ? 'destructive' : budgetRatio >= 75 ? 'warning' : 'success';
 
+  const status = ctrl.safeToSpend.dailySpendLimit?.status;
+  const amountLabel = status === 'budget_estimate' ? 'Budget estimate'
+    : status === 'cash_estimate' ? 'Cash estimate' : 'Safe-to-Spend Today';
+  if (summaryOnly) {
+    return (
+      <Card surface="hero" domain="finance" style={styles.card}>
+        <SectionHeader title={amountLabel} />
+        <Text style={[styles.metricValue, { color: tokens.foreground }]}>
+          {status === 'setup' ? 'Set up Finance' : formatInr(safeToSpendDaily)}
+        </Text>
+        {showBudgetProgress && monthlyBudget > 0 ? (
+          <ProgressBar
+            progress={budgetRatio}
+            tone={progressTone}
+            height={6}
+            label="Monthly Budget Used"
+            showPercentage
+          />
+        ) : null}
+        {allowQuickExpense ? (
+          <View style={styles.quickRow}>
+            <Button
+              label="Log Expense"
+              variant="primary"
+              size="sm"
+              leftIcon={<Plus size={14} color={tokens.primaryForeground} />}
+              onPress={() => {
+                setQuickTxType('expense');
+                setQuickTxOpen(true);
+              }}
+            />
+          </View>
+        ) : null}
+        {allowQuickExpense ? (
+          <AddTransactionSheet
+            visible={quickTxOpen}
+            defaultType={quickTxType}
+            onClose={() => setQuickTxOpen(false)}
+          />
+        ) : null}
+      </Card>
+    );
+  }
   return (
     <Card surface="hero" domain="finance" style={styles.card}>
       <SectionHeader
@@ -58,7 +107,7 @@ export function FinanceOverviewCard({
           <View style={styles.labelRow}>
             <Wallet size={14} color={tokens.primary} />
             <Text style={[styles.metricLabel, { color: tokens.mutedForeground }]}>
-              Safe-to-Spend Today
+              {amountLabel}
             </Text>
           </View>
           <Text
@@ -69,7 +118,7 @@ export function FinanceOverviewCard({
               },
             ]}
           >
-            {formatInr(safeToSpendDaily)}
+            {status === "setup" ? "Set up Finance" : formatInr(safeToSpendDaily)}
           </Text>
         </View>
 

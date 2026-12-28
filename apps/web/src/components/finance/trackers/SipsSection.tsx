@@ -1,5 +1,6 @@
 'use client';
 
+import { getIstIsoDate, resolveInvestmentValuation } from '@habitflow/core';
 import React, { useMemo, useState } from 'react';
 import { Plus, TrendingUp, CheckCircle2, Trash2, Edit3 } from 'lucide-react';
 import { useFinanceStore, formatINR } from '@/lib/stores/finance-store';
@@ -65,7 +66,7 @@ function SipPlanCard(props: {
   onDelete: (sip: FinanceSipPlan) => Promise<void>;
 }) {
   const { sip, selectedMonth, isInvestedThisMonth, onLogPayment, onOpenValueModal, onDelete } = props;
-  const currentVal = Math.max(sip.currentValue || 0, sip.totalInvested || 0);
+  const currentVal = resolveInvestmentValuation(sip).value;
   const gain = currentVal - (sip.totalInvested || 0);
   const gainTone = gain >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
 
@@ -253,7 +254,7 @@ function UpdateSipValueDialog(props: {
 function computePortfolioTotals(activeSips: FinanceSipPlan[]) {
   const monthlyTarget = activeSips.reduce((s, p) => s + p.monthlyAmount, 0);
   const totalInvested = activeSips.reduce((s, p) => s + (p.totalInvested || 0), 0);
-  const totalCurrent = activeSips.reduce((s, p) => s + Math.max(p.currentValue || 0, p.totalInvested || 0), 0);
+  const totalCurrent = activeSips.reduce((s, p) => s + resolveInvestmentValuation(p).value, 0);
   const gain = totalCurrent - totalInvested;
   const gainPct = totalInvested > 0 ? Math.round((gain / totalInvested) * 1000) / 10 : 0;
   return { monthlyTarget, totalInvested, totalCurrent, gain, gainPct };
@@ -414,7 +415,7 @@ export function SipsSection() {
       toast.error('Enter a valid portfolio value');
       return;
     }
-    await updateSipPlan(valueModalSip.id, { currentValue: val });
+    await updateSipPlan(valueModalSip.id, { currentValue: val, valuationDate: getIstIsoDate() });
     toast.success(`Updated value for ${valueModalSip.name}`);
     setValueModalSip(null);
     setUpdatedValue('');

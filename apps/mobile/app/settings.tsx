@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { Bell, LogOut, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react-native';
+import { Bell, KeyRound, LogOut, RefreshCw, ShieldCheck, Sparkles, Trash2 } from 'lucide-react-native';
+import { createFinancePinCredentials } from '@habitflow/core';
 import { getControllersRuntime, useUserSettingsStore } from '@habitflow/controllers';
 import { useMobileApp } from '../services/bootstrap';
 import {
@@ -14,7 +15,10 @@ import {
 } from '../services/alert-notifications';
 import { scheduleDailyBriefNotifications } from '../services/daily-brief-service';
 import { useAppTheme } from '../theme/ThemeProvider';
-import { AmbientCanvas, Card, DomainPlinth, ScreenHeader } from '../components/ui';
+import { useFinanceAccess, FINANCE_LOCK_TIMEOUT_KEY, FINANCE_LOCK_TIMEOUTS } from '../components/security/BiometricFinanceGate';
+import { financeSummaryPreferencesKey, readFinanceSummaryPreferences, type FinanceSummaryPreferences } from '../services/finance-privacy-preferences';
+import { refreshAllWidgets } from '../services/widget-refresh';
+import { AmbientCanvas, Card, Chip, DomainPlinth, ScreenHeader } from '../components/ui';
 import { SyncStatusPanel } from '../components/sync/SyncStatusPanel';
 import { ByokGeminiCard } from '../components/settings/ByokGeminiCard';
 import { AccountProfileCard } from '../components/settings/AccountProfileCard';
@@ -29,8 +33,14 @@ export default function SettingsScreen(): React.JSX.Element {
   const setModuleVisibility = useUserSettingsStore((s) => s.setModuleVisibility);
 
   const vis = useMemo(() => getModuleVisibility(), [settings, getModuleVisibility]);
+  const { refresh: refreshFinanceAccess } = useFinanceAccess();
+  const [summaryPreferences, setSummaryPreferences] = useState<FinanceSummaryPreferences | null>(null);
+  const [lockTimeout, setLockTimeout] = useState(60);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [biometricSupported, setBiometricSupported] = useState(false);
+  const [editingPin, setEditingPin] = useState(false);
+  const [pinDraft, setPinDraft] = useState('');
+  const [pinConfirm, setPinConfirm] = useState('');
   const [alertsEnabled, setAlertsEnabled] = useState(true);
   const [scanningAlerts, setScanningAlerts] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
@@ -40,15 +50,19 @@ export default function SettingsScreen(): React.JSX.Element {
     void (async () => {
       try {
         const { kv } = getControllersRuntime();
-        const [bioRaw, alertsRaw, hasHw, enrolled] = await Promise.all([
+        const [bioRaw, alertsRaw, hasHw, enrolled, timeout, preferences] = await Promise.all([
           kv.getItem(BIOMETRIC_LOCK_KV_KEY),
           kv.getItem(ALERTS_ENABLED_KV_KEY),
           LocalAuthentication.hasHardwareAsync().catch(() => false),
           LocalAuthentication.isEnrolledAsync().catch(() => false),
+          kv.getItem(FINANCE_LOCK_TIMEOUT_KEY),
+          readFinanceSummaryPreferences(kv, userId ?? "local-user"),
         ]);
         if (!active) return;
         setBiometricSupported(Boolean(hasHw && enrolled));
         setBiometricEnabled(bioRaw === 'true');
+        setSummaryPreferences(preferences);
+        if (timeout !== null && FINANCE_LOCK_TIMEOUTS.some((seconds) => seconds === Number(timeout))) setLockTimeout(Number(timeout));
         setAlertsEnabled(alertsRaw !== 'false');
       } catch {
         // Runtime not ready yet
@@ -57,11 +71,73 @@ export default function SettingsScreen(): React.JSX.Element {
     return () => {
       active = false;
     };
-  }, []);
+  }, [userId]);
+
+  const updateSummaryPreference = async (
+    key: 'home' | 'budgetProgress' | 'widget' | 'reminders' | 'quickExpense' | 'aiFinanceOptIn',
+    value: boolean
+  ) => {
+    if (!summaryPreferences) return;
+    try {
+      if (biometricEnabled || Boolean(summaryPreferences.pinHash)) {
+        const result = await LocalAuthentication.authenticateAsync({ promptMessage: 'Confirm Finance privacy settings' });
+        if (!result.success) return;
+      }
+      const updated = { ...summaryPreferences, [key]: value };
+      await getControllersRuntime().kv.setItem(financeSummaryPreferencesKey(userId ?? 'local-user'), JSON.stringify(updated));
+      setSummaryPreferences(updated);
+      await refreshFinanceAccess();
+      void refreshAllWidgets();
+    } catch {
+      Alert.alert('Unable to update Finance privacy settings');
+    }
+  };
+
+  const handleSaveFinancePin = async () => {
+    if (!summaryPreferences) return;
+    if (pinDraft !== pinConfirm) {
+      Alert.alert('PIN Mismatch', 'The two PIN entries do not match.');
+      return;
+    }
+    try {
+      const creds = createFinancePinCredentials(pinDraft);
+      const updated: FinanceSummaryPreferences = {
+        ...summaryPreferences,
+        pinHash: creds.pinHash,
+        pinSalt: creds.pinSalt,
+      };
+      const kv = getControllersRuntime().kv;
+      await kv.setItem(financeSummaryPreferencesKey(userId ?? 'local-user'), JSON.stringify(updated));
+      await kv.setItem(BIOMETRIC_LOCK_KV_KEY, 'true');
+      setSummaryPreferences(updated);
+      setBiometricEnabled(true);
+      setPinDraft('');
+      setPinConfirm('');
+      setEditingPin(false);
+      await refreshFinanceAccess();
+      void refreshAllWidgets();
+      Alert.alert('Finance PIN Saved', 'Finance Vault lock is now active with your PIN.');
+    } catch (err) {
+      Alert.alert('Invalid PIN', err instanceof Error ? err.message : 'Enter a 4 to 6 digit PIN.');
+    }
+  };
+
+  const handleRemoveFinancePin = async () => {
+    if (!summaryPreferences) return;
+    try {
+      const updated: FinanceSummaryPreferences = { ...summaryPreferences, pinHash: null, pinSalt: null };
+      await getControllersRuntime().kv.setItem(financeSummaryPreferencesKey(userId ?? 'local-user'), JSON.stringify(updated));
+      setSummaryPreferences(updated);
+      await refreshFinanceAccess();
+      Alert.alert('Finance PIN Removed');
+    } catch {
+      Alert.alert('Error', 'Could not remove Finance PIN.');
+    }
+  };
 
   const handleToggleBiometric = async (next: boolean) => {
-    if (next) {
-      if (!biometricSupported) {
+    if (next || biometricEnabled) {
+      if (next && !biometricSupported) {
         Alert.alert('Biometrics Unavailable', 'Set up fingerprint or face unlock in Android Settings first.');
         return;
       }
@@ -74,6 +150,8 @@ export default function SettingsScreen(): React.JSX.Element {
     try {
       await getControllersRuntime().kv.setItem(BIOMETRIC_LOCK_KV_KEY, next ? 'true' : 'false');
       setBiometricEnabled(next);
+      await refreshFinanceAccess();
+      void refreshAllWidgets();
     } catch {
       Alert.alert('Error', 'Unable to update biometric lock setting.');
     }
@@ -152,12 +230,15 @@ export default function SettingsScreen(): React.JSX.Element {
                 <Text style={[styles.rowText, { color: tokens.foreground }]}>{label}</Text>
                 <Switch
                   value={val}
-                  onValueChange={(next) => void setModuleVisibility({ [key]: next })}
+                  onValueChange={(next) => void setModuleVisibility({ [key]: next }).then(() => refreshAllWidgets())}
                   trackColor={switchTrack}
                   thumbColor={tokens.foreground}
                 />
               </View>
             ))}
+            <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
+              Hiding Finance keeps previously authorized tracking and reminders active.
+            </Text>
           </Card>
 
           <Card surface="card" domain="finance" style={styles.cardGap}>
@@ -181,6 +262,119 @@ export default function SettingsScreen(): React.JSX.Element {
                 thumbColor={tokens.foreground}
               />
             </View>
+            {biometricEnabled && <>
+              <Text style={[styles.rowText, { color: tokens.foreground }]}>Lock after leaving HabitFlow</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {FINANCE_LOCK_TIMEOUTS.map((seconds) => (
+                  <Chip key={seconds} label={seconds === 0 ? 'Immediately' : seconds === 30 ? '30 seconds' : String(seconds / 60) + ' min'}
+                    selected={lockTimeout === seconds} onPress={() => void (async () => {
+                      const result = await LocalAuthentication.authenticateAsync({ promptMessage: 'Confirm Finance lock settings' });
+                      if (!result.success) return;
+                      await getControllersRuntime().kv.setItem(FINANCE_LOCK_TIMEOUT_KEY, String(seconds));
+                      setLockTimeout(seconds);
+                      await refreshFinanceAccess();
+                    })().catch(() => Alert.alert('Unable to update Finance lock'))} />
+                ))}
+              </View>
+              {summaryPreferences && ([
+                ['home', 'Safe-to-Spend on Home'],
+                ['budgetProgress', 'Budget progress bars while locked'],
+                ['widget', 'Totals on Finance widgets'],
+                ['reminders', 'Amounts on bill reminders'],
+                ['quickExpense', 'Record a quick expense while locked'],
+              ] as const).map(([key, label]) => (
+                <View key={key} style={styles.rowBetween}>
+                  <Text style={[styles.rowText, { color: tokens.foreground, flex: 1 }]}>{label}</Text>
+                  <Switch value={summaryPreferences[key]} accessibilityLabel={label}
+                    onValueChange={(value) => void updateSummaryPreference(key, value)} />
+                </View>
+              ))}
+            </>}
+
+            <View style={styles.rowBetween}>
+              <View style={styles.iconLabel}>
+                <DomainPlinth domain="finance" size="sm">
+                  <KeyRound size={16} color={tokens.primary} />
+                </DomainPlinth>
+                <View style={styles.labelWrap}>
+                  <Text style={[styles.rowText, { color: tokens.foreground }]}>Optional Finance PIN</Text>
+                  <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
+                    {summaryPreferences?.pinHash ? '4–6 digit PIN configured (works offline)' : 'Set a local PIN as backup or primary unlock'}
+                  </Text>
+                </View>
+              </View>
+              <Chip
+                label={summaryPreferences?.pinHash ? 'Change' : 'Set PIN'}
+                onPress={() => setEditingPin((v) => !v)}
+              />
+            </View>
+
+            {editingPin && (
+              <View style={{ gap: 8 }}>
+                <TextInput
+                  value={pinDraft}
+                  onChangeText={(v) => setPinDraft(v.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="New 4–6 digit PIN"
+                  placeholderTextColor={tokens.mutedForeground}
+                  keyboardType="number-pad"
+                  secureTextEntry
+                  style={{
+                    height: 42,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: tokens.border,
+                    color: tokens.foreground,
+                    paddingHorizontal: 12,
+                  }}
+                />
+                <TextInput
+                  value={pinConfirm}
+                  onChangeText={(v) => setPinConfirm(v.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Confirm PIN"
+                  placeholderTextColor={tokens.mutedForeground}
+                  keyboardType="number-pad"
+                  secureTextEntry
+                  style={{
+                    height: 42,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: tokens.border,
+                    color: tokens.foreground,
+                    paddingHorizontal: 12,
+                  }}
+                />
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Chip label="Save PIN" selected onPress={() => void handleSaveFinancePin()} />
+                  <Chip label="Cancel" onPress={() => setEditingPin(false)} />
+                  {summaryPreferences?.pinHash ? (
+                    <Chip label="Remove PIN" onPress={() => void handleRemoveFinancePin()} />
+                  ) : null}
+                </View>
+              </View>
+            )}
+
+            {summaryPreferences && (
+              <View style={styles.rowBetween}>
+                <View style={styles.iconLabel}>
+                  <DomainPlinth domain="ai" size="sm">
+                    <Sparkles size={16} color={tokens.primary} />
+                  </DomainPlinth>
+                  <View style={styles.labelWrap}>
+                    <Text style={[styles.rowText, { color: tokens.foreground }]}>Personalized Financial AI</Text>
+                    <Text style={[styles.meta, { color: tokens.mutedForeground }]}>
+                      Analyze transactions while unlocked; sensitive identifiers are always redacted
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  value={summaryPreferences.aiFinanceOptIn}
+                  accessibilityLabel="Personalized Financial AI"
+                  onValueChange={(value) => void updateSummaryPreference('aiFinanceOptIn', value)}
+                  trackColor={switchTrack}
+                  thumbColor={tokens.foreground}
+                />
+              </View>
+            )}
           </Card>
 
           <Card surface="card" domain="habits" style={styles.cardGap}>

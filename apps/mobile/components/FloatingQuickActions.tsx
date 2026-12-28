@@ -1,3 +1,4 @@
+import { useFinanceAccess } from './security/BiometricFinanceGate';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -19,6 +20,7 @@ export function FloatingQuickActions(): React.JSX.Element {
   const { tokens, material, domainAccents } = useAppTheme();
   const { sensory } = usePlatform();
   const [expenseOpen, setExpenseOpen] = useState(false);
+  const { canViewDetails } = useFinanceAccess();
 
   const bottomOffset = Math.max(insets.bottom, 8) + (material.floatingTabBar ? 82 : 74);
   const chromeSpec = material.surfaces.chrome;
@@ -83,7 +85,7 @@ export function FloatingQuickActions(): React.JSX.Element {
           <Mic size={20} color={tokens.primary} strokeWidth={2.2} />
         </Pressable>
 
-        <Pressable
+        {canViewDetails && <Pressable
           onPress={() => {
             sensory.trigger('tap');
             setExpenseOpen(true);
@@ -112,14 +114,14 @@ export function FloatingQuickActions(): React.JSX.Element {
           >
             <Plus size={10} color={tokens.primaryForeground} strokeWidth={3} />
           </View>
-        </Pressable>
+        </Pressable>}
       </View>
 
-      <AddTransactionSheet
+      {canViewDetails && <AddTransactionSheet
         visible={expenseOpen}
         defaultType="expense"
         onClose={() => setExpenseOpen(false)}
-      />
+      />}
     </>
   );
 }

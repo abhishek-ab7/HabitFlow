@@ -130,6 +130,7 @@ export function FinanceOverviewTab({
 }: FinanceOverviewTabProps): React.JSX.Element {
   const { tokens } = useAppTheme();
   const [heroMode, setHeroMode] = useState<'liquid' | 'net_worth'>('liquid');
+  const [showWhyAmount, setShowWhyAmount] = useState(false);
   const todayIso = getIstIsoDate();
 
   const liquidSeries = useMemo(
@@ -411,41 +412,90 @@ export function FinanceOverviewTab({
         />
 
         <View style={styles.pulseHeadline}>
-          <Text style={[styles.pulseLabel, { color: tokens.mutedForeground }]}>
-            {hasBudget ? 'Safe to spend today' : 'Spent this month'}
-          </Text>
-          <View style={styles.pulseNumRow}>
-            <FinanceAmount
-              value={hasBudget ? safeToSpend.safeToSpendDaily : monthlySummary.totalSpent}
-              style={[
-                styles.pulseValue,
-                {
-                  color:
-                    hasBudget && safeToSpend.safeToSpendDaily < 0
-                      ? tokens.destructive
-                      : tokens.foreground,
-                },
-              ]}
-            />
-            {hasBudget ? (
-              <Text style={[styles.pulseUnit, { color: tokens.mutedForeground }]}>
-                / day ({safeToSpend.remainingDaysInMonth}d left)
-              </Text>
-            ) : null}
-          </View>
-          {hasBudget ? (
-            <Text style={[styles.pulseSub, { color: tokens.mutedForeground }]}>
-              <FinanceAmount
-                value={safeToSpend.safeToSpendMonthly}
-                style={{ color: tokens.foreground, fontWeight: '600' }}
-              />{' '}
-              monthly buffer left after bills &amp; SIPs
-            </Text>
-          ) : (
-            <Text style={[styles.pulseSub, { color: tokens.mutedForeground }]}>
-              Set a monthly budget to track daily safe-to-spend pacing.
-            </Text>
-          )}
+          {(() => {
+            const limit = monthlySummary.dailySpendLimit;
+            const status = limit?.status;
+            const hasDailyLimit = status ? status !== 'setup' : hasBudget;
+            const dailyLabel =
+              status === 'cash_estimate'
+                ? 'Cash estimate'
+                : status === 'budget_estimate'
+                  ? 'Budget estimate'
+                  : 'Safe to spend today';
+            return (
+              <>
+                <Text style={[styles.pulseLabel, { color: tokens.mutedForeground }]}>
+                  {hasDailyLimit ? dailyLabel : 'Spent this month'}
+                </Text>
+                <View style={styles.pulseNumRow}>
+                  <FinanceAmount
+                    value={hasDailyLimit ? safeToSpend.safeToSpendDaily : monthlySummary.totalSpent}
+                    style={[
+                      styles.pulseValue,
+                      {
+                        color:
+                          hasDailyLimit && safeToSpend.safeToSpendDaily < 0
+                            ? tokens.destructive
+                            : tokens.foreground,
+                      },
+                    ]}
+                  />
+                  {hasDailyLimit ? (
+                    <Text style={[styles.pulseUnit, { color: tokens.mutedForeground }]}>
+                      / day ({safeToSpend.remainingDaysInMonth}d left)
+                    </Text>
+                  ) : null}
+                </View>
+                {!hasDailyLimit ? (
+                  <Text style={[styles.pulseSub, { color: tokens.mutedForeground }]}>
+                    Set a monthly budget or confirm your spendable balances and payday.
+                  </Text>
+                ) : limit ? (
+                  <View style={{ marginTop: 6, gap: 4 }}>
+                    <Pressable onPress={() => setShowWhyAmount((v) => !v)} hitSlop={8}>
+                      <Text style={[styles.actionLink, { color: tokens.primary }]}>
+                        {showWhyAmount ? 'Hide breakdown' : 'Why this amount?'}
+                      </Text>
+                    </Pressable>
+                    {showWhyAmount ? (
+                      <View
+                        style={{
+                          padding: 10,
+                          borderRadius: 12,
+                          backgroundColor: tokens.muted,
+                          gap: 4,
+                        }}
+                      >
+                        <Text style={[styles.pulseSub, { color: tokens.foreground }]}>
+                          Budget limit/day:{' '}
+                          {limit.budgetDailyLimit === null ? 'Set a monthly budget' : `₹${limit.budgetDailyLimit.toLocaleString('en-IN')}`}
+                        </Text>
+                        <Text style={[styles.pulseSub, { color: tokens.foreground }]}>
+                          Cash limit/day{limit.cashThrough ? ` (through ${limit.cashThrough})` : ''}:{' '}
+                          {limit.cashDailyLimit === null ? 'Confirm balances & payday' : `₹${limit.cashDailyLimit.toLocaleString('en-IN')}`}
+                        </Text>
+                        {limit.shortfall > 0 ? (
+                          <Text style={[styles.pulseSub, { color: tokens.destructive }]}>
+                            Projected shortfall: ₹{limit.shortfall.toLocaleString('en-IN')}
+                          </Text>
+                        ) : null}
+                        {limit.missingSchedule ? (
+                          <Text style={[styles.pulseSub, { color: tokens.warning }]}>
+                            Confirm recurring bill due dates for a complete estimate.
+                          </Text>
+                        ) : null}
+                        {limit.status === 'combined' ? (
+                          <Text style={[styles.pulseSub, { color: tokens.mutedForeground }]}>
+                            The lower of budget and cash daily limits is used.
+                          </Text>
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+              </>
+            );
+          })()}
         </View>
 
         {hasBudget ? (

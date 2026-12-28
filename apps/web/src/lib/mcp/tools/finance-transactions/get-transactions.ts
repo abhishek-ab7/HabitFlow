@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { getSupabaseAdmin } from '../../supabase-admin';
+import { sanitizeFinanceContextForAi } from '@habitflow/core';
 import { authorizeMcpTool, mcpError, mcpJson } from '../tool-helpers';
 
 const EQUAL_FILTER_PAIRS = [
@@ -85,11 +86,13 @@ export function registerGetTransactionsTool(server: McpServer) {
         ? rows.filter((t: Record<string, any>) => Array.isArray(t.tags) && t.tags.includes(args.tag))
         : rows;
 
-      return mcpJson({
-        totalCount: count ?? filtered.length,
-        returnedCount: filtered.length,
-        transactions: filtered,
-      });
+      return mcpJson(
+        sanitizeFinanceContextForAi({
+          totalCount: count ?? filtered.length,
+          returnedCount: filtered.length,
+          transactions: filtered,
+        })
+      );
     }
   );
 }

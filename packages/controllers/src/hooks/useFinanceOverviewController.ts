@@ -3,10 +3,11 @@ import { getIstIsoDate } from '@habitflow/core';
 import { usePlatform } from '../platform-context';
 import { useFinanceStore } from '../stores/finance-store';
 
-export function useFinanceOverviewController(referenceDate = getIstIsoDate()) {
+export function useFinanceOverviewController(referenceDate = getIstIsoDate(), todayOnly = false) {
   const { nav, sensory } = usePlatform();
 
-  const selectedMonthKey = useFinanceStore((s) => s.selectedMonthKey);
+  const selectedMonth = useFinanceStore((s) => s.selectedMonthKey);
+  const selectedMonthKey = todayOnly ? referenceDate.slice(0, 7) : selectedMonth;
   const setSelectedMonthKey = useFinanceStore((s) => s.setSelectedMonthKey);
   const accounts = useFinanceStore((s) => s.accounts);
   const categories = useFinanceStore((s) => s.categories);
@@ -15,22 +16,23 @@ export function useFinanceOverviewController(referenceDate = getIstIsoDate()) {
   const creditCardStatements = useFinanceStore((s) => s.creditCardStatements);
   const debtRecords = useFinanceStore((s) => s.debtRecords);
   const emiTrackers = useFinanceStore((s) => s.emiTrackers);
+  const debtInstallments = useFinanceStore((s) => s.debtInstallments);
+  const monthlyCommitments = useFinanceStore((s) => s.monthlyCommitments);
+  const financeRecurringBills = useFinanceStore((s) => s.financeRecurringBills);
   const financeSipPlans = useFinanceStore((s) => s.financeSipPlans);
   const isLoading = useFinanceStore((s) => s.isLoading);
   const getMonthlySummary = useFinanceStore((s) => s.getMonthlySummary);
-  const getSafeToSpend = useFinanceStore((s) => s.getSafeToSpend);
   const getNetWorthSummary = useFinanceStore((s) => s.getNetWorthSummary);
   const getUpcomingObligations = useFinanceStore((s) => s.getUpcomingObligations);
 
   const monthlySummary = useMemo(
     () => getMonthlySummary(selectedMonthKey, referenceDate),
-    [selectedMonthKey, referenceDate, transactions, categories, budgets, getMonthlySummary]
+    [selectedMonthKey, referenceDate, transactions, categories, budgets, getMonthlySummary,
+      accounts, creditCardStatements, debtRecords, debtInstallments, monthlyCommitments,
+      financeRecurringBills, emiTrackers, financeSipPlans]
   );
 
-  const safeToSpend = useMemo(
-    () => getSafeToSpend(selectedMonthKey, referenceDate),
-    [selectedMonthKey, referenceDate, transactions, categories, budgets, getSafeToSpend]
-  );
+  const safeToSpend = monthlySummary;
 
   const netWorth = useMemo(
     () => getNetWorthSummary(),
@@ -39,7 +41,8 @@ export function useFinanceOverviewController(referenceDate = getIstIsoDate()) {
 
   const upcomingObligations = useMemo(
     () => getUpcomingObligations(referenceDate),
-    [referenceDate, transactions, accounts, getUpcomingObligations]
+    [referenceDate, transactions, accounts, getUpcomingObligations, monthlyCommitments,
+      financeRecurringBills, emiTrackers, financeSipPlans, debtRecords, debtInstallments, creditCardStatements]
   );
 
   const recentTransactions = useMemo(

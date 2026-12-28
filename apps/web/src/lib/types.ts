@@ -544,6 +544,8 @@ export interface FinanceAccount {
   gracePeriodDays?: number;
   lastStatementCheckedAt?: string;
   includeInNetWorth?: boolean;
+  spendableBalanceConfirmed?: boolean;
+  linkedBankAccountId?: string;
   currency: string;
   color: string;
   icon: string;
@@ -677,6 +679,7 @@ export interface FinanceTransaction {
   statementCycleKey?: string | null;
   paidStatementId?: string | null;
   isCreditCardPayment?: boolean;
+  dedupKey?: string | null;
   deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -693,6 +696,7 @@ export interface FinanceBudget {
   totalBudget: number;
   expectedIncome: number;
   plannedSipAmount?: number;
+  paydayConfirmed?: boolean;
   paydayOfMonth?: number; // 1..31 salary arrival day
   budgetMode?: FinanceBudgetMode;
   assignedIncome?: number;
@@ -917,6 +921,8 @@ export interface FinanceSipPlan {
   startDate: string;
   totalInvested: number;
   currentValue: number;
+  valuationDate?: string;
+  holdingAccountId?: string;
   expectedReturnAnnual?: number;
   accountId?: string;
   categoryId?: string;
@@ -938,7 +944,12 @@ export interface FinanceCategorizationRule {
   cleanMerchantName: string;
   categoryId: string;
   subcategory?: string;
+  accountId?: string;
   defaultTags?: string[];
+  autoApprove?: boolean;
+  maxAutoAmount?: number;
+  trustedMerchant?: boolean;
+  approvedAt?: string | null;
   isActive: boolean;
   deletedAt?: string | null;
   createdAt: string;
@@ -947,13 +958,17 @@ export interface FinanceCategorizationRule {
   isDirty?: boolean;
 }
 
+export type RecurringBillCadence = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'custom';
+
 export interface FinanceRecurringBill {
   id: string;
   userId: string;
   name: string;
   amount: number;
   previousAmount?: number;
-  cadence: 'monthly' | 'quarterly' | 'yearly';
+  cadence: RecurringBillCadence;
+  intervalMonths?: number;
+  nextDueDate?: string;
   dueDayOfMonth: number;
   categoryId: string;
   accountId?: string;
@@ -1020,6 +1035,17 @@ export interface MonthlyFinanceSummary {
   dayOfMonthProgressPct: number;
   netSavings: number;
   savingsRate: number;
+  cashSavings?: number;
+  cashSavingsRate?: number;
+  investmentRate?: number;
+  dailySpendLimit?: {
+    budgetDailyLimit: number | null;
+    cashDailyLimit: number | null;
+    cashThrough?: string;
+    status: 'combined' | 'budget_estimate' | 'cash_estimate' | 'setup';
+    missingSchedule: boolean;
+    shortfall: number;
+  };
   needsReviewCount: number;
   categoryBreakdown: CategorySpendItem[];
 }

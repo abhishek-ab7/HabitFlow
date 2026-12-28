@@ -24,7 +24,9 @@ export const webLiveDomainStores: LiveDomainStoresAdapter = {
   getFinanceSnapshot: () => {
     const s = useFinanceStore.getState();
     return {
-      ...s, createTransaction: s.addTransaction,
+      ...s,
+      categorizationRules: s.categorizationRules,
+      createTransaction: s.addTransaction,
       createDebtRecord: data => s.addDebtRecord({
         personName: data.personName, title: data.title, direction: data.direction,
         principalAmount: data.principalAmount, startDate: data.date,

@@ -15,6 +15,7 @@ export const DEFAULT_DOMAIN_STORES: LiveDomainStoresAdapter = {
     const s = useFinanceStore.getState();
     return { ...s, recurringBills: s.financeRecurringBills, sipPlans: s.financeSipPlans,
       commitments: s.monthlyCommitments,
+      categorizationRules: s.financeCategorizationRules,
       createDebtRecord: data => s.createDebtRecord({
         ...data, totalRepaidAmount: 0, remainingAmount: data.principalAmount,
         startDate: data.date, repaymentSchedule: 'lump_sum', status: 'active', color: '#8b5cf6',

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { sanitizeFinanceContextForAi } from '@habitflow/core';
 import { resolveGeminiApiKeys } from '@/lib/ai/gemini-server';
 import {
   runFinanceQaLoop,
@@ -19,7 +20,7 @@ function buildLocalFinanceFallback(question: string, context: unknown, fallbackR
 async function parseFinanceQaInput(req: NextRequest) {
   const body = await req.json();
   const question = typeof body?.question === 'string' ? body.question.trim() : '';
-  const context = body?.context ?? {};
+  const context = sanitizeFinanceContextForAi(body?.context ?? {});
   const history: FinanceQaHistoryMessage[] = Array.isArray(body?.history) ? body.history.slice(-6) : [];
   return { question, context, history };
 }

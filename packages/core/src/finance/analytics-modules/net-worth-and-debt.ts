@@ -22,6 +22,7 @@ export interface NetWorthInput {
 export interface NetWorthSummaryResult {
   liquidAssets: number;
   investmentAssets: number;
+  estimatedInvestmentCount: number;
   friendReceivables: number;
   totalAssets: number;
   creditCardLiabilities: number;
@@ -109,6 +110,11 @@ function computeCreditCardLiabilities(
 
 const LIQUID_ACCOUNT_TYPES = new Set(['bank', 'upi', 'cash', 'wallet']);
 
+export function resolveInvestmentValuation(plan: FinanceSipPlan) {
+  const estimated = !plan.valuationDate && !(plan.currentValue > 0);
+  return { value: estimated ? plan.totalInvested : plan.currentValue, estimated, date: plan.valuationDate };
+}
+
 export function calculateNetWorthSummary(input: NetWorthInput): NetWorthSummaryResult {
   const { accounts, sipPlans, debtRecords, emiTrackers, transactions, creditCardStatements, referenceDate } = input;
   const activeAccounts = accounts.filter(
@@ -117,9 +123,12 @@ export function calculateNetWorthSummary(input: NetWorthInput): NetWorthSummaryR
 
   const liquidAssets = sumAccountBalancesByTypes(activeAccounts, LIQUID_ACCOUNT_TYPES);
   const investmentAccountAssets = sumAccountBalancesByTypes(activeAccounts, new Set(['investment']));
-  const sipCorpus = sipPlans
-    .filter((s) => s.isActive && !s.deletedAt)
-    .reduce((sum, s) => sum + Math.max(s.currentValue || 0, s.totalInvested || 0), 0);
+  const investmentAccountIds = new Set(activeAccounts.filter((a) => a.type === 'investment').map((a) => a.id));
+  const standaloneHoldings = sipPlans.filter((plan) =>
+    !plan.deletedAt && (!plan.holdingAccountId || !investmentAccountIds.has(plan.holdingAccountId))
+  );
+  const valuations = standaloneHoldings.map(resolveInvestmentValuation);
+  const sipCorpus = valuations.reduce((sum, valuation) => sum + valuation.value, 0);
   const investmentAssets = investmentAccountAssets + sipCorpus;
 
   const debtSummary = calculateDebtSummary(debtRecords);
@@ -140,6 +149,7 @@ export function calculateNetWorthSummary(input: NetWorthInput): NetWorthSummaryR
   return {
     liquidAssets,
     investmentAssets,
+    estimatedInvestmentCount: valuations.filter((valuation) => valuation.estimated).length,
     friendReceivables,
     totalAssets,
     creditCardLiabilities,

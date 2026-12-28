@@ -40,7 +40,8 @@ export function useMonthlyBudgetController(params: {
   const [budgetMode, setBudgetMode] = useState<FinanceBudgetMode>('cap');
   const [overallInput, setOverallInput] = useState('');
   const [expectedIncomeInput, setExpectedIncomeInput] = useState('');
-  const [paydayInput, setPaydayInput] = useState('1');
+  const [paydayInput, setPaydayInput] = useState('');
+  const [paydayConfirmed, setPaydayConfirmed] = useState(false);
   const [plannedSipInput, setPlannedSipInput] = useState('');
   const [categoryInputs, setCategoryInputs] = useState<Record<string, string>>({});
   const [categoryRollovers, setCategoryRollovers] = useState<Record<string, boolean>>({});
@@ -72,6 +73,7 @@ export function useMonthlyBudgetController(params: {
     setLeaveDaysInput('0');
     setShowLeaveHelper(false);
     setPaydayInput(init.paydayInput);
+    setPaydayConfirmed(false);
     setPlannedSipInput(init.plannedSipInput);
     setCategoryInputs(init.categoryInputs);
     setCategoryRollovers(init.categoryRollovers);
@@ -109,7 +111,8 @@ export function useMonthlyBudgetController(params: {
       await saveMonthlyBudgetSettings(selectedMonth, effectiveOverall, numericLimits, {
         expectedIncome: derived.expectedIncomeNum,
         plannedSipAmount: derived.plannedSipNum,
-        paydayOfMonth: normalizePaydayOfMonth(parseInt(paydayInput, 10)) ?? 1,
+        paydayOfMonth: normalizePaydayOfMonth(parseInt(paydayInput, 10)),
+        paydayConfirmed: paydayConfirmed || undefined,
         categoryRollovers,
         budgetMode,
         assignedIncome: budgetMode === 'zero_based' ? derived.totalAssigned : undefined,
@@ -142,7 +145,7 @@ export function useMonthlyBudgetController(params: {
     budgetMode, setBudgetMode,
     overallInput, setOverallInput,
     expectedIncomeInput, setExpectedIncomeInput,
-    paydayInput, setPaydayInput,
+    paydayInput, setPaydayInput: (value: string) => { setPaydayInput(value); setPaydayConfirmed(Boolean(normalizePaydayOfMonth(Number(value)))); },
     plannedSipInput, setPlannedSipInput,
     categoryInputs, setCategoryInputs,
     categoryRollovers, setCategoryRollovers,

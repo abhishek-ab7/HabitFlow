@@ -40,7 +40,7 @@ export function SipFormSheet({
   const [monthlyAmount, setMonthlyAmount] = useState('');
   const [sipDay, setSipDay] = useState('10');
   const [totalInvested, setTotalInvested] = useState('0');
-  const [currentValue, setCurrentValue] = useState('0');
+  const [currentValue, setCurrentValue] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -52,7 +52,7 @@ export function SipFormSheet({
       setMonthlyAmount(String(editingSip.monthlyAmount));
       setSipDay(String(editingSip.sipDayOfMonth));
       setTotalInvested(String(editingSip.totalInvested));
-      setCurrentValue(String(editingSip.currentValue));
+      setCurrentValue(editingSip.valuationDate || editingSip.currentValue > 0 ? String(editingSip.currentValue) : '');
     } else {
       setName('');
       setPlatform('Zerodha Coin');
@@ -60,7 +60,7 @@ export function SipFormSheet({
       setMonthlyAmount('');
       setSipDay('10');
       setTotalInvested('0');
-      setCurrentValue('0');
+      setCurrentValue('');
     }
   }, [visible, editingSip]);
 
@@ -71,7 +71,10 @@ export function SipFormSheet({
 
     const numDay = Math.min(31, Math.max(1, Number.parseInt(sipDay, 10) || 10));
     const numInvested = Math.max(0, Number.parseFloat(totalInvested) || 0);
-    const numCurrent = Math.max(0, Number.parseFloat(currentValue) || numInvested);
+    const parsedValue = Number.parseFloat(currentValue);
+    const hasValuation = Number.isFinite(parsedValue) && parsedValue >= 0;
+    const numCurrent = hasValuation ? parsedValue : 0;
+    const valuationDate = hasValuation ? getIstIsoDate() : undefined;
 
     const defaultCat = categories[0]?.id ?? 'investment';
     const defaultAcc = accounts.find((a) => a.isDefault && !a.archived)?.id ?? accounts[0]?.id;
@@ -87,6 +90,7 @@ export function SipFormSheet({
           sipDayOfMonth: numDay,
           totalInvested: numInvested,
           currentValue: numCurrent,
+          valuationDate,
         });
       } else {
         await createSipPlan({
@@ -98,6 +102,7 @@ export function SipFormSheet({
           startDate: getIstIsoDate(),
           totalInvested: numInvested,
           currentValue: numCurrent,
+          valuationDate,
           accountId: defaultAcc,
           categoryId: defaultCat,
           isActive: true,

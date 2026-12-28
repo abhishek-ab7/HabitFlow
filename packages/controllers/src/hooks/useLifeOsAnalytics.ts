@@ -14,7 +14,8 @@ import { useUserSettingsStore } from '../stores/user-settings-store';
 
 export function useLifeOsAnalytics(
   range: AnalyticsRangeKey = '30d',
-  referenceDate?: Date
+  referenceDate?: Date,
+  financeVisible = true
 ): LifeOsAnalyticsSnapshot {
   const settings = useUserSettingsStore((s) => s.settings);
   const habits = useHabitStore((s) => s.habits);
@@ -48,7 +49,7 @@ export function useLifeOsAnalytics(
       computeLifeOsAnalytics({
         range,
         referenceDate,
-        settings,
+        settings: financeVisible ? settings : { ...settings, showFinance: false } as NonNullable<typeof settings>,
         habits,
         completions,
         goals,
@@ -77,6 +78,7 @@ export function useLifeOsAnalytics(
       range,
       referenceDate,
       settings,
+      financeVisible,
       habits,
       completions,
       goals,

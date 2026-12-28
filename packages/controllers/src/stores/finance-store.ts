@@ -457,6 +457,8 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       transactions: s.transactions,
       categories: s.categories,
       budgets: s.budgets,
+      accounts: s.accounts,
+      creditCardStatements: s.creditCardStatements,
       commitments: s.monthlyCommitments,
       emiTrackers: s.emiTrackers,
       debtRecords: s.debtRecords,

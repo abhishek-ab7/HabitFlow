@@ -62,6 +62,7 @@ export function OverviewMetricCards({
           </View>
           <Text style={[styles.metricValue, { color: tokens.info }]}>
             {formatInr(monthlySummary.totalInvested)}
+            {monthlySummary.totalIncome > 0 && monthlySummary.investmentRate !== undefined ? ' · ' + monthlySummary.investmentRate + '%' : ''}
           </Text>
         </Card>
 
@@ -69,7 +70,7 @@ export function OverviewMetricCards({
           <View style={styles.metricHeader}>
             <PiggyBank size={15} color={tokens.primary} />
             <Text style={[styles.metricLabel, { color: tokens.mutedForeground }]}>
-              Savings ({Math.round(monthlySummary.savingsRate)}%)
+              Total savings{monthlySummary.totalIncome > 0 ? ' · ' + monthlySummary.savingsRate + '%' : ''}
             </Text>
           </View>
           <Text
@@ -80,6 +81,12 @@ export function OverviewMetricCards({
           >
             {formatInr(monthlySummary.netSavings)}
           </Text>
+          {monthlySummary.cashSavings !== undefined && (
+            <Text style={[styles.metricLabel, { color: tokens.mutedForeground }]}>
+              Cash savings {formatInr(monthlySummary.cashSavings)}
+              {monthlySummary.totalIncome > 0 ? ' · ' + monthlySummary.cashSavingsRate + '%' : ''}
+            </Text>
+          )}
         </Card>
       </View>
 

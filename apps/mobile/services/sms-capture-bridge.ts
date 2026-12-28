@@ -1,4 +1,7 @@
 import {
+  computeTransactionDedupKey,
+  evaluateSmartCaptureTransaction,
+  isDuplicateFinanceTransaction,
   isLikelyOtpOrNonTransaction,
   parseSingleSmsOrNotification,
   type FinanceAccount,
@@ -8,7 +11,13 @@ import {
   type KeyValueStorageAdapter,
   type ParsedSmsExpense,
 } from '@habitflow/core';
+import type { LocalDatabaseAdapter } from '@habitflow/storage';
 import type { CaptureEventSource } from '../native-modules/android-sms-capture';
+import {
+  UPI_CONFIRM_CHANNEL_ID,
+  type AlertNotificationsAdapter,
+} from './alert-notifications';
+import { recordBackgroundTransaction } from './notification-actions';
 
 export const SMS_CAPTURE_SEEN_KEYS_STORAGE_KEY = 'habitflow_sms_seen_keys_v1';
 export const MAX_SEEN_CAPTURE_KEYS = 1000;
@@ -189,7 +198,24 @@ export async function ingestRawCaptureMessages(
       parsed.isDuplicate ||
       persistedSeen.has(dedupKey) ||
       existingKeys.has(dedupKey) ||
-      batchSeen.has(dedupKey)
+      batchSeen.has(dedupKey) ||
+      isDuplicateFinanceTransaction(
+        {
+          amount: parsed.amount,
+          date: resolvedDate,
+          merchant: parsed.title,
+          referenceId: parsed.referenceId,
+          type: parsed.type,
+          dedupKey: computeTransactionDedupKey({
+            amount: parsed.amount,
+            date: resolvedDate,
+            merchant: parsed.title,
+            referenceId: parsed.referenceId,
+            type: parsed.type,
+          }),
+        },
+        activeExisting
+      )
     ) {
       duplicateCount += 1;
       continue;
@@ -222,4 +248,197 @@ export function splitManualCaptureText(rawText: string): RawCaptureMessage[] {
       ? blocks[0].split('\n').map((l) => l.trim()).filter(Boolean)
       : blocks;
   return chunks.map((body, idx) => ({ id: `manual_${idx}`, source: 'manual', body }));
+}
+
+export interface ProcessSmartBackgroundCaptureParams {
+  messages: RawCaptureMessage[];
+  db: LocalDatabaseAdapter;
+  kv: KeyValueStorageAdapter;
+  userId?: string | null;
+  notificationsImpl?: AlertNotificationsAdapter | null;
+}
+
+export interface ProcessSmartBackgroundCaptureResult {
+  autoRecordedCount: number;
+  queuedForReviewCount: number;
+  duplicateCount: number;
+  skippedNoiseCount: number;
+  discreetNotificationSent: boolean;
+}
+
+/**
+ * Smart background tracking for authorized SMS & UPI capture:
+ * - Continues running even when Finance is hidden or locked.
+ * - Automatically records transactions matching user-approved rules within their amount limits.
+ * - Routes uncertain/unfamiliar/over-limit transactions to the private review queue (`needsReview: true`)
+ *   and sends a discreet notification that never leaks merchant names or amounts.
+ */
+export async function processSmartBackgroundCapture(
+  params: ProcessSmartBackgroundCaptureParams
+): Promise<ProcessSmartBackgroundCaptureResult> {
+  const { messages, db, kv, userId, notificationsImpl } = params;
+  const ownership = { includeUnowned: true };
+  const [existingTransactions, categories, accounts, rules] = await Promise.all([
+    db.getTable<FinanceTransaction>('financeTransactions').getActive(userId, ownership),
+    db.getTable<FinanceCategory>('financeCategories').getActive(userId, ownership),
+    db.getTable<FinanceAccount>('financeAccounts').getActive(userId, ownership),
+    db.getTable<FinanceCategorizationRule>('financeCategorizationRules').getActive(userId, ownership),
+  ]);
+
+  const ingested = await ingestRawCaptureMessages({
+    messages,
+    kv,
+    existingTransactions,
+    categories,
+    accounts,
+    rules,
+  });
+
+  let autoRecordedCount = 0;
+  let queuedForReviewCount = 0;
+  let duplicateCount = ingested.duplicateCount;
+  const committedKeys: string[] = [];
+  const runtimeTxs = [...existingTransactions];
+
+  for (const draft of ingested.drafts) {
+    const captureType: 'expense' | 'income' = draft.type === 'income' ? 'income' : 'expense';
+    const decision = evaluateSmartCaptureTransaction({
+      candidate: {
+        title: draft.title,
+        rawMerchant: draft.rawMerchant,
+        amount: draft.amount,
+        type: captureType,
+        date: draft.date,
+        referenceId: draft.referenceId,
+        categoryId: draft.categoryId,
+        accountId: draft.accountId,
+        confidence: draft.confidence,
+        rawText: draft.rawText,
+        source: draft.source,
+      },
+      rules,
+      existingTransactions: runtimeTxs,
+    });
+
+    if (decision.action === 'skip_duplicate') {
+      duplicateCount += 1;
+      continue;
+    }
+
+    if (decision.action === 'auto_record') {
+      const saved = await recordBackgroundTransaction({
+        db,
+        userId,
+        title: decision.cleanMerchantName,
+        type: captureType,
+        amount: draft.amount,
+        date: draft.date,
+        categoryId: decision.categoryId,
+        accountId: decision.accountId,
+        dedupKey: decision.dedupKey,
+        referenceId: draft.referenceId,
+        tags: decision.tags,
+        needsReview: false,
+        notes: `Auto-recorded by rule (${decision.rule.cleanMerchantName})`,
+      });
+      if (saved.created) {
+        autoRecordedCount += 1;
+        committedKeys.push(draft.dedupKey);
+        runtimeTxs.push({
+          id: saved.transactionId || draft.id,
+          userId: userId ?? 'local-user',
+          title: decision.cleanMerchantName,
+          merchantName: decision.cleanMerchantName,
+          amount: draft.amount,
+          type: captureType,
+          categoryId: decision.categoryId,
+          accountId: decision.accountId || '',
+          date: draft.date,
+          monthKey: draft.date.slice(0, 7),
+          tags: decision.tags,
+          isRecurring: false,
+          needsReview: false,
+          dedupKey: decision.dedupKey,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      } else {
+        duplicateCount += 1;
+      }
+      continue;
+    }
+
+    const saved = await recordBackgroundTransaction({
+      db,
+      userId,
+      title: draft.title,
+      type: captureType,
+      amount: draft.amount,
+      date: draft.date,
+      categoryId: draft.categoryId,
+      accountId: draft.accountId,
+      dedupKey: decision.dedupKey,
+      referenceId: draft.referenceId,
+      tags: Array.from(new Set(['private-review', ...(draft.tags ?? []), ...(draft.referenceId ? [`ref:${draft.referenceId}`] : [])])),
+      needsReview: true,
+      notes: `Queued for private review (${decision.reason})`,
+    });
+    if (saved.created) {
+      queuedForReviewCount += 1;
+      committedKeys.push(draft.dedupKey);
+      runtimeTxs.push({
+        id: saved.transactionId || draft.id,
+        userId: userId ?? 'local-user',
+        title: draft.title,
+        merchantName: draft.title,
+        amount: draft.amount,
+        type: captureType,
+        categoryId: draft.categoryId,
+        accountId: draft.accountId || '',
+        date: draft.date,
+        monthKey: draft.date.slice(0, 7),
+        tags: ['private-review'],
+        isRecurring: false,
+        needsReview: true,
+        dedupKey: decision.dedupKey,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+    } else {
+      duplicateCount += 1;
+    }
+  }
+
+  if (committedKeys.length > 0) {
+    await markCaptureKeysCommitted(committedKeys, kv);
+  }
+
+  let discreetNotificationSent = false;
+  if (queuedForReviewCount > 0 && notificationsImpl?.scheduleNotificationAsync) {
+    try {
+      await notificationsImpl.scheduleNotificationAsync({
+        content: {
+          title: 'Private review queue updated',
+          body:
+            queuedForReviewCount === 1
+              ? '1 captured transaction is ready for your private review.'
+              : `${queuedForReviewCount} captured transactions are ready for your private review.`,
+          sound: true,
+          data: { href: '/finance?tab=activity&review=1' },
+        },
+        trigger: { channelId: UPI_CONFIRM_CHANNEL_ID },
+      });
+      discreetNotificationSent = true;
+    } catch {
+      // Non-blocking
+    }
+  }
+
+  return {
+    autoRecordedCount,
+    queuedForReviewCount,
+    duplicateCount,
+    skippedNoiseCount: ingested.skippedOtpOrNoiseCount,
+    discreetNotificationSent,
+  };
 }

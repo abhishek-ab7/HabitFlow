@@ -1,3 +1,4 @@
+import { dateInFinanceMonth, recurringBillDueDate } from '../recurring-dates';
 import type {
   DebtInstallment,
   DebtRecord,
@@ -18,8 +19,7 @@ interface ObligationWindow {
 }
 
 function makeDueDateStr(currentMonthKey: string, dayOfMonth: number): string {
-  const paddedDay = String(Math.min(28, Math.max(1, dayOfMonth))).padStart(2, '0');
-  return `${currentMonthKey}-${paddedDay}`;
+  return dateInFinanceMonth(currentMonthKey, dayOfMonth);
 }
 
 function isEmiActiveAndDue(
@@ -49,7 +49,7 @@ function collectEmiObligations(
         sourceId: emi.id,
         type: 'emi' as const,
         title: `${emi.loanName} EMI`,
-        subtitle: `${emi.lenderName} Â· Month ${emi.paidMonths + 1}/${emi.tenureMonths}`,
+        subtitle: `${emi.lenderName} · Month ${emi.paidMonths + 1}/${emi.tenureMonths}`,
         amount: emi.emiAmount,
         dueDate: makeDueDateStr(win.currentMonthKey, emi.billingDayOfMonth),
         daysUntilDue,
@@ -75,7 +75,7 @@ function collectCommitmentObligations(
       sourceId: ledger.commitment.id,
       type: 'commitment',
       title: `${ledger.commitment.title} (${ledger.commitment.recipientName})`,
-      subtitle: `${formatINR(ledger.totalFulfilledAmount)} fulfilled Â· ${formatINR(ledger.remainingBalance)} left`,
+      subtitle: `${formatINR(ledger.totalFulfilledAmount)} fulfilled · ${formatINR(ledger.remainingBalance)} left`,
       amount: ledger.remainingBalance,
       dueDate: makeDueDateStr(win.currentMonthKey, ledger.commitment.dueDayOfMonth),
       daysUntilDue,
@@ -120,7 +120,7 @@ function collectDebtObligations(
       sourceId: debt.id,
       type: 'debt',
       title: `Pay ${debt.personName} (Installment)`,
-      subtitle: `${debt.title} Â· ${formatINR(debt.remainingAmount)} remaining`,
+      subtitle: `${debt.title} · ${formatINR(debt.remainingAmount)} remaining`,
       amount: stillDue,
       dueDate: makeDueDateStr(win.currentMonthKey, dueDay),
       daysUntilDue,
@@ -186,20 +186,30 @@ export function calculateUpcomingFinancialObligations(input: {
     ...collectEmiObligations(input.emiTrackers, input.transactions, win),
     ...collectCommitmentObligations(input.commitments, input.transactions, win),
     ...collectDebtObligations(input.debtRecords, input.debtInstallments, win),
-    ...collectMonthlyScheduleItems(input.recurringBills, win, (bill) => ({
-      lastPaidMonthKey: bill.lastPaidMonthKey,
-      dueDay: bill.dueDayOfMonth,
-      type: 'bill',
-      title: bill.name,
-      subtitle: `Recurring ${bill.cadence} bill`,
-      amount: bill.amount,
-    })),
+    ...input.recurringBills.flatMap((bill): FinancialObligationItem[] => {
+      const today = makeDueDateStr(win.currentMonthKey, win.currentDay);
+      const end = new Date(today + 'T00:00:00Z');
+      end.setUTCDate(end.getUTCDate() + win.withinDays);
+      const cutoff = end.toISOString().slice(0, 10);
+      const months = cutoff.startsWith(win.currentMonthKey)
+        ? [win.currentMonthKey] : [win.currentMonthKey, cutoff.slice(0, 7)];
+      return months.flatMap((month): FinancialObligationItem[] => {
+        const dueDate = recurringBillDueDate(bill, month);
+        if (!dueDate || dueDate > cutoff) return [];
+        const daysUntilDue = Math.round((Date.parse(dueDate) - Date.parse(today)) / 86_400_000);
+        return [{
+          id: 'bill-' + bill.id, sourceId: bill.id, type: 'bill', title: bill.name,
+          subtitle: 'Recurring ' + bill.cadence + ' bill', amount: bill.amount, dueDate,
+          daysUntilDue, isOverdue: daysUntilDue < 0, status: 'pending',
+        }];
+      });
+    }),
     ...collectMonthlyScheduleItems(input.sipPlans, win, (sip) => ({
       lastPaidMonthKey: sip.lastInvestedMonthKey,
       dueDay: sip.sipDayOfMonth,
       type: 'sip',
       title: `${sip.name} SIP`,
-      subtitle: `${sip.platform} Â· ${sip.assetClass.toUpperCase()}`,
+      subtitle: `${sip.platform} · ${sip.assetClass.toUpperCase()}`,
       amount: sip.monthlyAmount,
     })),
   ].sort((a, b) => a.daysUntilDue - b.daysUntilDue);

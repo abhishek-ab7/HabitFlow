@@ -528,6 +528,7 @@ export interface FinanceStore {
       expectedIncome?: number;
       plannedSipAmount?: number;
       paydayOfMonth?: number;
+      paydayConfirmed?: boolean;
       categoryRollovers?: Record<string, boolean>;
       budgetMode?: FinanceBudgetMode;
       assignedIncome?: number;

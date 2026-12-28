@@ -1,3 +1,4 @@
+import { useFinanceAccess } from '../../components/security/BiometricFinanceGate';
 import React, { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,7 +35,9 @@ export default function AnalyticsTabScreen(): React.JSX.Element {
   const [range, setRange] = useState<AnalyticsRangeKey>('30d');
   const [refreshing, setRefreshing] = useState(false);
 
-  const snapshot = useLifeOsAnalytics(range);
+  const { canViewDetails } = useFinanceAccess();
+  const snapshot = useLifeOsAnalytics(range, undefined, canViewDetails);
+  const visibleTab = !canViewDetails && activeTab === 'finance' ? 'pulse' : activeTab;
 
   const handleRefresh = useCallback(async () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
@@ -107,8 +110,8 @@ export default function AnalyticsTabScreen(): React.JSX.Element {
               },
             ]}
           >
-            {TABS.map((tab) => {
-              const active = activeTab === tab.id;
+            {TABS.filter((tab) => tab.id !== 'finance' || canViewDetails).map((tab) => {
+              const active = visibleTab === tab.id;
               return (
                 <Pressable
                   key={tab.id}
@@ -154,10 +157,10 @@ export default function AnalyticsTabScreen(): React.JSX.Element {
           }
           showsVerticalScrollIndicator={false}
         >
-          {activeTab === 'pulse' ? <PulseTab snapshot={snapshot} /> : null}
-          {activeTab === 'habits' ? <HabitsAnalyticsTab snapshot={snapshot} /> : null}
-          {activeTab === 'finance' ? <FinanceAnalyticsTab snapshot={snapshot} /> : null}
-          {activeTab === 'fitness' ? <FitnessAnalyticsTab snapshot={snapshot} /> : null}
+          {visibleTab === 'pulse' ? <PulseTab snapshot={snapshot} /> : null}
+          {visibleTab === 'habits' ? <HabitsAnalyticsTab snapshot={snapshot} /> : null}
+          {visibleTab === 'finance' ? <FinanceAnalyticsTab snapshot={snapshot} /> : null}
+          {visibleTab === 'fitness' ? <FitnessAnalyticsTab snapshot={snapshot} /> : null}
         </ScrollView>
       </SafeAreaView>
     </AmbientCanvas>

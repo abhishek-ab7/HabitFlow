@@ -45,6 +45,7 @@ export function AccountFormSheet({
   const [billingDay, setBillingDay] = useState('15');
   const [dueDay, setDueDay] = useState('5');
   const [isDefault, setIsDefault] = useState(false);
+  const [confirmSpendable, setConfirmSpendable] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const isEditing = Boolean(editingAccount);
@@ -69,10 +70,12 @@ export function AccountFormSheet({
       setBillingDay(String(editingAccount.billingDay ?? editingAccount.statementDay ?? 15));
       setDueDay(String(editingAccount.dueDay ?? 5));
       setIsDefault(Boolean(editingAccount.isDefault));
+      setConfirmSpendable(Boolean(editingAccount.spendableBalanceConfirmed));
     } else {
       setName('');
       setType('bank');
-      setBalance('0');
+      setBalance('');
+      setConfirmSpendable(false);
       setCreditLimit('100000');
       setBillingDay('15');
       setDueDay('5');
@@ -102,6 +105,7 @@ export function AccountFormSheet({
         statementDay: type === 'credit_card' ? numBilling : undefined,
         dueDay: type === 'credit_card' ? numDue : undefined,
         includeInNetWorth: true,
+        spendableBalanceConfirmed: confirmSpendable && type !== 'credit_card' && type !== 'investment' && Number.isFinite(Number.parseFloat(balance)),
         currency: 'INR',
         color: editingAccount?.color ?? '#10b981',
         icon: editingAccount?.icon ?? (type === 'credit_card' ? 'CreditCard' : 'Landmark'),
@@ -266,6 +270,10 @@ export function AccountFormSheet({
           thumbColor={tokens.foreground}
         />
       </View>
+      {['bank', 'cash', 'upi', 'wallet'].includes(type) && (
+        <Chip label="Include confirmed balance in Safe-to-Spend"
+          selected={confirmSpendable} onPress={() => setConfirmSpendable((confirmed) => !confirmed)} />
+      )}
     </ModalSheet>
   );
 }

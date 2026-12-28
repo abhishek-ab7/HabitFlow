@@ -1,5 +1,6 @@
 'use client';
 
+import { getIstIsoDate, recurringBillDueDate, suggestNextRecurringBillDueDate, type RecurringBillCadence } from '@habitflow/core';
 import React, { useState } from 'react';
 import { Plus, Repeat, AlertTriangle, Trash2 } from 'lucide-react';
 import { useFinanceStore, formatINR } from '@/lib/stores/finance-store';
@@ -22,10 +23,17 @@ import { toast } from 'sonner';
 function RecurringBillCard(props: {
   bill: FinanceRecurringBill;
   isPaid: boolean;
+  selectedMonth: string;
   onMarkPaid: (bill: FinanceRecurringBill) => Promise<void>;
   onDelete: (billId: string) => Promise<void>;
 }) {
-  const { bill, isPaid, onMarkPaid, onDelete } = props;
+  const { bill, isPaid, onMarkPaid, onDelete, selectedMonth } = props;
+  const updateBill = useFinanceStore((state) => state.updateRecurringBill);
+  const transactions = useFinanceStore((state) => state.transactions);
+  const [date, setDate] = useState('');
+  const hasMissingDate = bill.cadence !== 'monthly' && !bill.nextDueDate;
+  const canPay = Boolean(recurringBillDueDate(bill, selectedMonth));
+  const suggestedDate = suggestNextRecurringBillDueDate(bill, transactions, getIstIsoDate()) ?? '';
   const hasPriceHike = Boolean(bill.previousAmount && bill.amount > bill.previousAmount);
 
   return (
@@ -46,17 +54,27 @@ function RecurringBillCard(props: {
           <p className="text-xs text-muted-foreground font-mono tabular-nums capitalize">
             Day {bill.dueDayOfMonth} · {formatINR(bill.amount)} · {bill.cadence}
           </p>
+          {hasMissingDate && (
+            <div className="grid gap-1">
+              <Label htmlFor={'bill-due-' + bill.id}>Confirm next due date</Label>
+              <Input id={'bill-due-' + bill.id} type="date" value={date || suggestedDate} onChange={(event) => setDate(event.target.value)} />
+              <Button type="button" size="sm" variant="outline" disabled={!(date || suggestedDate)} onClick={async () => {
+                const nextDueDate = date || suggestedDate;
+                await updateBill(bill.id, { nextDueDate, dueDayOfMonth: Number(nextDueDate.slice(8)) });
+              }}>Confirm date</Button>
+            </div>
+          )}
         </div>
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        {!isPaid ? (
+        {canPay ? (
           <Button type="button" size="sm" onClick={() => void onMarkPaid(bill)} className="h-8 px-3 text-xs rounded-lg">
             Mark Paid
           </Button>
-        ) : (
+        ) : isPaid ? (
           <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Paid</span>
-        )}
+        ) : null}
         <button type="button" onClick={() => void onDelete(bill.id)} className="text-muted-foreground hover:text-rose-500 p-1.5" aria-label="Delete recurring bill">
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -74,10 +92,12 @@ function NewRecurringBillDialog(props: {
   onBillAmountChange: (v: string) => void;
   billPrevAmount: string;
   onBillPrevAmountChange: (v: string) => void;
-  billCadence: 'monthly' | 'quarterly' | 'yearly';
-  onBillCadenceChange: (v: 'monthly' | 'quarterly' | 'yearly') => void;
+  billCadence: RecurringBillCadence;
+  onBillCadenceChange: (v: RecurringBillCadence) => void;
   billDueDay: string;
   onBillDueDayChange: (v: string) => void;
+  billNextDueDate: string;
+  onBillNextDueDateChange: (v: string) => void;
   onSubmit: (e: React.FormEvent) => void;
 }) {
   return (
@@ -108,12 +128,14 @@ function NewRecurringBillDialog(props: {
               <select
                 id="b-cad"
                 value={props.billCadence}
-                onChange={(e) => props.onBillCadenceChange(e.target.value as 'monthly' | 'quarterly' | 'yearly')}
+                onChange={(e) => props.onBillCadenceChange(e.target.value as RecurringBillCadence)}
                 className="w-full h-11 px-3 text-sm rounded-xl border border-input bg-background"
               >
                 <option value="monthly">Monthly</option>
-                <option value="quarterly">Quarterly</option>
-                <option value="yearly">Yearly</option>
+                <option value="quarterly">Quarterly (3 mo)</option>
+                <option value="half_yearly">Half-Yearly (6 mo)</option>
+                <option value="yearly">Yearly (12 mo)</option>
+                <option value="custom">Custom interval</option>
               </select>
             </div>
             <div className="space-y-1.5">
@@ -121,6 +143,19 @@ function NewRecurringBillDialog(props: {
               <Input id="b-day" type="number" min="1" max="31" value={props.billDueDay} onChange={(e) => props.onBillDueDayChange(e.target.value)} className="h-11 font-mono tabular-nums" />
             </div>
           </div>
+          {props.billCadence !== 'monthly' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="b-next-due">Next Due Date (confirm schedule)</Label>
+              <Input
+                id="b-next-due"
+                type="date"
+                value={props.billNextDueDate}
+                onChange={(e) => props.onBillNextDueDateChange(e.target.value)}
+                className="h-11"
+                required
+              />
+            </div>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => props.onOpenChange(false)}>Cancel</Button>
             <Button type="submit">Save Bill</Button>
@@ -155,6 +190,7 @@ function BillsGridOrEmpty(props: {
         <RecurringBillCard
           key={bill.id}
           bill={bill}
+          selectedMonth={selectedMonth}
           isPaid={bill.lastPaidMonthKey === selectedMonth}
           onMarkPaid={onMarkPaid}
           onDelete={onDelete}
@@ -168,20 +204,22 @@ function buildNewBillPayload(params: {
   billName: string;
   amt: number;
   billPrevAmount: string;
-  billCadence: 'monthly' | 'quarterly' | 'yearly';
+  billCadence: RecurringBillCadence;
   billDueDay: string;
+  billNextDueDate: string;
   categories: ReturnType<typeof useFinanceStore.getState>['categories'];
   accounts: ReturnType<typeof useFinanceStore.getState>['accounts'];
 }) {
-  const { billName, amt, billPrevAmount, billCadence, billDueDay, categories, accounts } = params;
+  const { billName, amt, billPrevAmount, billCadence, billDueDay, billNextDueDate, categories, accounts } = params;
   const utilCat = categories.find((c) => c.slug === 'bills-utilities') || categories[0];
   const defaultAcc = accounts.find((a) => a.isDefault) || accounts[0];
-  const parsedDay = parseInt(billDueDay, 10) || 10;
+  const parsedDay = billNextDueDate ? Number(billNextDueDate.slice(8)) : parseInt(billDueDay, 10) || 10;
   return {
     name: billName.trim(),
     amount: amt,
     previousAmount: parseFloat(billPrevAmount) || undefined,
     cadence: billCadence,
+    nextDueDate: billNextDueDate || undefined,
     dueDayOfMonth: Math.min(31, Math.max(1, parsedDay)),
     categoryId: utilCat?.id || '',
     accountId: defaultAcc?.id,
@@ -211,8 +249,9 @@ export function BillsSubsSection() {
   const [billName, setBillName] = useState('');
   const [billAmount, setBillAmount] = useState('');
   const [billPrevAmount, setBillPrevAmount] = useState('');
-  const [billCadence, setBillCadence] = useState<'monthly' | 'quarterly' | 'yearly'>('monthly');
+  const [billCadence, setBillCadence] = useState<RecurringBillCadence>('monthly');
   const [billDueDay, setBillDueDay] = useState('10');
+  const [billNextDueDate, setBillNextDueDate] = useState('');
   const feedback = useFeedback();
 
   const activeBills = recurringBills.filter((b) => b.isActive && !b.deletedAt);
@@ -227,13 +266,14 @@ export function BillsSubsSection() {
     }
     feedback.success();
     await addRecurringBill(
-      buildNewBillPayload({ billName, amt, billPrevAmount, billCadence, billDueDay, categories, accounts })
+      buildNewBillPayload({ billName, amt, billPrevAmount, billCadence, billDueDay, billNextDueDate, categories, accounts })
     );
     toast.success(`Added ${billName.trim()} bill`);
     setIsNewBillOpen(false);
     setBillName('');
     setBillAmount('');
     setBillPrevAmount('');
+    setBillNextDueDate('');
   };
 
   const handlePauseBill = async (bill: FinanceRecurringBill) => {
@@ -285,6 +325,8 @@ export function BillsSubsSection() {
         onBillCadenceChange={setBillCadence}
         billDueDay={billDueDay}
         onBillDueDayChange={setBillDueDay}
+        billNextDueDate={billNextDueDate}
+        onBillNextDueDateChange={setBillNextDueDate}
         onSubmit={handleCreateBill}
       />
     </section>

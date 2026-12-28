@@ -1,5 +1,6 @@
 export {
   calculateNetWorthSummary,
+  resolveInvestmentValuation,
   calculateDebtSummary,
   calculateFriendLedgerGroups,
   type NetWorthInput,

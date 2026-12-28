@@ -32,7 +32,7 @@ export function SafeSpendWidget({ snapshot }: SafeSpendWidgetProps): React.JSX.E
   const clampedPct = Math.min(100, Math.max(0, Math.round(budgetUsedPercent)));
   const fillColor = resolveBarColor(clampedPct, isMasked);
   const subtitle = isMasked
-    ? 'Biometric lock active'
+    ? (snapshot.isHidden ? 'Enable Finance in HabitFlow' : 'Finance is locked')
     : `${remainingDays}d left · ${clampedPct}% used`;
 
   return (
@@ -61,7 +61,7 @@ export function SafeSpendWidget({ snapshot }: SafeSpendWidgetProps): React.JSX.E
         }}
       >
         <TextWidget
-          text="Safe Spend"
+          text={snapshot.amountLabel ?? "Safe Spend"}
           style={{
             fontSize: 12,
             fontWeight: 'bold',

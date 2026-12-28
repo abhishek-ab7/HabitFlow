@@ -14,6 +14,20 @@ vi.mock('@/providers/sync-provider', () => ({
   SyncProvider: ({ children }: any) => <div data-testid="sync-provider">{children}</div>,
 }));
 
+vi.mock('@/providers/finance-security-provider', () => ({
+  FinanceSecurityProvider: ({ children }: any) => <div data-testid="finance-security-provider">{children}</div>,
+  useFinanceSecurity: () => ({
+    showFinance: true,
+    isLocked: false,
+    canViewDetails: true,
+    canViewHomeSummary: true,
+    canViewBudgetProgress: true,
+    canQuickExpense: true,
+    canUseFinanceAi: false,
+    policy: { showNotificationAmounts: false },
+  }),
+}));
+
 vi.mock('@/components/layout', () => ({
   Header: () => <div data-testid="header" />,
   MobileNav: () => <div data-testid="mobile-nav" />,

@@ -1,3 +1,4 @@
+import { recurringBillDueDate } from './recurring-dates';
 import { getIstIsoDate } from '../date/ist';
 import { resolveEffectivePaydayOfMonth } from './payday';
 import type {
@@ -134,7 +135,6 @@ function estimateMonthlyIncomeAndPayday(params: {
 }
 
 interface DayProjectionContext {
-  todayMonth: number;
   estimatedMonthlyIncome: number;
   paydayOfMonth: number;
   activeBills: FinanceRecurringBill[];
@@ -153,21 +153,16 @@ interface DayCalendarInfo {
   monthKey: string;
 }
 
-function isBillDueOnDay(bill: FinanceRecurringBill, cal: DayCalendarInfo, todayMonth: number): boolean {
-  if (bill.lastPaidMonthKey === cal.monthKey) return false;
-  if (cal.dom !== clampDayForMonth({ dayOfMonth: bill.dueDayOfMonth, year: cal.year, monthIndex: cal.monthIdx })) {
-    return false;
-  }
-  if (bill.cadence === 'quarterly') return cal.monthIdx % 3 === todayMonth % 3;
-  if (bill.cadence === 'yearly') return cal.monthIdx === todayMonth;
-  return true;
+function isBillDueOnDay(bill: FinanceRecurringBill, cal: DayCalendarInfo): boolean {
+  const dueDate = recurringBillDueDate(bill, cal.monthKey);
+  return Boolean(dueDate && Number(dueDate.slice(8, 10)) === cal.dom);
 }
 
 function collectBillOutflows(ctx: DayProjectionContext, cal: DayCalendarInfo) {
   let outflow = 0;
   const events: string[] = [];
   for (const bill of ctx.activeBills) {
-    if (!isBillDueOnDay(bill, cal, ctx.todayMonth)) continue;
+    if (!isBillDueOnDay(bill, cal)) continue;
     outflow += Number(bill.amount || 0);
     events.push(`Bill: ${bill.name}`);
   }
@@ -366,7 +361,6 @@ export function buildCashFlowForecast(input: CashFlowForecastInput): CashFlowFor
   });
 
   const ctx: DayProjectionContext = {
-    todayMonth: today.getMonth(),
     estimatedMonthlyIncome,
     paydayOfMonth,
     activeBills: input.recurringBills.filter((b) => b.isActive && !b.deletedAt),

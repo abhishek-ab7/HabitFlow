@@ -61,6 +61,8 @@ export function mapAccountToRemote(acc: FinanceAccount, uid: string): Record<str
     due_day: acc.dueDay ?? null, grace_period_days: acc.gracePeriodDays ?? null,
     last_statement_checked_at: acc.lastStatementCheckedAt ?? null,
     include_in_net_worth: acc.includeInNetWorth !== false,
+    spendable_balance_confirmed: !!acc.spendableBalanceConfirmed,
+    linked_bank_account_id: acc.linkedBankAccountId ?? null,
     currency: orVal(acc.currency, 'INR'), color: orVal(acc.color, '#10b981'),
     icon: orVal(acc.icon, 'Landmark'), is_default: !!acc.isDefault,
     is_archived: !!acc.archived || !!acc.deletedAt, deleted_at: orVal(acc.deletedAt, null),
@@ -79,6 +81,8 @@ export function mapAccountToLocal(r: any, local: FinanceAccount | undefined): Fi
     creditLimit: hasLimit ? Number(r.credit_limit) : local?.creditLimit,
     lastStatementCheckedAt: r.last_statement_checked_at ?? local?.lastStatementCheckedAt,
     includeInNetWorth: r.include_in_net_worth ?? local?.includeInNetWorth ?? true,
+    spendableBalanceConfirmed: r.spendable_balance_confirmed ?? local?.spendableBalanceConfirmed,
+    linkedBankAccountId: r.linked_bank_account_id === null ? undefined : r.linked_bank_account_id ?? local?.linkedBankAccountId,
     billingDay: r.billing_day ?? r.statement_day ?? local?.billingDay,
     statementDay: r.statement_day ?? r.billing_day ?? local?.statementDay,
     dueDay: r.due_day ?? local?.dueDay, gracePeriodDays: r.grace_period_days ?? local?.gracePeriodDays,
@@ -124,6 +128,7 @@ export function mapBudgetToRemote(budget: FinanceBudget, uid: string): Record<st
   return {
     id: budget.id, user_id: uid, month_key: budget.monthKey, total_budget: budget.totalBudget,
     expected_income: budget.expectedIncome, planned_sip_amount: numOr(budget.plannedSipAmount),
+    payday_confirmed: !!budget.paydayConfirmed,
     payday_of_month: normalizedPayday ?? null, budget_mode: orVal(budget.budgetMode, 'cap'),
     assigned_income: budget.assignedIncome !== undefined ? Number(budget.assignedIncome) : null,
     currency: budget.currency, notes, deleted_at: orVal(budget.deletedAt, null),
@@ -136,6 +141,7 @@ export function mapBudgetToLocal(r: any, local: FinanceBudget | undefined): Fina
   const hasAssigned = r.assigned_income !== null && r.assigned_income !== undefined;
   return {
     id: r.id, userId: r.user_id, monthKey: r.month_key,
+    paydayConfirmed: r.payday_confirmed ?? local?.paydayConfirmed,
     paydayOfMonth:
       normalizePaydayOfMonth(r.payday_of_month) ?? parsePaydayFromNotes(r.notes) ?? local?.paydayOfMonth,
     budgetMode: r.budget_mode === 'zero_based' ? 'zero_based' : local?.budgetMode || 'cap',
@@ -170,7 +176,8 @@ export function mapTransactionToRemote(tx: FinanceTransaction, uid: string): Rec
     linked_emi_id: orVal(tx.linkedEmiId, null), linked_sip_id: orVal(tx.linkedSipId, null),
     linked_goal_id: orVal(tx.linkedGoalId, null),
     statement_cycle_key: tx.statementCycleKey ?? null, paid_statement_id: tx.paidStatementId ?? null,
-    is_credit_card_payment: !!tx.isCreditCardPayment, deleted_at: orVal(tx.deletedAt, null),
+    is_credit_card_payment: !!tx.isCreditCardPayment, dedup_key: tx.dedupKey ?? null,
+    deleted_at: orVal(tx.deletedAt, null),
     generation_counter: orVal(tx.generationCounter, 1),
     created_at: orVal(tx.createdAt, now), updated_at: orVal(tx.updatedAt, now),
   };
@@ -199,6 +206,7 @@ export function mapTransactionToLocal(r: any, local: FinanceTransaction | undefi
     statementCycleKey: r.statement_cycle_key ?? local?.statementCycleKey ?? null,
     paidStatementId: r.paid_statement_id ?? local?.paidStatementId ?? null,
     isCreditCardPayment: r.is_credit_card_payment ?? local?.isCreditCardPayment ?? false,
+    dedupKey: r.dedup_key ?? local?.dedupKey ?? null,
     deletedAt: orVal(r.deleted_at, null), generationCounter: orVal(r.generation_counter, 1),
     ...isoTimestamps(r),
   };
@@ -208,7 +216,12 @@ export function mapRuleToRemote(rule: FinanceCategorizationRule, uid: string): R
   return {
     id: rule.id, user_id: uid, match_pattern: rule.matchPattern,
     clean_merchant_name: rule.cleanMerchantName, category_id: rule.categoryId,
-    subcategory: orVal(rule.subcategory, null), default_tags: orVal(rule.defaultTags, []),
+    subcategory: orVal(rule.subcategory, null), account_id: orVal(rule.accountId, null),
+    default_tags: orVal(rule.defaultTags, []),
+    auto_approve: !!rule.autoApprove,
+    max_auto_amount: rule.maxAutoAmount !== undefined ? Number(rule.maxAutoAmount) : null,
+    trusted_merchant: !!rule.trustedMerchant,
+    approved_at: rule.approvedAt ?? null,
     is_active: rule.isActive && !rule.deletedAt, deleted_at: orVal(rule.deletedAt, null),
     generation_counter: orVal(rule.generationCounter, 1),
     created_at: rule.createdAt, updated_at: rule.updatedAt,
@@ -219,7 +232,12 @@ export function mapRuleToLocal(r: any): FinanceCategorizationRule {
   return {
     id: r.id, userId: r.user_id, matchPattern: r.match_pattern,
     cleanMerchantName: r.clean_merchant_name, categoryId: r.category_id,
-    subcategory: orVal(r.subcategory, undefined), defaultTags: orVal(r.default_tags, []),
+    subcategory: orVal(r.subcategory, undefined), accountId: orVal(r.account_id, undefined),
+    defaultTags: orVal(r.default_tags, []),
+    autoApprove: !!r.auto_approve,
+    maxAutoAmount: r.max_auto_amount !== null && r.max_auto_amount !== undefined ? Number(r.max_auto_amount) : undefined,
+    trustedMerchant: !!r.trusted_merchant,
+    approvedAt: r.approved_at ?? null,
     isActive: !!r.is_active, deletedAt: orVal(r.deleted_at, null),
     generationCounter: orVal(r.generation_counter, 1), ...isoTimestamps(r),
   };

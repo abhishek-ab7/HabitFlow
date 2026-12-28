@@ -1,74 +1,13 @@
-import { computeCreditCardSummary } from '@/lib/finance/credit-card-cycles';
-import type { FinanceAccount, NetWorthSummary } from '@/lib/types';
+import { calculateNetWorthSummary, getIstIsoDate } from '@habitflow/core';
+import type { NetWorthSummary } from '@/lib/types';
 import { getCurrentMonthKey, getPreviousMonthKey, type FinanceStore } from '../helpers';
 
-const LIQUID_ACCOUNT_TYPES = new Set(['bank', 'upi', 'cash', 'wallet']);
-
-function sumAccountBalances(
-  accounts: FinanceAccount[],
-  predicate: (a: FinanceAccount) => boolean,
-  absValue = false
-): number {
-  return accounts
-    .filter(predicate)
-    .reduce((sum, a) => sum + (absValue ? Math.abs(a.balance) : Math.max(0, a.balance)), 0);
-}
-
-function computeEmiRemainingPrincipal(state: FinanceStore): number {
-  return state.emiTrackers
-    .filter((e) => e.status === 'active' && !e.deletedAt)
-    .reduce((sum, e) => {
-      const remainingMonths = Math.max(0, e.tenureMonths - e.paidMonths);
-      const approxLeft =
-        e.tenureMonths > 0
-          ? Math.round((remainingMonths / e.tenureMonths) * e.principalAmount)
-          : 0;
-      return sum + approxLeft;
-    }, 0);
-}
-
 export function computeNetWorthSummary(state: FinanceStore): NetWorthSummary {
-  const accounts = state.accounts.filter(
-    (a) => !a.archived && !a.deletedAt && a.includeInNetWorth !== false
-  );
-  const liquidAssets = sumAccountBalances(accounts, (a) => LIQUID_ACCOUNT_TYPES.has(a.type));
-  const investmentAccountAssets = sumAccountBalances(accounts, (a) => a.type === 'investment');
-  const sipCorpus = state.sipPlans
-    .filter((s) => s.isActive && !s.deletedAt)
-    .reduce((sum, s) => sum + Math.max(s.currentValue || 0, s.totalInvested || 0), 0);
-
-  const debtSummary = state.getDebtSummary();
-  const investmentAssets = investmentAccountAssets + sipCorpus;
-  const friendReceivables = debtSummary.totalLentRemaining;
-  const friendPayables = debtSummary.totalBorrowedRemaining;
-  const creditCardLiabilities = accounts
-    .filter((a) => a.type === 'credit_card')
-    .reduce(
-      (sum, account) =>
-        sum +
-        computeCreditCardSummary({
-          account,
-          transactions: state.transactions,
-          persistedStatements: state.creditCardStatements,
-        }).totalOutstanding,
-      0
-    );
-  const emiRemainingPrincipal = computeEmiRemainingPrincipal(state);
-
-  const totalAssets = liquidAssets + investmentAssets + friendReceivables;
-  const totalLiabilities = creditCardLiabilities + emiRemainingPrincipal + friendPayables;
-
-  return {
-    liquidAssets,
-    investmentAssets,
-    friendReceivables,
-    totalAssets,
-    creditCardLiabilities,
-    emiRemainingPrincipal,
-    friendPayables,
-    totalLiabilities,
-    netWorth: totalAssets - totalLiabilities,
-  };
+  const { accounts, sipPlans, debtRecords, emiTrackers, transactions, creditCardStatements } = state;
+  return calculateNetWorthSummary({
+    accounts, sipPlans, debtRecords, emiTrackers, transactions, creditCardStatements,
+    referenceDate: getIstIsoDate(),
+  });
 }
 
 function buildMonthKeysWindow(currentMonth: string, months: number): string[] {

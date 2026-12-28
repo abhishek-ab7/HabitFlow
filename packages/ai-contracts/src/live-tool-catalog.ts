@@ -4,10 +4,15 @@ import {
   calculateFriendLedgerGroups,
   calculateCurrentStreak,
   calculateMonthlySummary,
+  checkAiFinanceAccess,
+  evaluateAiFinanceWrite,
   isCountableCompletion,
+  sanitizeFinanceContextForAi,
+  type AiFinanceWriteProposal,
   type Habit,
   type HabitCompletion,
   type DebtInstallment,
+  type FinanceCategorizationRule,
   type FinanceCategory,
   computeCreditCardSummary,
   getIstIsoDate,
@@ -44,6 +49,7 @@ export interface LiveDomainStoresAdapter {
     sipPlans?: FinanceSipPlan[];
     commitments?: MonthlyCommitment[];
     debtRecords?: DebtRecord[];
+    categorizationRules?: FinanceCategorizationRule[];
     createTransaction: (data: {
       title: string;
       amount: number;
@@ -116,6 +122,14 @@ export interface LiveDomainStoresAdapter {
     goals: Array<{ id: string; title: string; status?: string; deadline?: string; archived?: boolean }>;
     milestones: Array<{ id: string; goalId: string; title: string; completed?: boolean }>;
   };
+  /** Optional privacy state gate for finance AI read/write tools. */
+  getFinancePrivacyState?: () => {
+    showFinance: boolean;
+    isFinanceLocked: boolean;
+    aiFinanceOptIn: boolean;
+  };
+  /** Optional user confirmation prompt when an AI finance write is not covered by an approved rule. */
+  requestFinanceWriteConfirmation?: (proposal: AiFinanceWriteProposal) => Promise<boolean>;
 }
 
 interface ToolContext {
@@ -580,11 +594,92 @@ export const HABITFLOW_LIVE_TOOLS = [{
   })),
 }];
 
+const FINANCE_READ_TOOLS = new Set([
+  'get_credit_cards_and_bills',
+  'get_friends_and_debts',
+  'get_accounts_and_transactions',
+]);
+
+const FINANCE_WRITE_TOOLS = new Set([
+  'log_expense',
+  'log_income',
+  'log_friend_debt',
+]);
+
 export async function executeGeminiLiveToolCall(context: ToolContext): Promise<GeminiLiveFunctionResponse> {
-  const { id, name } = context.call;
+  const { id, name, args } = context.call;
   try {
     if (!Object.prototype.hasOwnProperty.call(catalog, name)) throw new Error(`Unknown tool: ${name}`);
-    return await catalog[name as keyof typeof catalog].execute(context);
+
+    const isFinanceTool = FINANCE_READ_TOOLS.has(name) || FINANCE_WRITE_TOOLS.has(name);
+    if (isFinanceTool && context.stores.getFinancePrivacyState) {
+      const access = checkAiFinanceAccess(context.stores.getFinancePrivacyState());
+      if (!access.allowed) {
+        return {
+          id,
+          name,
+          response: { ok: false, blocked: true, reason: access.reason, error: access.message },
+        };
+      }
+    }
+
+    if (FINANCE_WRITE_TOOLS.has(name) && context.stores.requestFinanceWriteConfirmation) {
+      const finance = context.stores.getFinanceSnapshot();
+      const proposal: AiFinanceWriteProposal = {
+        id,
+        kind: name === 'log_friend_debt' ? 'manage_debt' : 'create_transaction',
+        summary: `${name}: ${JSON.stringify(args)}`,
+        payload: args,
+        ...(name === 'log_expense' || name === 'log_income'
+          ? {
+              transactionPreview: {
+                title: String(args.title ?? ''),
+                amount: Number(args.amount ?? 0),
+                type: name === 'log_income' ? 'income' : 'expense',
+                date: typeof args.date === 'string' ? args.date : getIstIsoDate(),
+              },
+            }
+          : {}),
+      };
+      const decision = evaluateAiFinanceWrite({
+        proposal,
+        rules: finance.categorizationRules ?? [],
+        existingTransactions: finance.transactions,
+      });
+      if (decision.executionMode === 'requires_confirmation') {
+        const approved = await context.stores.requestFinanceWriteConfirmation(proposal);
+        if (!approved) {
+          return {
+            id,
+            name,
+            response: {
+              ok: false,
+              requiresConfirmation: true,
+              canceled: true,
+              error: 'User declined this financial change.',
+            },
+          };
+        }
+      }
+    }
+
+    const result = await catalog[name as keyof typeof catalog].execute(context);
+
+    // Strip financial section from get_daily_summary if finance privacy blocks AI access
+    if (name === 'get_daily_summary' && context.stores.getFinancePrivacyState) {
+      const access = checkAiFinanceAccess(context.stores.getFinancePrivacyState());
+      if (!access.allowed && result.response && typeof result.response === 'object') {
+        const copy = { ...result.response };
+        delete copy.finance;
+        copy.financeAccess = { allowed: false, reason: access.reason };
+        return { ...result, response: copy };
+      }
+    }
+
+    if (isFinanceTool || name === 'get_daily_summary') {
+      return { ...result, response: sanitizeFinanceContextForAi(result.response) };
+    }
+    return result;
   } catch (err) {
     return { id, name, response: { ok: false, error: err instanceof Error ? err.message : 'Tool failed' } };
   }

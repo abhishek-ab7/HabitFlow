@@ -2,10 +2,11 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Plus, Wallet, ArrowUpRight, CalendarClock, Sparkles, MessageSquareText, AlertCircle } from 'lucide-react';
+import { Plus, Wallet, ArrowUpRight, CalendarClock, Sparkles, MessageSquareText, AlertCircle, Lock } from 'lucide-react';
 import { formatINR } from '@/lib/stores/finance-store';
 import type { MonthlyFinanceSummary } from '@/lib/types';
 import { Button } from '@/components/ui/button';
+import { useFinanceSecurity } from '@/providers/finance-security-provider';
 
 export interface PacePoint {
   day: number;
@@ -72,8 +73,68 @@ export function DashboardFinanceHero(params: {
     bothHeroesVisible, financeSummary, netWorth, dailyPacePoints, dueSoonCount, dueSoonTotal,
     hasBudget, budgetPct, isOverBudget, isAheadOfPace, onOpenQuickExpense, onOpenSms, onOpenAskAi,
   } = params;
+  const security = useFinanceSecurity();
   const colCls = bothHeroesVisible ? 'min-w-[90vw] sm:min-w-[520px] lg:min-w-0 snap-center lg:col-span-6' : 'col-span-1';
-  const showSafeToSpend = hasBudget || financeSummary.totalIncome > 0;
+
+  if (!security.showFinance) return null;
+
+  if (!security.canViewDetails) {
+    return (
+      <section
+        data-surface="hero"
+        data-domain="finance"
+        className={`${colCls} surface-hero domain-ledger p-5 sm:p-6 flex flex-col justify-between gap-4`}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground inline-flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-primary" />
+              Financial Pulse · Locked
+            </span>
+            <div className="flex items-baseline gap-2 pt-0.5 flex-wrap">
+              <span className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-foreground">
+                {security.canViewHomeSummary ? formatINR(financeSummary.safeToSpendDaily) : '₹ ••••'}
+              </span>
+              <span className="text-xs text-muted-foreground font-mono">
+                {security.canViewHomeSummary ? 'safe / day' : 'Unlock Finance to view'}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {security.canQuickExpense && (
+              <Button type="button" size="sm" onClick={onOpenQuickExpense} className="min-h-[38px] px-3 rounded-xl gap-1 text-xs font-semibold">
+                <Plus className="w-3.5 h-3.5" />
+                <span>Log</span>
+              </Button>
+            )}
+            <Link href="/finance" aria-label="Unlock Finance workspace" className="min-h-[38px] px-3 rounded-xl border border-border bg-background hover:bg-muted flex items-center gap-1 text-xs font-semibold text-foreground transition-colors">
+              <span>Unlock</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+
+        {security.canViewBudgetProgress && hasBudget ? (
+          <div className="space-y-1.5">
+            <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+              <div style={{ width: `${Math.min(100, budgetPct)}%` }} className="h-full rounded-full bg-primary transition-all" />
+            </div>
+            <p className="text-[11px] font-mono tabular-nums text-muted-foreground">
+              Monthly budget used: {budgetPct}%
+            </p>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Account balances, net worth, dues, and AI analysis are hidden while Finance Vault is locked.
+          </p>
+        )}
+      </section>
+    );
+  }
+
+  const limitStatus = financeSummary.dailySpendLimit?.status;
+  const showSafeToSpend = limitStatus ? limitStatus !== 'setup' : (hasBudget || financeSummary.totalIncome > 0);
   const paceVisual = getFinancePaceVisual(isOverBudget, isAheadOfPace);
   const scaleX = Math.max(0, Math.min(1, (hasBudget ? budgetPct : 30) / 100));
   const paceLeft = Math.min(99, Math.max(1, financeSummary.dayOfMonthProgressPct));

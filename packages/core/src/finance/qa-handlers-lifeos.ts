@@ -1,5 +1,5 @@
 export function fmtInr(n: unknown): string {
-  return `â‚¹${Math.round(Number(n ?? 0)).toLocaleString('en-IN')}`;
+  return `₹${Math.round(Number(n ?? 0)).toLocaleString('en-IN')}`;
 }
 
 const num = (val: unknown, fallback = 0): number => Number(val ?? fallback);
@@ -30,17 +30,17 @@ export interface QaContext {
 
 function formatSupplementLine(item: any): string {
   const proteinPart = isDefined(item.costPer25gProteinInr)
-    ? ` Â· **${fmtInr(item.costPer25gProteinInr)}/25g protein** (Grade **${item.proteinValueGrade}**)`
+    ? ` · **${fmtInr(item.costPer25gProteinInr)}/25g protein** (Grade **${item.proteinValueGrade}**)`
     : '';
-  const stockPart = isDefined(item.daysRemaining) ? ` Â· **${item.daysRemaining}d stock left**` : '';
-  return `- **${item.name}**: **${fmtInr(item.costPerScoopInr)}/${item.unitLabel}**${proteinPart} Â· ${item.adherence30dPct}% adherence (${item.roiStatus})${stockPart}`;
+  const stockPart = isDefined(item.daysRemaining) ? ` · **${item.daysRemaining}d stock left**` : '';
+  return `- **${item.name}**: **${fmtInr(item.costPerScoopInr)}/${item.unitLabel}**${proteinPart} · ${item.adherence30dPct}% adherence (${item.roiStatus})${stockPart}`;
 }
 
 export function tryAnswerSupplementRoi(ctx: QaContext): string | null {
   if (!/\b(whey|supplements?|creatine|omega|protein\s*roi|scoop|stock|restock|25g)\b/.test(ctx.q)) return null;
   const breakdown: any[] = Array.isArray(ctx.roi?.supplementBreakdown) ? ctx.roi.supplementBreakdown : [];
   if (breakdown.length === 0) {
-    return 'No active supplements are tracked in your inventory yet. Add Whey, Creatine, or vitamins under **Fitness -> Supplements** to compute â‚¹/scoop, â‚¹/25g protein grade, and runout days.';
+    return 'No active supplements are tracked in your inventory yet. Add Whey, Creatine, or vitamins under **Fitness -> Supplements** to compute ₹/scoop, ₹/25g protein grade, and runout days.';
   }
   const lines = breakdown.map(formatSupplementLine);
   return `Supplement ROI & Stock Audit (monthly amortized **${fmtInr(ctx.roi.supplementMonthlyAmortizedInr)}/mo**):\n${lines.join('\n')}`;
@@ -69,7 +69,7 @@ export function tryAnswerGymRoi(ctx: QaContext): string | null {
   const gymSpend = num(ctx.roi?.gymSpend30dInr);
   const workouts = num(ctx.roi?.workouts30dCount);
   if (gymSpend === 0 && workouts === 0) {
-    return 'No gym expenses or workout sessions were logged in the last 30 days. Log sessions in **Fitness -> Gym** or tag gym fees cleanly to track â‚¹/workout ROI.';
+    return 'No gym expenses or workout sessions were logged in the last 30 days. Log sessions in **Fitness -> Gym** or tag gym fees cleanly to track ₹/workout ROI.';
   }
   return formatGymReply(ctx.roi, gymSpend, workouts);
 }

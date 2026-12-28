@@ -1,3 +1,4 @@
+import { useFinanceAccess } from '../components/security/BiometricFinanceGate';
 import React, { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -72,6 +73,7 @@ export default function WeeklyReviewScreen(): React.JSX.Element {
   } = useFitnessStore();
 
   const [aiReview, setAiReview] = useState<WeeklyReviewOutput | null>(null);
+  const { canViewDetails } = useFinanceAccess();
   const [loadingAi, setLoadingAi] = useState(false);
   const [offlineNote, setOfflineNote] = useState<string | null>(null);
   const [appliedIds, setAppliedIds] = useState<Record<string, boolean>>({});
@@ -162,6 +164,7 @@ export default function WeeklyReviewScreen(): React.JSX.Element {
   }, [api, todayIso, habitStats, truths, habits, financeCategories, tasks]);
 
   const handleApplyProposal = async (proposal: WeeklyReviewProposal) => {
+    if (!canViewDetails && proposal.domain === "finance") return;
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
     if (proposal.domain === 'habit' && proposal.payload.targetDaysPerWeek) {
       await editHabit(proposal.habitId, { targetDaysPerWeek: proposal.payload.targetDaysPerWeek });
@@ -198,7 +201,7 @@ export default function WeeklyReviewScreen(): React.JSX.Element {
           <ProgressBar label="7-Day Completion Rate" progress={habitStats.weeklyCompletionRate} tone="success" showPercentage />
         </Card>
 
-        <Card surface="card" domain="finance" style={styles.cardGap}>
+        {canViewDetails && <Card surface="card" domain="finance" style={styles.cardGap}>
           <SectionHeader title="Truth 1 · Finance & Runway" subtitle={`${truths.truth1Finance.remainingDays} days left this month`} />
           <View style={styles.kpiRow}>
             <View style={styles.kpiBox}>
@@ -214,7 +217,7 @@ export default function WeeklyReviewScreen(): React.JSX.Element {
               <Text style={[styles.kpiVal, { color: tokens.success }]}>{truths.truth1Finance.debtRepayProgressPct}%</Text>
             </View>
           </View>
-        </Card>
+        </Card>}
 
         <Card surface="card" domain="fitness" style={styles.cardGap}>
           <SectionHeader title="Truth 2 · Body & Workouts" subtitle="7-day rolling weight, workouts & steps" />
@@ -238,7 +241,7 @@ export default function WeeklyReviewScreen(): React.JSX.Element {
           </View>
         </Card>
 
-        <Card surface="card" domain="analytics" style={styles.cardGap}>
+        {canViewDetails && <Card surface="card" domain="analytics" style={styles.cardGap}>
           <SectionHeader
             title="Truth 3 · Junk & Trigger Audit"
             subtitle={truths.truth3JunkTrigger.topTriggerLabel ? `Top trigger: ${truths.truth3JunkTrigger.topTriggerLabel}` : 'No dominant spend trigger detected'}
@@ -248,9 +251,9 @@ export default function WeeklyReviewScreen(): React.JSX.Element {
             {Math.round(truths.truth3JunkTrigger.emptyKcal14d)} kcal · 30d fat-loss drag:{' '}
             {truths.truth3JunkTrigger.fatLossDragKg30d.toFixed(2)} kg
           </Text>
-        </Card>
+        </Card>}
 
-        <Card surface="hero" domain="ai" style={styles.cardGap}>
+        {canViewDetails && <Card surface="hero" domain="ai" style={styles.cardGap}>
           <SectionHeader
             title="AI Root-Cause & Proposals"
             subtitle="Generate personalized Sunday Reset recommendations"
@@ -292,7 +295,7 @@ export default function WeeklyReviewScreen(): React.JSX.Element {
               })}
             </View>
           ) : null}
-        </Card>
+        </Card>}
       </ScrollView>
       </SafeAreaView>
     </AmbientCanvas>

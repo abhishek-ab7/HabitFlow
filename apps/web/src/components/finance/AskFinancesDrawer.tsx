@@ -15,7 +15,9 @@ import { isFitnessModuleEnabled } from '@/lib/workspace-modules';
 import { useGamificationStore } from '@/lib/stores/gamification-store';
 import { buildFinanceQAContext } from '@/lib/finance/anomalies';
 import { getIstIsoDate } from '@/lib/mcp/config';
-import { Sparkles, X, Send, Loader2, Bot, User } from 'lucide-react';
+import { sanitizeFinanceContextForAi } from '@habitflow/core';
+import { useFinanceSecurity } from '@/providers/finance-security-provider';
+import { Sparkles, X, Send, Loader2, Bot, User, Lock } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 
 interface AskFinancesDrawerProps {
@@ -182,6 +184,7 @@ function AskFinancesMessageBubble({ msg }: { msg: ChatMessage }) {
 }
 
 export function AskFinancesDrawer({ open, onOpenChange, initialPrompt, userId }: AskFinancesDrawerProps) {
+  const security = useFinanceSecurity();
   const selectedMonth = useFinanceStore((s) => s.selectedMonth);
   const categories = useFinanceStore((s) => s.categories);
   const transactions = useFinanceStore((s) => s.transactions);
@@ -261,7 +264,7 @@ export function AskFinancesDrawer({ open, onOpenChange, initialPrompt, userId }:
 
   const sendQuestion = async (questionText: string) => {
     const trimmed = questionText.trim();
-    if (!trimmed || isLoading) return;
+    if (!trimmed || isLoading || !security.canUseFinanceAi) return;
 
     const userMsg: ChatMessage = { id: crypto.randomUUID(), role: 'user', content: trimmed };
     const nextHistory = [...messages, userMsg];
@@ -277,7 +280,7 @@ export function AskFinancesDrawer({ open, onOpenChange, initialPrompt, userId }:
       const reply = await requestFinanceQAAnswer({
         question: trimmed,
         history: nextHistory,
-        context: buildSnapshotContext(),
+        context: sanitizeFinanceContextForAi(buildSnapshotContext()),
         signal: controller.signal,
       });
       setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: 'assistant', ...reply }]);
@@ -328,7 +331,31 @@ export function AskFinancesDrawer({ open, onOpenChange, initialPrompt, userId }:
         </div>
 
         <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
-          {messages.length === 0 ? (
+          {!security.canUseFinanceAi ? (
+            <div className="rounded-2xl border border-border bg-card p-5 text-center space-y-3 my-8">
+              <div className="w-11 h-11 mx-auto rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+                <Lock className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-semibold text-foreground">
+                {security.isLocked ? 'Unlock Finance to use AI' : 'Personalized Financial AI Opt-In Required'}
+              </p>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {security.aiAccessMessage ||
+                  'Enable Personalized Financial AI to analyze your transactions, spending patterns, investments, and goals while Finance is unlocked. Account numbers, raw bank SMS, UPI IDs, and credentials are always excluded.'}
+              </p>
+              {!security.isLocked && security.showFinance && !security.policy.aiFinanceOptIn && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => security.updatePolicy({ aiFinanceOptIn: true })}
+                  className="rounded-xl gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Enable Personalized Financial AI
+                </Button>
+              )}
+            </div>
+          ) : messages.length === 0 ? (
             <AskFinancesStarterView isFitnessEnabled={isFitnessEnabled} onSelectPrompt={sendQuestion} />
           ) : (
             <>
@@ -359,11 +386,16 @@ export function AskFinancesDrawer({ open, onOpenChange, initialPrompt, userId }:
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="e.g., How much did I spend on food vs last month?"
+            disabled={!security.canUseFinanceAi}
+            placeholder={
+              security.canUseFinanceAi
+                ? 'e.g., How much did I spend on food vs last month?'
+                : 'Enable Personalized Financial AI above to ask questions'
+            }
             aria-label="Ask a question about your finances"
-            className="flex-1 h-11 px-3.5 rounded-xl border border-input bg-card text-sm text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
+            className="flex-1 h-11 px-3.5 rounded-xl border border-input bg-card text-sm text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
           />
-          <Button type="submit" disabled={!input.trim() || isLoading} aria-label="Send question" className="h-11 w-11 p-0 rounded-xl shrink-0">
+          <Button type="submit" disabled={!security.canUseFinanceAi || !input.trim() || isLoading} aria-label="Send question" className="h-11 w-11 p-0 rounded-xl shrink-0">
             <Send className="w-4 h-4" />
           </Button>
         </form>

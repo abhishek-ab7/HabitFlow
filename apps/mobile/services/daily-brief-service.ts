@@ -1,5 +1,6 @@
 import {
   getIstIsoDate,
+  recurringBillDueDate,
   type EmiTracker,
   type FinanceRecurringBill,
   type FinanceTransaction,
@@ -43,9 +44,15 @@ export function buildMorningBriefSnapshot(params: {
   const todayIso = params.todayIso ?? getIstIsoDate();
   const monthKey = todayIso.slice(0, 7);
 
-  const dueBills = params.bills
-    .filter((b) => b.isActive && !b.deletedAt && b.lastPaidMonthKey !== monthKey)
-    .filter((b) => daysUntilDayOfMonth(b.dueDayOfMonth, todayIso) <= 3);
+  const end = new Date(todayIso + 'T00:00:00Z');
+  end.setUTCDate(end.getUTCDate() + 3);
+  const cutoff = end.toISOString().slice(0, 10);
+  const dueBills = params.bills.flatMap((bill) => {
+    const thisMonth = recurringBillDueDate(bill, monthKey);
+    const following = cutoff.startsWith(monthKey) ? undefined : recurringBillDueDate(bill, cutoff.slice(0, 7));
+    const dueDate = [thisMonth, following].find((date) => date && date >= todayIso && date <= cutoff);
+    return dueDate ? [{ ...bill, nextDueDate: dueDate }] : [];
+  });
 
   const dueEmis = params.emis
     .filter((e) => e.status === 'active' && !e.deletedAt && e.lastPaidMonthKey !== monthKey)

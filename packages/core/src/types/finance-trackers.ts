@@ -131,6 +131,8 @@ export interface FinanceSipPlan {
   startDate: string;
   totalInvested: number;
   currentValue: number;
+  valuationDate?: string;
+  holdingAccountId?: string;
   expectedReturnAnnual?: number;
   accountId?: string;
   categoryId?: string;
@@ -152,7 +154,12 @@ export interface FinanceCategorizationRule {
   cleanMerchantName: string;
   categoryId: string;
   subcategory?: string;
+  accountId?: string;
   defaultTags?: string[];
+  autoApprove?: boolean;
+  maxAutoAmount?: number;
+  trustedMerchant?: boolean;
+  approvedAt?: string | null;
   isActive: boolean;
   deletedAt?: string | null;
   createdAt: string;
@@ -161,13 +168,17 @@ export interface FinanceCategorizationRule {
   isDirty?: boolean;
 }
 
+export type RecurringBillCadence = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'custom';
+
 export interface FinanceRecurringBill {
   id: string;
   userId: string;
   name: string;
   amount: number;
   previousAmount?: number;
-  cadence: 'monthly' | 'quarterly' | 'yearly';
+  cadence: RecurringBillCadence;
+  intervalMonths?: number;
+  nextDueDate?: string;
   dueDayOfMonth: number;
   categoryId: string;
   accountId?: string;
@@ -234,6 +245,17 @@ export interface MonthlyFinanceSummary {
   dayOfMonthProgressPct: number;
   netSavings: number;
   savingsRate: number;
+  cashSavings?: number;
+  cashSavingsRate?: number;
+  investmentRate?: number;
+  dailySpendLimit?: {
+    budgetDailyLimit: number | null;
+    cashDailyLimit: number | null;
+    cashThrough?: string;
+    status: 'combined' | 'budget_estimate' | 'cash_estimate' | 'setup';
+    missingSchedule: boolean;
+    shortfall: number;
+  };
   needsReviewCount: number;
   categoryBreakdown: CategorySpendItem[];
 }
@@ -278,6 +300,7 @@ export interface FinanceTransactionFormData {
   statementCycleKey?: string | null;
   paidStatementId?: string | null;
   isCreditCardPayment?: boolean;
+  dedupKey?: string | null;
   /** Internal caller flag to skip auto-creating a duplicate Junk Food meal when caller already links a meal. */
   skipAutoDietBridge?: boolean;
 }

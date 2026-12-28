@@ -134,6 +134,8 @@ function mapAccountToRemote(acc: FinanceAccount, userId: string) {
     grace_period_days: acc.gracePeriodDays ?? null,
     last_statement_checked_at: acc.lastStatementCheckedAt ?? null,
     include_in_net_worth: acc.includeInNetWorth !== false,
+    spendable_balance_confirmed: !!acc.spendableBalanceConfirmed,
+    linked_bank_account_id: acc.linkedBankAccountId ?? null,
     currency: orVal(acc.currency, 'INR'),
     color: orVal(acc.color, '#10b981'),
     icon: orVal(acc.icon, 'Landmark'),
@@ -161,6 +163,8 @@ function mapAccountBillingFields(r: any, local: FinanceAccount | undefined) {
     creditLimit: hasLimit ? Number(r.credit_limit) : local?.creditLimit,
     lastStatementCheckedAt: r.last_statement_checked_at ?? local?.lastStatementCheckedAt,
     includeInNetWorth: r.include_in_net_worth ?? local?.includeInNetWorth ?? true,
+    spendableBalanceConfirmed: r.spendable_balance_confirmed ?? local?.spendableBalanceConfirmed,
+    linkedBankAccountId: r.linked_bank_account_id === null ? undefined : r.linked_bank_account_id ?? local?.linkedBankAccountId,
     ...mapAccountCycleDays(r, local),
   };
 }
@@ -314,6 +318,7 @@ function mapBudgetToLocal(r: any, local: FinanceBudget | undefined): FinanceBudg
     id: r.id,
     userId: r.user_id,
     monthKey: r.month_key,
+    paydayConfirmed: r.payday_confirmed ?? local?.paydayConfirmed,
     paydayOfMonth:
       normalizePaydayOfMonth(r.payday_of_month) ?? parsePaydayFromNotes(r.notes) ?? local?.paydayOfMonth,
     budgetMode: r.budget_mode === 'zero_based' ? 'zero_based' : local?.budgetMode || 'cap',
@@ -365,7 +370,8 @@ export async function syncBudgets(supabase: any, userId: string): Promise<SyncSt
         total_budget: budget.totalBudget,
         expected_income: budget.expectedIncome,
         planned_sip_amount: numOr(budget.plannedSipAmount),
-        payday_of_month: normalizedPayday ?? null,
+        payday_confirmed: !!budget.paydayConfirmed,
+    payday_of_month: normalizedPayday ?? null,
         budget_mode: orVal(budget.budgetMode, 'cap'),
         assigned_income: budget.assignedIncome !== undefined ? Number(budget.assignedIncome) : null,
         currency: budget.currency,

@@ -7,6 +7,8 @@ import { getSupabaseClient } from '@/lib/supabase/client';
 import { isFitnessModuleEnabled } from '@/lib/workspace-modules';
 import { useGamificationStore } from '@/lib/stores/gamification-store';
 import { getLocalIsoDate } from '@/lib/finance/credit-card-cycles';
+import { formatINR } from '@habitflow/core';
+import { useFinanceSecurity } from '@/providers/finance-security-provider';
 import { computeUnified3DayAlerts, type UnifiedAdvanceAlert } from './alert-computation';
 import { useUnifiedAlertStore } from './useUnifiedAlertStore';
 
@@ -93,8 +95,33 @@ async function fetchAlertScanInputs(userId: string, fitnessEnabled: boolean) {
   };
 }
 
+const FINANCE_ALERT_KINDS = new Set(['credit_card', 'emi', 'commitment', 'bill', 'envelope_80_pct']);
+
+function redactFinanceAlertsForLock(
+  alerts: UnifiedAdvanceAlert[],
+  isFinanceLocked: boolean,
+  showNotificationAmounts: boolean
+): UnifiedAdvanceAlert[] {
+  if (!isFinanceLocked) return alerts;
+  return alerts.map((alert) => {
+    if (!FINANCE_ALERT_KINDS.has(alert.kind)) return alert;
+    const body =
+      showNotificationAmounts && alert.amount !== undefined
+        ? `Upcoming payment ${formatINR(alert.amount)}`
+        : 'Unlock Finance to view upcoming payment details.';
+    return {
+      ...alert,
+      title: 'Finance reminder',
+      subtitle: body,
+      amount: showNotificationAmounts ? alert.amount : undefined,
+    };
+  });
+}
+
 async function runAlertScan(params: {
   fitnessEnabled: boolean;
+  isFinanceLocked: boolean;
+  showNotificationAmounts: boolean;
   isActive: () => boolean;
   setAlerts: (alerts: UnifiedAdvanceAlert[]) => void;
 }) {
@@ -109,7 +136,8 @@ async function runAlertScan(params: {
   if (!params.isActive()) return;
 
   const todayIso = getLocalIsoDate();
-  const alerts = computeUnified3DayAlerts({ todayIso, ...inputs });
+  const rawAlerts = computeUnified3DayAlerts({ todayIso, ...inputs });
+  const alerts = redactFinanceAlertsForLock(rawAlerts, params.isFinanceLocked, params.showNotificationAmounts);
   if (!areAlertsEqual(useUnifiedAlertStore.getState().alerts, alerts)) params.setAlerts(alerts);
   maybeNotifyDailyToast(alerts, todayIso);
   maybeFireBrowserNudge(alerts, todayIso);
@@ -127,7 +155,10 @@ export function UnifiedAlertManager() {
   const setAlerts = useUnifiedAlertStore((s) => s.setAlerts);
   const syncPermissionState = useUnifiedAlertStore((s) => s.syncPermissionState);
   const settings = useGamificationStore((s) => s.settings);
+  const security = useFinanceSecurity();
   const fitnessEnabled = isFitnessModuleEnabled(settings);
+  const isFinanceLocked = security.isLocked || !security.showFinance;
+  const showNotificationAmounts = security.showFinance && security.policy.showNotificationAmounts;
   const scanningRef = useRef(false);
 
   useEffect(() => {
@@ -142,7 +173,7 @@ export function UnifiedAlertManager() {
       if (!active || scanningRef.current) return;
       scanningRef.current = true;
       try {
-        await runAlertScan({ fitnessEnabled, isActive, setAlerts });
+        await runAlertScan({ fitnessEnabled, isFinanceLocked, showNotificationAmounts, isActive, setAlerts });
       } catch (err) {
         console.warn('[UnifiedAlertManager] Local Dexie alert scan skipped:', err);
       } finally {
@@ -157,7 +188,7 @@ export function UnifiedAlertManager() {
       active = false;
       window.removeEventListener('habitflow-sync-complete', scheduleScan);
     };
-  }, [setAlerts, fitnessEnabled]);
+  }, [setAlerts, fitnessEnabled, isFinanceLocked, showNotificationAmounts]);
 
   return null;
 }

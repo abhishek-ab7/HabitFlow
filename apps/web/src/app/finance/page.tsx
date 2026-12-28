@@ -1,5 +1,12 @@
+'use client';
+
 import { FinancePageContent } from '@/components/finance/FinancePageContent';
+import { FinanceLockGate } from '@/components/finance/shared/FinanceLockGate';
 
 export default function FinancePage() {
-  return <FinancePageContent />;
+  return (
+    <FinanceLockGate>
+      <FinancePageContent />
+    </FinanceLockGate>
+  );
 }

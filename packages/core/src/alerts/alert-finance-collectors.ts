@@ -1,5 +1,6 @@
 import { calculateCommitmentLedger } from '../finance/shared-analytics';
 import { daysBetween, getValidDateInMonth, normalizeIsoDate } from '../finance/credit-card-cycles';
+import { addMonthsToMonthKey, recurringBillDueDate } from '../finance/recurring-dates';
 import type {
   CreditCardStatement,
   EmiTracker,
@@ -98,7 +99,7 @@ function buildStatementAlert(params: {
   return {
     id: `cc-stmt-${stmt.id}`, kind: 'credit_card',
     title: `${cardName} Bill ${formatDueStatus(daysUntil)}`,
-    subtitle: `Statement ${stmt.cycleKey} Â· Due ${dueIso}`,
+    subtitle: `Statement ${stmt.cycleKey} · Due ${dueIso}`,
     dueDate: dueIso, daysUntil, amount: stmt.remainingDue,
     severity: dueSeverity(daysUntil), href: '/finance?tab=trackers',
   };
@@ -154,7 +155,7 @@ export function buildEmiAlerts(params: {
     .map((c) => ({
       id: `emi-${emi.id}-${c.dueDate}`, kind: 'emi',
       title: `${emi.loanName} EMI ${formatDueStatus(c.daysUntil)}`,
-      subtitle: `${emi.lenderName} Â· Month ${emi.paidMonths + 1}/${emi.tenureMonths}`,
+      subtitle: `${emi.lenderName} · Month ${emi.paidMonths + 1}/${emi.tenureMonths}`,
       dueDate: c.dueDate, daysUntil: c.daysUntil, amount: emi.emiAmount,
       severity: dueSeverity(c.daysUntil), href: '/finance?tab=trackers',
     }));
@@ -172,7 +173,7 @@ function buildCommitmentAlert(params: {
   return {
     id: `commitment-${com.id}-${c.dueDate}`, kind: 'commitment',
     title: `${com.title} ${formatDueStatus(c.daysUntil)}`,
-    subtitle: `${isRent ? 'Rent / Housing' : com.recipientName} Â· Due ${c.dueDate}`,
+    subtitle: `${isRent ? 'Rent / Housing' : com.recipientName} · Due ${c.dueDate}`,
     dueDate: c.dueDate, daysUntil: c.daysUntil, amount: remaining,
     severity: dueSeverity(c.daysUntil), href: '/finance?tab=trackers',
   };
@@ -191,13 +192,30 @@ export function buildCommitmentAlerts(params: {
 
 export function buildRecurringBillAlerts(ctx: AlertDateContext, bill: FinanceRecurringBill): UnifiedAdvanceAlert[] {
   if (!bill.isActive || bill.deletedAt) return [];
-  return getDayOfMonthCandidates(ctx, bill.dueDayOfMonth)
-    .filter((c) => !isRecurringBillPaidForCycle(bill, c.monthKey))
-    .map((c) => ({
-      id: `bill-${bill.id}-${c.dueDate}`, kind: 'bill',
-      title: `${bill.name} ${formatDueStatus(c.daysUntil)}`,
-      subtitle: `Recurring ${bill.cadence} Â· Due ${c.dueDate}`,
-      dueDate: c.dueDate, daysUntil: c.daysUntil, amount: bill.amount,
-      severity: c.daysUntil <= 0 ? 'critical' : 'info', href: '/finance?tab=trackers',
-    }));
+  const currentMonthKey = ctx.todayIso.slice(0, 7);
+  const nextMonthKey = addMonthsToMonthKey(currentMonthKey, 1);
+  const months = [currentMonthKey, nextMonthKey];
+  const seen = new Set<string>();
+  const alerts: UnifiedAdvanceAlert[] = [];
+
+  for (const monthKey of months) {
+    const dueDate = recurringBillDueDate(bill, monthKey);
+    if (!dueDate || seen.has(dueDate)) continue;
+    seen.add(dueDate);
+    const daysUntil = daysBetween(ctx.todayIso, dueDate);
+    if (daysUntil < -7 || daysUntil > 3) continue;
+    alerts.push({
+      id: `bill-${bill.id}-${dueDate}`,
+      kind: 'bill',
+      title: `${bill.name} ${formatDueStatus(daysUntil)}`,
+      subtitle: `Recurring ${bill.cadence} · Due ${dueDate}`,
+      dueDate,
+      daysUntil,
+      amount: bill.amount,
+      severity: daysUntil <= 0 ? 'critical' : 'info',
+      href: '/finance?tab=trackers',
+    });
+  }
+
+  return alerts;
 }

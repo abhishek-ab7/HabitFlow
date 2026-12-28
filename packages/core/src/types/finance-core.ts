@@ -23,6 +23,8 @@ export interface FinanceAccount {
   gracePeriodDays?: number;
   lastStatementCheckedAt?: string;
   includeInNetWorth?: boolean;
+  spendableBalanceConfirmed?: boolean;
+  linkedBankAccountId?: string;
   currency: string;
   color: string;
   icon: string;
@@ -103,6 +105,7 @@ export interface CreditCardCycleSummary {
   currentBilledStatement: CreditCardStatement | null; // Most recent unpaid billed statement (e.g., â‚¹22,000 due Dec 5)
   billedStatement?: CreditCardStatement | null;       // Alias for currentBilledStatement
   overdueStatements: CreditCardStatement[];
+  unpaidStatements?: CreditCardStatement[];
   unbilledCycle: {
     cycleKey: string;
     periodStart: string;
@@ -156,6 +159,7 @@ export interface FinanceTransaction {
   statementCycleKey?: string | null;
   paidStatementId?: string | null;
   isCreditCardPayment?: boolean;
+  dedupKey?: string | null;
   deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -172,6 +176,7 @@ export interface FinanceBudget {
   totalBudget: number;
   expectedIncome: number;
   plannedSipAmount?: number;
+  paydayConfirmed?: boolean;
   paydayOfMonth?: number; // 1..31 salary arrival day
   budgetMode?: FinanceBudgetMode;
   assignedIncome?: number;

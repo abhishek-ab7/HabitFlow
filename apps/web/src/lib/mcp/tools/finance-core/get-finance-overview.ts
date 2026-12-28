@@ -20,6 +20,7 @@ import {
   calculateNetWorthSummary,
   calculateUpcomingFinancialObligations,
 } from '@/lib/finance/shared-analytics';
+import { sanitizeFinanceContextForAi } from '@habitflow/core';
 import { buildCashFlowForecast } from '@/lib/finance/forecast';
 import { detectSpendingAnomalies } from '@/lib/finance/anomalies';
 import { authorizeMcpTool, mcpJson } from '../tool-helpers';
@@ -137,13 +138,15 @@ export function registerGetFinanceOverviewTool(server: McpServer) {
       const raw = await fetchOverviewRawData(authRes.auth.userId);
       const entities = mapOverviewEntities(raw);
       return mcpJson(
-        buildOverviewResult({
-          entities,
-          monthKey: args.monthKey || getIstMonthKey(),
-          referenceDate: getIstIsoDate(),
-          includeForecast: args.includeForecast,
-          includeAnomalies: args.includeAnomalies,
-        })
+        sanitizeFinanceContextForAi(
+          buildOverviewResult({
+            entities,
+            monthKey: args.monthKey || getIstMonthKey(),
+            referenceDate: getIstIsoDate(),
+            includeForecast: args.includeForecast,
+            includeAnomalies: args.includeAnomalies,
+          })
+        )
       );
     }
   );

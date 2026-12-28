@@ -1,5 +1,7 @@
 import type {
   CategorySpendItem,
+  FinanceAccount,
+  CreditCardStatement,
   CommitmentLedgerSummary,
   DebtInstallment,
   DebtRecord,
@@ -11,6 +13,9 @@ import type {
   FinanceTransaction,
   MonthlyCommitment,
 } from '../../types';
+import { getIstIsoDate } from '../../date/ist';
+import { recurringBillDueDate } from '../recurring-dates';
+import { calculateCashLimit } from './daily-spend-limit';
 import { getPreviousMonthKey } from '../format-helpers';
 import {
   isCountedInPersonalIncome,
@@ -106,6 +111,8 @@ export interface MonthlySummaryInput {
   recurringBills: FinanceRecurringBill[];
   sipPlans: FinanceSipPlan[];
   referenceDate?: string;
+  accounts?: FinanceAccount[];
+  creditCardStatements?: CreditCardStatement[];
 }
 
 function computePlannedDebtInstallmentsDue(
@@ -237,7 +244,7 @@ function computeRemainingObligationsForMonth(params: {
     targetMonth
   );
   const remainingUnpaidBills = input.recurringBills
-    .filter((b) => b.isActive && !b.deletedAt && b.lastPaidMonthKey !== targetMonth)
+    .filter((b) => recurringBillDueDate(b, targetMonth))
     .reduce((sum, b) => sum + b.amount, 0);
 
   const remainingActiveSipsSum = input.sipPlans
@@ -309,16 +316,15 @@ function resolveMonthlyBudgetPool(
   return { budgetObj, expenseCats, monthlyBudget, expectedIncome };
 }
 
-function computeSavingsMetrics(
-  totalIncome: InrAmount,
-  expectedIncome: InrAmount,
-  totalSpent: InrAmount,
-  totalInvested: InrAmount
-) {
-  const incomeBase = totalIncome || expectedIncome;
-  const netSavings = incomeBase - totalSpent;
-  const savingsRate = roundedPct(netSavings + totalInvested, incomeBase);
-  return { netSavings, savingsRate };
+function computeSavingsMetrics(totalIncome: InrAmount, totalSpent: InrAmount, totalInvested: InrAmount) {
+  const netSavings = totalIncome - totalSpent;
+  const cashSavings = netSavings - totalInvested;
+  return {
+    netSavings, cashSavings,
+    savingsRate: roundedPct(netSavings, totalIncome),
+    cashSavingsRate: roundedPct(cashSavings, totalIncome),
+    investmentRate: roundedPct(totalInvested, totalIncome),
+  };
 }
 
 export function calculateMonthlySummary(input: MonthlySummaryInput) {
@@ -348,7 +354,24 @@ export function calculateMonthlySummary(input: MonthlySummaryInput) {
     obligations,
   });
 
-  const { netSavings, savingsRate } = computeSavingsMetrics(totalIncome, expectedIncome, totalSpent, totalInvested);
+  const savings = computeSavingsMetrics(totalIncome, totalSpent, totalInvested);
+  const hasBudget = monthlyBudget > 0 || Boolean(budgetObj?.expectedIncome);
+  const budgetDailyLimit = hasBudget ? Math.max(0, Math.floor(safeToSpendMonthly / remainingDaysInMonth)) : null;
+  const cash = calculateCashLimit(input, referenceDate ?? getIstIsoDate(), (id, month) => {
+    const commitment = input.commitments.find((item) => item.id === id);
+    return commitment ? calculateCommitmentLedger(commitment, month, transactions).remainingBalance : 0;
+  });
+  const cashDailyLimit = cash?.daily ?? null;
+  const missingSchedule = input.recurringBills.some((bill) =>
+    bill.isActive && !bill.deletedAt && bill.cadence !== 'monthly' && !bill.nextDueDate,
+  );
+  const dailySpendLimit = {
+    budgetDailyLimit, cashDailyLimit, cashThrough: cash?.cutoff,
+    shortfall: Math.max(0, -(cash?.remaining ?? 0)), missingSchedule,
+    status: budgetDailyLimit !== null && cashDailyLimit !== null
+      ? 'combined' as const : budgetDailyLimit !== null ? 'budget_estimate' as const
+        : cashDailyLimit !== null ? 'cash_estimate' as const : 'setup' as const,
+  };
 
   const categoryBreakdown = expenseCats
     .map((category) =>
@@ -365,11 +388,12 @@ export function calculateMonthlySummary(input: MonthlySummaryInput) {
     expectedIncome,
     ...obligations,
     safeToSpendMonthly,
-    safeToSpendDaily: Math.max(0, Math.round(safeToSpendMonthly / remainingDaysInMonth)),
+    safeToSpendDaily: Math.min(budgetDailyLimit ?? Infinity, cashDailyLimit ?? Infinity) === Infinity
+      ? 0 : Math.min(budgetDailyLimit ?? Infinity, cashDailyLimit ?? Infinity),
+    dailySpendLimit,
     remainingDaysInMonth,
     dayOfMonthProgressPct,
-    netSavings,
-    savingsRate,
+    ...savings,
     needsReviewCount,
     categoryBreakdown,
   };

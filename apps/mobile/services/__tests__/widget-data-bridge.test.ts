@@ -275,8 +275,11 @@ describe('widget-data-bridge (Android Home Screen Widgets)', () => {
     expect(locked.isMasked).toBe(true);
     expect(locked.displayAmount).toBe('₹ ••••');
     expect(locked.displayAmount).toBe(MASKED_RUPEE_DISPLAY);
-    expect(locked.dailySafeSpend).toBe(1200);
-    expect(locked.budgetUsedPercent).toBe(60);
+    expect(locked.dailySafeSpend).toBe(0);
+    expect(locked.budgetUsedPercent).toBe(0);
+    expect(locked.totalSpent).toBe(0);
+    expect(locked.monthlyBudget).toBe(0);
+    expect(locked.remainingMonthly).toBe(0);
   });
 
   it('handleWidgetQuickExpense inserts an expense row and reduces remaining daily safe spend', async () => {

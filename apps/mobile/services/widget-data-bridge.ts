@@ -1,8 +1,11 @@
 import {
   formatINR,
   getLocalIsoDate,
-  type FinanceBudget,
-  type FinanceTransaction,
+  getIstIsoDate,
+  calculateMonthlySummary,
+  isFinanceModuleEnabled,
+  type MonthlySummaryInput,
+  type UserSettings,
   type Habit,
   type HabitCompletion,
   type KeyValueStorageAdapter,
@@ -10,6 +13,7 @@ import {
 import { mutateHabitCompletion, publishExternalMutation } from '@habitflow/controllers';
 import { recordBackgroundTransaction } from './notification-actions';
 import type { LocalDatabaseAdapter } from '@habitflow/storage';
+import { readFinanceSummaryPreferences } from './finance-privacy-preferences';
 import { BIOMETRIC_LOCK_KV_KEY } from './alert-notifications';
 
 export { BIOMETRIC_LOCK_KV_KEY };
@@ -40,6 +44,8 @@ export interface SafeSpendWidgetSnapshot {
   remainingDays: number;
   budgetUsedPercent: number;
   isMasked: boolean;
+  isHidden?: boolean;
+  amountLabel?: string;
   displayAmount: string;
 }
 
@@ -64,12 +70,6 @@ function normalizeIsoDate(todayIso?: string): string {
 function isCompletionDone(record: HabitCompletion | undefined): boolean {
   if (!record || record.status === 'rest' || record.status === 'frozen') return false;
   return Boolean(record.completed || record.status === 'completed');
-}
-
-function computeRemainingDaysInMonth(cleanDate: string): number {
-  const [year, month, day] = cleanDate.split('-').map(Number);
-  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return 1;
-  return Math.max(1, new Date(year, month, 0).getDate() - day + 1);
 }
 
 /** Reads up to 5 active non-archived habits sorted by `order` + today's completions. */
@@ -132,44 +132,45 @@ export async function getSafeSpendWidgetSnapshot(
   params: SafeSpendWidgetQueryParams
 ): Promise<SafeSpendWidgetSnapshot> {
   const { db, kv, userId, todayIso } = params;
-  const cleanDate = normalizeIsoDate(todayIso);
-  const monthKey = cleanDate.slice(0, 7);
+  const referenceDate = (todayIso ?? getIstIsoDate()).slice(0, 10);
+  const monthKey = referenceDate.slice(0, 7);
+  const settings = await db.getTable<UserSettings>('userSettings').getActive(userId);
+  const isHidden = !isFinanceModuleEnabled(settings[0]);
+  const lock = await Promise.resolve(kv?.getItem(BIOMETRIC_LOCK_KV_KEY) ?? null).catch(() => 'true');
+  const preferences = await readFinanceSummaryPreferences(kv, userId ?? 'local-user');
+  const isMasked = isHidden || (lock === 'true' && !preferences.widget);
+  if (isMasked) {
+    return {
+      monthKey, dailySafeSpend: 0, remainingMonthly: 0, monthlyBudget: 0, totalSpent: 0,
+      remainingDays: 0, budgetUsedPercent: 0, isMasked, isHidden,
+      displayAmount: isHidden ? 'Finance hidden' : MASKED_RUPEE_DISPLAY,
+    };
+  }
 
-  const [rawTransactions, rawBudgets, biometricLockValue] = await Promise.all([
-    db.getTable<FinanceTransaction>('financeTransactions').getActive(userId, { includeUnowned: true }),
-    db.getTable<FinanceBudget>('financeBudgets').getActive(userId, { includeUnowned: true }),
-    Promise.resolve(kv?.getItem(BIOMETRIC_LOCK_KV_KEY) ?? null),
+  type Row<K extends keyof MonthlySummaryInput> = Extract<NonNullable<MonthlySummaryInput[K]>, { id: string }[]>[number];
+  const read = <K extends keyof MonthlySummaryInput>(table: Parameters<LocalDatabaseAdapter['getTable']>[0]) =>
+    db.getTable<Row<K>>(table).getActive(userId);
+  const [transactions, budgets, categories, commitments, emiTrackers, debtRecords, debtInstallments,
+    recurringBills, sipPlans, accounts, creditCardStatements] = await Promise.all([
+    read<'transactions'>('financeTransactions'), read<'budgets'>('financeBudgets'),
+    read<'categories'>('financeCategories'), read<'commitments'>('monthlyCommitments'),
+    read<'emiTrackers'>('emiTrackers'), read<'debtRecords'>('debtRecords'),
+    read<'debtInstallments'>('debtInstallments'), read<'recurringBills'>('financeRecurringBills'),
+    read<'sipPlans'>('financeSipPlans'), read<'accounts'>('financeAccounts'),
+    read<'creditCardStatements'>('creditCardStatements'),
   ]);
-
-  const totalSpent = rawTransactions
-    .filter((tx) => tx.type === 'expense' && (tx.monthKey || (tx.date ?? '').slice(0, 7)) === monthKey)
-    .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
-
-  const monthBudget = rawBudgets.find(
-    (b) => b.monthKey === monthKey
-  );
-  const monthlyBudget =
-    monthBudget && monthBudget.totalBudget > 0
-      ? monthBudget.totalBudget
-      : (monthBudget?.expectedIncome ?? 0);
-
-  const remainingDays = computeRemainingDaysInMonth(cleanDate);
-  const remainingMonthly = monthlyBudget - totalSpent;
-  const dailySafeSpend = Math.max(0, Math.round(remainingMonthly / remainingDays));
-  const budgetUsedPercent =
-    monthlyBudget > 0 ? Math.min(100, Math.max(0, Math.round((totalSpent / monthlyBudget) * 100))) : 0;
-
-  const isMasked = biometricLockValue === 'true';
+  const summary = calculateMonthlySummary({
+    monthKey, referenceDate, transactions, budgets, categories, commitments, emiTrackers,
+    debtRecords, debtInstallments, recurringBills, sipPlans, accounts, creditCardStatements,
+  });
+  const { totalSpent, monthlyBudget, remainingDaysInMonth, safeToSpendDaily, safeToSpendMonthly, dailySpendLimit } = summary;
+  const budgetUsedPercent = monthlyBudget > 0 ? Math.min(100, Math.max(0, Math.round(totalSpent / monthlyBudget * 100))) : 0;
+  const amountLabel = dailySpendLimit.status === 'budget_estimate' ? 'Budget estimate'
+    : dailySpendLimit.status === 'cash_estimate' ? 'Cash estimate' : 'Safe Spend';
   return {
-    monthKey,
-    dailySafeSpend,
-    remainingMonthly,
-    monthlyBudget,
-    totalSpent,
-    remainingDays,
-    budgetUsedPercent,
-    isMasked,
-    displayAmount: isMasked ? MASKED_RUPEE_DISPLAY : formatINR(dailySafeSpend),
+    monthKey, dailySafeSpend: safeToSpendDaily, remainingMonthly: safeToSpendMonthly, monthlyBudget, totalSpent,
+    remainingDays: remainingDaysInMonth, budgetUsedPercent, isMasked, isHidden, amountLabel,
+    displayAmount: dailySpendLimit.status === 'setup' ? 'Set up Finance' : formatINR(safeToSpendDaily),
   };
 }
 
@@ -187,6 +188,11 @@ export async function handleWidgetQuickExpense(
 ): Promise<SafeSpendWidgetSnapshot> {
   const { db, kv, userId, todayIso, amount, label } = params;
   const cleanDate = normalizeIsoDate(todayIso);
+  const settings = await db.getTable<UserSettings>('userSettings').getActive(userId);
+  const preferences = await readFinanceSummaryPreferences(kv, userId ?? 'local-user');
+  if (!isFinanceModuleEnabled(settings[0]) || !preferences.quickExpense) {
+    return getSafeSpendWidgetSnapshot({ db, kv, userId, todayIso: cleanDate });
+  }
   await recordBackgroundTransaction({
     db, userId, date: cleanDate, amount: Number(amount), type: 'expense', needsReview: true,
     title: label?.trim() || `Quick Expense ₹${Math.round(amount)}`,

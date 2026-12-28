@@ -80,7 +80,7 @@ function mapEmisToPayoffItems(activeEmis: EmiTracker[]): DebtPayoffItem[] {
     const approxBal =
       emi.tenureMonths > 0 ? Math.round((remMonths / emi.tenureMonths) * emi.principalAmount) : emi.emiAmount * remMonths;
     if (approxBal > 0) {
-      list.push({ id: `emi-${emi.id}`, name: emi.loanName, remainingBalance: approxBal, monthlyPayment: emi.emiAmount, apr: emi.interestRateAnnual || 12 });
+      list.push({ id: `emi-${emi.id}`, name: emi.loanName, remainingBalance: approxBal, monthlyPayment: emi.emiAmount, apr: emi.interestRateAnnual ?? 12 });
     }
   }
   return list;

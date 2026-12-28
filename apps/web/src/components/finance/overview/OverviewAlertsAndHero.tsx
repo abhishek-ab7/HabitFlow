@@ -67,9 +67,10 @@ function SafeToSpendFormulaDisclosure(params: {
   budgetBase: number;
   fixedUnpaidTotal: number;
 }) {
-  const { summary, budgetBase, fixedUnpaidTotal } = params;
+  const { summary } = params;
   const [open, setOpen] = useState(false);
-  if (budgetBase <= 0) return null;
+  const limit = summary.dailySpendLimit;
+  if (!limit || limit.status === 'setup') return null;
 
   return (
     <div className="rounded-xl border border-border/60 bg-muted/25 overflow-hidden">
@@ -78,39 +79,27 @@ function SafeToSpendFormulaDisclosure(params: {
         onClick={() => setOpen((v) => !v)}
         className="w-full px-3 py-2 flex items-center justify-between text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
       >
-        <span>How Safe-to-Spend is calculated</span>
+        <span>Why this amount?</span>
         {open ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
       </button>
       {open && (
         <div className="px-3 pb-3 pt-2 border-t border-border/50 space-y-1.5 text-xs">
           <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">
-              {summary.monthlyBudget > 0 ? 'Monthly Budget' : 'Income Base'}
-            </span>
-            <FinanceAmount value={budgetBase} className="font-semibold text-foreground" />
+            <span>Budget limit per day</span>
+            {limit.budgetDailyLimit === null ? <span>Set a monthly budget</span> : <FinanceAmount value={limit.budgetDailyLimit} />}
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">− Variable Spent</span>
-            <FinanceAmount value={summary.totalSpent} prefix="-" className="text-rose-600 dark:text-rose-400" />
+            <span>Cash limit per day {limit.cashThrough ? 'through ' + limit.cashThrough : ''}</span>
+            {limit.cashDailyLimit === null ? <span>Confirm spendable balances and payday</span> : <FinanceAmount value={limit.cashDailyLimit} />}
           </div>
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">− Unpaid Bills, EMIs &amp; Commitments</span>
-            <FinanceAmount value={fixedUnpaidTotal} prefix="-" className="text-amber-600 dark:text-amber-400" />
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">− Planned SIPs Remaining</span>
-            <FinanceAmount value={summary.remainingPlannedSips} prefix="-" className="text-violet-600 dark:text-violet-400" />
-          </div>
-          <div className="pt-1.5 border-t border-border/60 flex items-center justify-between font-semibold">
-            <span className="text-foreground">
-              = Safe Buffer ÷ {summary.remainingDaysInMonth} days
-            </span>
-            <FinanceAmount
-              value={summary.safeToSpendDaily}
-              suffix="/day"
-              className="text-emerald-600 dark:text-emerald-400"
-            />
-          </div>
+          {limit.shortfall > 0 && (
+            <div className="flex items-center justify-between">
+              <span>Projected shortfall</span>
+              <FinanceAmount value={limit.shortfall} />
+            </div>
+          )}
+          {limit.missingSchedule && <p>Confirm recurring bill dates for a complete estimate.</p>}
+          {limit.status === 'combined' && <p>The lower daily limit is used.</p>}
         </div>
       )}
     </div>
@@ -145,6 +134,10 @@ export function MonthlyPulseCard(params: {
   } = params;
 
   const pace = getPaceStatus(isOverBudget, isAheadOfPace);
+  const status = summary.dailySpendLimit?.status;
+  const hasDailyLimit = status ? status !== 'setup' : budgetBase > 0;
+  const dailyLabel = status === 'cash_estimate' ? 'Cash estimate'
+    : status === 'budget_estimate' ? 'Budget estimate' : 'Safe to spend today';
   const paceLeftPct = Math.min(99, Math.max(1, summary.dayOfMonthProgressPct));
 
   return (
@@ -173,28 +166,21 @@ export function MonthlyPulseCard(params: {
       <div className="space-y-3">
         <div>
           <span className="text-xs text-muted-foreground block">
-            {budgetBase > 0 ? 'Safe to spend today' : 'Spent this month'}
+            {hasDailyLimit ? dailyLabel : 'Spent this month'}
           </span>
           <div className="flex items-baseline gap-2 mt-0.5">
             <FinanceAmount
-              value={budgetBase > 0 ? summary.safeToSpendDaily : summary.totalSpent}
+              value={hasDailyLimit ? summary.safeToSpendDaily : summary.totalSpent}
               className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground"
             />
-            {budgetBase > 0 && (
+            {hasDailyLimit && (
               <span className="text-xs text-muted-foreground">
-                / day ({summary.remainingDaysInMonth}d left)
+                / day
               </span>
             )}
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            {budgetBase > 0 ? (
-              <>
-                <FinanceAmount value={summary.safeToSpendMonthly} className="font-medium text-foreground" />
-                {' '}monthly buffer remaining after bills &amp; SIPs
-              </>
-            ) : (
-              'Set a monthly budget to unlock daily safe-to-spend pacing.'
-            )}
+            {!hasDailyLimit && 'Set a budget or confirm your spendable balances and payday.'}
           </p>
         </div>
 
@@ -229,6 +215,20 @@ export function MonthlyPulseCard(params: {
         />
       </div>
 
+      {summary.cashSavings !== undefined && (
+        <div className="grid grid-cols-3 gap-3 border-t border-border/60 pt-3 text-xs">
+          {[
+            ['Total savings', summary.netSavings, summary.savingsRate],
+            ['Cash savings', summary.cashSavings, summary.cashSavingsRate],
+            ['Invested', summary.totalInvested, summary.investmentRate],
+          ].map(([label, amount, rate]) => (
+            <div key={label}>
+              <p className="text-muted-foreground">{label}{summary.totalIncome > 0 ? ' · ' + rate + '%' : ''}</p>
+              <FinanceAmount value={Number(amount)} className="font-semibold" />
+            </div>
+          ))}
+        </div>
+      )}
       <div className="grid grid-cols-3 gap-3 pt-3.5 border-t border-border/60">
         <div>
           <span className="text-xs text-muted-foreground block">Income</span>

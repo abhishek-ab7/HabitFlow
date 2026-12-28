@@ -7,6 +7,7 @@ import { FadeIn } from '@/components/motion';
 import { SyncStatusPanel } from '@/components/sync/SyncStatusPanel';
 import { SettingsHero } from '@/components/settings/SettingsHero';
 import { AccountSecurityCard } from './sections/AccountSecurityCard';
+import { FinancePrivacyCard } from './sections/FinancePrivacyCard';
 import { AppearanceSettingsCard } from './sections/AppearanceSettingsCard';
 import { SensoryFeedbackCard, WorkspaceModulesCard } from './sections/WorkspaceModulesCard';
 import { SettingsUtilityRow } from './sections/SettingsUtilityRow';
@@ -106,6 +107,7 @@ function SettingsWorkspaceGrid({
             onSaveDisplayName={vm.handleSaveDisplayName}
             onOpenPasswordModal={() => vm.setIsPasswordModalOpen(true)}
           />
+          <FinancePrivacyCard />
           <AppearanceSettingsCard
             mounted={vm.mounted}
             theme={vm.theme}

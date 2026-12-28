@@ -21,6 +21,9 @@ export interface QuickExpenseWidgetProps {
  * plus direct launchers for Custom Transaction, Voice, and Receipt Scan.
  */
 export function QuickExpenseWidget({ snapshot }: QuickExpenseWidgetProps): React.JSX.Element {
+  if (snapshot?.isHidden) {
+    return <FlexWidget><TextWidget text="Finance hidden" style={{ color: TEXT_PRIMARY }} /></FlexWidget>;
+  }
   const safeDisplay = snapshot ? snapshot.displayAmount : '₹ —';
 
   return (

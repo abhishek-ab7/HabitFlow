@@ -12,6 +12,7 @@ export interface MonthlyBudgetSettingsOptions {
   plannedSipAmount?: number;
   categoryRollovers?: Record<string, boolean>;
   paydayOfMonth?: number | null;
+  paydayConfirmed?: boolean;
   budgetMode?: FinanceBudgetMode;
   assignedIncome?: number;
 }
@@ -49,6 +50,7 @@ function buildNormalizedBudgetFields(
     expectedIncome: nonNegOrFallback(opt.expectedIncome, existing?.expectedIncome ?? 0),
     plannedSipAmount: nonNegOrFallback(opt.plannedSipAmount, existing?.plannedSipAmount ?? 0),
     paydayOfMonth: resolvePayday(opt.paydayOfMonth, existing),
+    paydayConfirmed: opt.paydayConfirmed ?? existing?.paydayConfirmed,
     budgetMode: opt.budgetMode ?? existing?.budgetMode ?? 'cap',
     assignedIncome: resolveAssignedIncome(opt.assignedIncome, existing),
   };

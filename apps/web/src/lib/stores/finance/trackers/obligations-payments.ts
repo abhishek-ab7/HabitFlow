@@ -1,5 +1,6 @@
 import { db } from '@/lib/db';
 import { getLocalIsoDate } from '@/lib/finance/credit-card-cycles';
+import { advanceRecurringBillDueDate } from '@habitflow/core';
 import type { EmiTracker, FinanceTransaction } from '@/lib/types';
 import { formatINR, notifyFinanceSync, type FinanceStore } from '../helpers';
 import { emitFinanceEventNonBlocking, resolveAccountAndCategory } from './obligations-helpers';
@@ -150,11 +151,13 @@ export async function payMonthlySipImpl(
   const txDate = date || now.split('T')[0];
   const monthKey = txDate.slice(0, 7);
   const newTotalInvested = sip.totalInvested + sip.monthlyAmount;
-  const newCurrentValue = Math.max(newTotalInvested, sip.currentValue + sip.monthlyAmount);
+  const hasRecordedValuation = Boolean(sip.valuationDate) || sip.currentValue > 0;
+  const newCurrentValue = hasRecordedValuation ? sip.currentValue + sip.monthlyAmount : 0;
 
   await db.financeSipPlans.update(sipId, {
     totalInvested: newTotalInvested,
     currentValue: newCurrentValue,
+    ...(hasRecordedValuation ? { valuationDate: txDate } : {}),
     lastInvestedMonthKey: monthKey,
     isDirty: true,
     updatedAt: now,
@@ -202,8 +205,19 @@ export async function payRecurringBillImpl(
 
   const now = new Date().toISOString();
   const txDate = date || now.split('T')[0];
+  const paidMonthKey = txDate.slice(0, 7);
+  if (bill.lastPaidMonthKey === paidMonthKey) return null;
+
+  const nextDueDate =
+    bill.cadence === 'monthly'
+      ? bill.nextDueDate
+        ? advanceRecurringBillDueDate(bill, txDate)
+        : undefined
+      : advanceRecurringBillDueDate(bill, txDate);
+
   await db.financeRecurringBills.update(billId, {
-    lastPaidMonthKey: txDate.slice(0, 7),
+    lastPaidMonthKey: paidMonthKey,
+    ...(nextDueDate ? { nextDueDate } : {}),
     isDirty: true,
     updatedAt: now,
   });

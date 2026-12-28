@@ -4,12 +4,14 @@ import * as Haptics from 'expo-haptics';
 import { Send, Sparkles, WifiOff } from 'lucide-react-native';
 import {
   buildDeterministicFinanceAnswer,
+  sanitizeFinanceContextForAi,
   type MonthlyFinanceSummary,
   type NetWorthSummaryResult,
 } from '@habitflow/core';
 import { useFinanceStore, usePlatform } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
+import { useFinanceAccess } from '../security/BiometricFinanceGate';
 import { Button, Chip, ModalSheet } from '../ui';
 import { buildFinanceQaContext } from './finance-format';
 
@@ -44,6 +46,7 @@ export function AskFinancesSheet({
 }: AskFinancesSheetProps): React.JSX.Element {
   const { tokens } = useAppTheme();
   const { api } = usePlatform();
+  const { canUseFinanceAi, aiAccessMessage } = useFinanceAccess();
 
   const accounts = useFinanceStore((s) => s.accounts);
   const categories = useFinanceStore((s) => s.categories);
@@ -101,7 +104,7 @@ export function AskFinancesSheet({
 
   const sendQuestion = async (rawQuestion: string) => {
     const question = rawQuestion.trim();
-    if (!question || isLoading) return;
+    if (!question || isLoading || !canUseFinanceAi) return;
 
     const userMsg: QaMessage = {
       id: `u-${Date.now()}`,
@@ -119,10 +122,11 @@ export function AskFinancesSheet({
     setIsLoading(true);
     void Haptics.selectionAsync().catch(() => undefined);
 
+    const sanitizedContext = sanitizeFinanceContextForAi(qaContext);
     try {
       const response = await api.financeQa({
         question,
-        context: qaContext,
+        context: sanitizedContext,
         history,
       });
 
@@ -136,7 +140,7 @@ export function AskFinancesSheet({
         },
       ]);
     } catch {
-      const offlineAnswer = buildDeterministicFinanceAnswer(question, qaContext);
+      const offlineAnswer = buildDeterministicFinanceAnswer(question, sanitizedContext);
       setMessages((prev) => [
         ...prev,
         {
@@ -163,7 +167,12 @@ export function AskFinancesSheet({
           <TextInput
             value={input}
             onChangeText={setInput}
-            placeholder="Ask about spend, cards, EMIs, debts..."
+            editable={canUseFinanceAi}
+            placeholder={
+              canUseFinanceAi
+                ? 'Ask about spend, cards, EMIs, debts...'
+                : 'Enable Personalized Financial AI in Settings'
+            }
             placeholderTextColor={tokens.mutedForeground}
             onSubmitEditing={() => void sendQuestion(input)}
             returnKeyType="send"
@@ -176,13 +185,22 @@ export function AskFinancesSheet({
             label="Ask"
             size="md"
             loading={isLoading}
-            disabled={!input.trim()}
+            disabled={!canUseFinanceAi || !input.trim()}
             leftIcon={<Send size={14} color={tokens.primaryForeground} />}
             onPress={() => void sendQuestion(input)}
           />
         </View>
       }
     >
+      {!canUseFinanceAi ? (
+        <View style={[styles.bubble, { backgroundColor: tokens.cardElevated, borderColor: tokens.border, maxWidth: '100%' }]}>
+          <Text style={[styles.bubbleText, { color: tokens.mutedForeground }]}>
+            {aiAccessMessage ||
+              'Personalized financial AI is turned off. Enable it in Settings → Security & Privacy while Finance is unlocked.'}
+          </Text>
+        </View>
+      ) : (
+      <>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -243,6 +261,8 @@ export function AskFinancesSheet({
           );
         })}
       </View>
+      </>
+      )}
     </ModalSheet>
   );
 }

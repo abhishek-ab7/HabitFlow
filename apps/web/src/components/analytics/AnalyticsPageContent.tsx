@@ -11,6 +11,7 @@ import {
   toAnalyticsRangeKey,
 } from '@/lib/analytics/life-os-aggregator';
 import { useLifeOsAnalytics } from '@/lib/analytics/use-life-os-analytics';
+import { useFinanceSecurity } from '@/providers/finance-security-provider';
 import { useFeedback } from '@/hooks/use-feedback';
 import { cn } from '@/lib/utils';
 import type { AnalyticsTabId, AnalyticsTabProps } from './tabs/types';
@@ -189,7 +190,9 @@ function useAnalyticsPageController() {
   const tabRefs = useRef<Partial<Record<AnalyticsTabId, HTMLButtonElement | null>>>({});
 
   const [range, setRange] = useState<AnalyticsRangeKey>(() => toAnalyticsRangeKey(searchParams?.get('range')));
-  const { snapshot, showFinance, showFitness } = useLifeOsAnalytics(range);
+  const security = useFinanceSecurity();
+  const { snapshot, showFinance: rawShowFinance, showFitness } = useLifeOsAnalytics(range);
+  const showFinance = rawShowFinance && security.canViewDetails;
 
   const visibleTabs = useMemo(
     () => TAB_CONFIG.filter((t) => (t.id !== 'finance' || showFinance) && (t.id !== 'fitness' || showFitness)),

@@ -1,5 +1,7 @@
+import { readFinanceSummaryPreferences } from './finance-privacy-preferences';
 import {
   computeUnified3DayAlerts,
+  formatINR,
   getLocalIsoDate,
   type CreditCardStatement,
   type EmiTracker,
@@ -240,21 +242,29 @@ export async function runAndroidAlertScan({
 
   const api = notificationsImpl ?? (await getDefaultNotifications());
   let notifiedCount = 0;
+  const financeLocked = await Promise.resolve(kv.getItem(BIOMETRIC_LOCK_KV_KEY))
+    .then((value) => value === 'true', () => true);
 
+  const financeSummaries = await readFinanceSummaryPreferences(kv, userId ?? "local-user");
   if (api?.scheduleNotificationAsync && alerts.length > 0) {
     await ensureAlertNotificationChannels(api);
     for (const alert of alerts) {
       if (!isHighSignalAlert(alert)) continue;
       const dedupeKey = `habitflow_alert_sent_${alert.id}_${resolvedToday}`;
       if (await kv.getItem(dedupeKey)) continue;
+      const redact = financeLocked && isBillLikeAlert(alert);
       try {
         await api.scheduleNotificationAsync({
           content: {
-            title: alert.title,
-            body: alert.subtitle,
+            title: redact ? "Finance reminder" : alert.title,
+            body: redact
+              ? (financeSummaries.reminders && alert.amount !== undefined
+                ? 'Upcoming payment ' + formatINR(alert.amount)
+                : 'Open HabitFlow to review your upcoming payment.')
+              : alert.subtitle,
             sound: true,
-            categoryIdentifier: getCategoryForAlert(alert),
-            data: {
+            categoryIdentifier: redact ? undefined : getCategoryForAlert(alert),
+            data: redact ? { href: "/finance" } : {
               alertId: alert.id,
               kind: alert.kind,
               href: alert.href,

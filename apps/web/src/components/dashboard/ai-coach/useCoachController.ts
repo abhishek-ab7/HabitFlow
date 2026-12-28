@@ -4,6 +4,8 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { useAuth } from '@/providers/auth-provider';
+import { useFinanceSecurity } from '@/providers/finance-security-provider';
+import { sanitizeFinanceContextForAi } from '@habitflow/core';
 import { useHabitStore } from '@/lib/stores/habit-store';
 import { useGamificationStore } from '@/lib/stores/gamification-store';
 import { useTaskStore } from '@/lib/stores/task-store';
@@ -70,6 +72,7 @@ function useCoachStoreInputs() {
 
 export function useCoachBriefingController(onNavigate: (target: string) => void) {
   const { user } = useAuth();
+  const financeSecurity = useFinanceSecurity();
   const [data, setData] = useState<CoachSwarmOutput | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +88,10 @@ export function useCoachBriefingController(onNavigate: (target: string) => void)
     }))
   );
 
-  const isFinanceEnabled = !stores.settings?.habitOnlyMode && stores.settings?.showFinance !== false;
+  const isFinanceEnabled =
+    !stores.settings?.habitOnlyMode &&
+    stores.settings?.showFinance !== false &&
+    financeSecurity.canViewDetails;
   const anomalies = useMemo(
     () => (isFinanceEnabled ? stores.getSpendingAnomalies().slice(0, 2) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -120,7 +126,16 @@ export function useCoachBriefingController(onNavigate: (target: string) => void)
     setError(null);
     try {
       const userName = resolveCoachUserName(displayName, user.email);
-      const context = buildCoachContextPayload({ today, ...stores });
+      const allowFinanceForAi = financeSecurity.canUseFinanceAi;
+      const context = sanitizeFinanceContextForAi(
+        buildCoachContextPayload({
+          today,
+          ...stores,
+          financeTransactions: allowFinanceForAi ? stores.financeTransactions : [],
+          financeCategories: allowFinanceForAi ? stores.financeCategories : [],
+          financeDebtRecords: allowFinanceForAi ? stores.financeDebtRecords : [],
+        })
+      );
       const result = await requestDailyCoachBriefing({ userName, context, forceRefresh: true });
       writeCachedCoachAdvice(cacheKey, today, userName, result);
       setData(result);

@@ -264,6 +264,7 @@ export function computeCreditCardSummary(params: {
     billedDueTotal,
     currentBilledStatement,
     billedStatement: currentBilledStatement,
+    unpaidStatements,
     overdueStatements: unpaidStatements.filter((s) => s.status === 'overdue'),
     unbilledCycle: {
       ...unbilledWindow,

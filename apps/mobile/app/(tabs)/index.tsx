@@ -1,3 +1,4 @@
+import { useFinanceAccess } from '../../components/security/BiometricFinanceGate';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -73,6 +74,7 @@ export default function HomeDashboardScreen(): React.JSX.Element {
     router.push('/capture');
   }, [sensory, router]);
 
+  const { canViewDetails, canViewHomeSummary, canViewBudgetProgress, canQuickExpense } = useFinanceAccess();
   return (
     <AmbientCanvas>
       <SafeAreaView style={styles.safe} edges={['top']}>
@@ -149,7 +151,14 @@ export default function HomeDashboardScreen(): React.JSX.Element {
 
           {vm.modules.showTasks ? <TodayTasksCard todayIso={vm.todayIso} /> : null}
 
-          {vm.modules.showFinance ? <FinanceOverviewCard todayIso={vm.todayIso} /> : null}
+          {canViewHomeSummary ? (
+            <FinanceOverviewCard
+              todayIso={vm.todayIso}
+              summaryOnly={!canViewDetails}
+              showBudgetProgress={canViewBudgetProgress}
+              allowQuickExpense={canQuickExpense}
+            />
+          ) : null}
 
           <AiCoachCard
             todayIso={vm.todayIso}

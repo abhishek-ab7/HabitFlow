@@ -1,8 +1,12 @@
 import {
+  advanceRecurringBillDueDate,
+  computeTransactionDedupKey,
   getLocalIsoDate,
   getNowIso,
+  isDuplicateFinanceTransaction,
   type FinanceAccount,
   type FinanceCategory,
+  type FinanceRecurringBill,
   type EmiTracker,
   type FinanceTransaction,
   type KeyValueStorageAdapter,
@@ -85,6 +89,9 @@ interface BackgroundTransaction {
   tags?: string[];
   needsReview?: boolean;
   accountId?: string;
+  categoryId?: string;
+  dedupKey?: string;
+  referenceId?: string;
   billId?: string;
   emiId?: string;
   dueMonth?: string;
@@ -101,22 +108,54 @@ export async function recordBackgroundTransaction(input: BackgroundTransaction):
     const account = input.accountId ? accounts.find((a) => a.id === input.accountId)
       : accounts.find((a) => a.isDefault && !a.archived) ?? accounts.find((a) => !a.archived);
     const owner = userId ?? account?.userId ?? 'local-user';
+    const existingRows = await tx.getTable<FinanceTransaction>('financeTransactions').getActive(owner, { includeUnowned: true });
     if (input.marker) {
-      const rows = await tx.getTable<FinanceTransaction>('financeTransactions').getActive(owner, { includeUnowned: true });
-      const existing = rows.find((t) => t.notes?.split(' | ')[0] === input.marker);
+      const existing = existingRows.find((t) => t.notes?.split(' | ')[0] === input.marker);
       if (existing) return { created: false, transactionId: existing.id };
+    }
+    const dedupKey = input.dedupKey || computeTransactionDedupKey({
+      amount: input.amount,
+      date,
+      merchant: input.title,
+      referenceId: input.referenceId,
+      type,
+    });
+    if (
+      !billId &&
+      !emiId &&
+      isDuplicateFinanceTransaction(
+        { amount: input.amount, date, merchant: input.title, referenceId: input.referenceId, type, dedupKey },
+        existingRows
+      )
+    ) {
+      return { created: false };
     }
 
     const categories = await tx.getTable<FinanceCategory>('financeCategories').getActive(owner, { includeUnowned: true });
-    const category = categories.find((c) => !c.archived && c.type === type) ?? categories.find((c) => !c.archived);
+    const category =
+      (input.categoryId ? categories.find((c) => c.id === input.categoryId) : undefined) ??
+      categories.find((c) => !c.archived && c.type === type) ??
+      categories.find((c) => !c.archived);
     const month = input.dueMonth ?? date.slice(0, 7);
     const now = getNowIso();
     if (billId) {
-      const bill = await tx.financeRecurringBills.get(billId);
+      const billTable = tx.getTable<FinanceRecurringBill>('financeRecurringBills');
+      const bill = await billTable.get(billId);
       if (bill && (bill.deletedAt || (bill.userId && bill.userId !== owner) || bill.lastPaidMonthKey === month)) {
         return { created: false };
       }
-      if (bill) await tx.financeRecurringBills.update(billId, { lastPaidAt: now, lastPaidMonthKey: month, updatedAt: now });
+      if (bill) {
+        const nextDueDate =
+          bill.cadence !== 'monthly' || bill.nextDueDate
+            ? advanceRecurringBillDueDate(bill, date)
+            : undefined;
+        await tx.financeRecurringBills.update(billId, {
+          lastPaidAt: now,
+          lastPaidMonthKey: month,
+          ...(nextDueDate ? { nextDueDate } : {}),
+          updatedAt: now,
+        });
+      }
     }
     if (emiId) {
       const table = tx.getTable<EmiTracker>('emiTrackers');
@@ -135,6 +174,7 @@ export async function recordBackgroundTransaction(input: BackgroundTransaction):
     const { row } = await insertFinanceTransaction(tx, {
       title: input.title, amount: input.amount, type, date, accountId: account?.id ?? '',
       categoryId: category?.id ?? '', tags: input.tags, notes: input.notes, linkedEmiId: emiId,
+      dedupKey,
       needsReview: Boolean(input.needsReview), isRecurring: Boolean(billId || emiId || input.tags?.includes('bill-paid')),
     }, owner);
     return { created: true, transactionId: row.id };
