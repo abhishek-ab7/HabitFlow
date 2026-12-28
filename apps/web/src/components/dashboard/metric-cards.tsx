@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Flame, Target, TrendingUp, CheckCircle2, TrendingDown, Minus, ShieldCheck } from 'lucide-react';
+import { Flame, Target, TrendingUp, CheckCircle2, TrendingDown, Minus } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { ProgressRing, CountUp, StaggerContainer, StaggerItem } from '@/components/motion';
 import { cn } from '@/lib/utils';
@@ -18,7 +18,6 @@ interface MetricCardsProps {
   activeGoals: number;
   upcomingDeadlines: number;
   habitOnlyMode?: boolean;
-  streakShields?: number;
 }
 
 function getTrendIcon(trend: Trend) {
@@ -127,43 +126,13 @@ function CurrentStreakMetricCard({ currentStreak, bestStreak }: { currentStreak:
   );
 }
 
-function GoalsOrShieldsMetricCard({
-  habitOnlyMode,
-  streakShields,
+function GoalsMetricCard({
   activeGoals,
   upcomingDeadlines,
 }: {
-  habitOnlyMode: boolean;
-  streakShields: number;
   activeGoals: number;
   upcomingDeadlines: number;
 }) {
-  if (habitOnlyMode) {
-    return (
-      <Card surface="metric" domain="habits" className="relative overflow-hidden hover-lift h-full">
-        <div className="absolute inset-0 bg-gradient-to-br from-blue-500/5 to-transparent" />
-        <CardContent className="p-6 relative">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm font-medium text-muted-foreground mb-1">Streak Shields</p>
-              <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-bold tabular-nums text-blue-500">
-                  <CountUp value={streakShields} />
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                {streakShields > 0 ? `${streakShields} active shields` : 'No shields active'}
-              </p>
-            </div>
-            <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-blue-500/20">
-              <ShieldCheck className="h-6 w-6 text-blue-500" />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
     <Card surface="metric" domain="goals" className="relative overflow-hidden hover-lift h-full">
       <div className="absolute inset-0 bg-gradient-to-br from-chart-4/5 to-transparent" />
@@ -199,10 +168,9 @@ export function MetricCards({
   activeGoals,
   upcomingDeadlines,
   habitOnlyMode = false,
-  streakShields = 0,
 }: MetricCardsProps) {
   return (
-    <StaggerContainer className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+    <StaggerContainer className={cn('grid gap-4 grid-cols-1 sm:grid-cols-2 mb-8', habitOnlyMode ? 'lg:grid-cols-3' : 'lg:grid-cols-4')}>
       <StaggerItem className="h-full">
         <TodayHabitsMetricCard todayCompleted={todayCompleted} todayTotal={todayTotal} />
       </StaggerItem>
@@ -212,14 +180,14 @@ export function MetricCards({
       <StaggerItem className="h-full">
         <CurrentStreakMetricCard currentStreak={currentStreak} bestStreak={bestStreak} />
       </StaggerItem>
-      <StaggerItem className="h-full">
-        <GoalsOrShieldsMetricCard
-          habitOnlyMode={habitOnlyMode}
-          streakShields={streakShields}
-          activeGoals={activeGoals}
-          upcomingDeadlines={upcomingDeadlines}
-        />
-      </StaggerItem>
+      {!habitOnlyMode && (
+        <StaggerItem className="h-full">
+          <GoalsMetricCard
+            activeGoals={activeGoals}
+            upcomingDeadlines={upcomingDeadlines}
+          />
+        </StaggerItem>
+      )}
     </StaggerContainer>
   );
 }

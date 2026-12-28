@@ -17,7 +17,6 @@ import {
   MoreHorizontal,
   BarChart3,
   Download,
-  HelpCircle,
 } from 'lucide-react';
 import {
   useFinanceStore,
@@ -34,13 +33,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { isFitnessModuleEnabled } from '@/lib/workspace-modules';
 import { useGamificationStore } from '@/lib/stores/gamification-store';
 import { useAuth } from '@/providers/auth-provider';
-import { GuidedTour, usePageTour, PAGE_TOURS } from '@/components/tour';
 import { FinancePrivacyProvider, useFinancePrivacy } from './shared/FinancePrivacyContext';
 import { toast } from 'sonner';
 
@@ -87,10 +84,6 @@ const AskFinancesDrawer = dynamic(
 );
 const BatchReceiptReviewModal = dynamic(
   () => import('./BatchReceiptReviewModal').then((m) => ({ default: m.BatchReceiptReviewModal })),
-  { ssr: false }
-);
-const WeeklyWrappedModal = dynamic(
-  () => import('./wrapped/WeeklyWrappedModal').then((m) => ({ default: m.WeeklyWrappedModal })),
   { ssr: false }
 );
 
@@ -219,10 +212,8 @@ function FinanceHeaderBar(props: {
   isFitnessEnabled: boolean;
   onShiftMonth: (delta: number) => void;
   onOpenAskAi: () => void;
-  onStartTour: () => void;
   onOpenSms: () => void;
   onOpenBatchScan: () => void;
-  onOpenWrapped: () => void;
   onOpenBudget: () => void;
   onOpenNewTx: () => void;
   onOpenAnalytics: () => void;
@@ -346,10 +337,6 @@ function FinanceHeaderBar(props: {
               <Sparkles className="w-4 h-4 text-primary" />
               <span>{askLabel}</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={props.onOpenWrapped} className="gap-2 py-2">
-              <Sparkles className="w-4 h-4 text-emerald-500" />
-              <span>Weekly Wrapped</span>
-            </DropdownMenuItem>
             <DropdownMenuItem onClick={props.onOpenAnalytics} className="gap-2 py-2">
               <BarChart3 className="w-4 h-4" />
               <span>Deep Analytics</span>
@@ -357,11 +344,6 @@ function FinanceHeaderBar(props: {
             <DropdownMenuItem onClick={props.onExportCsv} className="gap-2 py-2">
               <Download className="w-4 h-4" />
               <span>Export CSV</span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={props.onStartTour} className="gap-2 py-2">
-              <HelpCircle className="w-4 h-4" />
-              <span>Guided Tour</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -380,7 +362,6 @@ function FinanceTabPanel(props: {
   onOpenSavingsTab: () => void;
   onOpenAddTransaction: () => void;
   onOpenBatchScan: () => void;
-  onOpenWeeklyWrapped: () => void;
   onOpenSmsImport: () => void;
   onLogOffsetExpense: (commitmentId: string) => void;
 }) {
@@ -397,7 +378,6 @@ function FinanceTabPanel(props: {
           onOpenActivityTab={() => props.onSelectTab('activity')}
           onOpenAddTransaction={props.onOpenAddTransaction}
           onOpenBatchScan={props.onOpenBatchScan}
-          onOpenWeeklyWrapped={props.onOpenWeeklyWrapped}
         />
       )}
       {props.activeTab === 'activity' && (
@@ -434,8 +414,6 @@ function FinancePageModals(props: {
   setIsBatchScanOpen: (open: boolean) => void;
   sharedFiles: File[];
   onClearSharedFiles: () => void;
-  isWeeklyWrappedOpen: boolean;
-  setIsWeeklyWrappedOpen: (open: boolean) => void;
   isAskAiOpen: boolean;
   setIsAskAiOpen: (open: boolean) => void;
   userId?: string;
@@ -465,12 +443,6 @@ function FinancePageModals(props: {
             if (!open) props.onClearSharedFiles();
           }}
           initialFiles={props.sharedFiles}
-        />
-      )}
-      {props.isWeeklyWrappedOpen && (
-        <WeeklyWrappedModal
-          open={props.isWeeklyWrappedOpen}
-          onOpenChange={props.setIsWeeklyWrappedOpen}
         />
       )}
       {props.isAskAiOpen && (
@@ -503,7 +475,6 @@ function useFinancePageController() {
   const [sharedSmsText, setSharedSmsText] = useState<string | null>(null);
   const [isBatchScanOpen, setIsBatchScanOpen] = useState(false);
   const [sharedFiles, setSharedFiles] = useState<File[]>([]);
-  const [isWeeklyWrappedOpen, setIsWeeklyWrappedOpen] = useState(false);
   const [isAskAiOpen, setIsAskAiOpen] = useState(false);
   const handledShareRef = useRef(false);
 
@@ -625,8 +596,6 @@ function useFinancePageController() {
     setIsBatchScanOpen,
     sharedFiles,
     setSharedFiles,
-    isWeeklyWrappedOpen,
-    setIsWeeklyWrappedOpen,
     isAskAiOpen,
     setIsAskAiOpen,
     handleOpenNewTx,
@@ -643,7 +612,6 @@ function useFinancePageController() {
 export function FinancePageContent() {
   const c = useFinancePageController();
   const router = useRouter();
-  const { isOpen: isTourOpen, startTour, closeTour, completeTour } = usePageTour('finance');
 
   return (
     <FinancePrivacyProvider>
@@ -656,10 +624,8 @@ export function FinancePageContent() {
             c.setSelectedMonth(shiftMonthKey(c.selectedMonth, delta));
           }}
           onOpenAskAi={() => c.setIsAskAiOpen(true)}
-          onStartTour={startTour}
           onOpenSms={c.openSmsModal}
           onOpenBatchScan={c.openBatchScanModal}
-          onOpenWrapped={() => c.setIsWeeklyWrappedOpen(true)}
           onOpenBudget={() => c.handleOpenBudgetModal()}
           onOpenNewTx={c.handleOpenNewTx}
           onOpenAnalytics={() => router.push('/analytics?tab=finance')}
@@ -686,7 +652,6 @@ export function FinancePageContent() {
           onOpenSavingsTab={c.handleOpenSavingsTab}
           onOpenAddTransaction={c.handleOpenNewTx}
           onOpenBatchScan={c.openBatchScanModal}
-          onOpenWeeklyWrapped={() => c.setIsWeeklyWrappedOpen(true)}
           onOpenSmsImport={c.openSmsModal}
           onLogOffsetExpense={c.handleOpenOffsetForCommitment}
         />
@@ -710,14 +675,10 @@ export function FinancePageContent() {
           setIsBatchScanOpen={c.setIsBatchScanOpen}
           sharedFiles={c.sharedFiles}
           onClearSharedFiles={() => c.setSharedFiles([])}
-          isWeeklyWrappedOpen={c.isWeeklyWrappedOpen}
-          setIsWeeklyWrappedOpen={c.setIsWeeklyWrappedOpen}
           isAskAiOpen={c.isAskAiOpen}
           setIsAskAiOpen={c.setIsAskAiOpen}
           userId={c.userId}
         />
-
-        <GuidedTour {...PAGE_TOURS.finance} isOpen={isTourOpen} onClose={closeTour} onComplete={completeTour} />
       </div>
     </FinancePrivacyProvider>
   );

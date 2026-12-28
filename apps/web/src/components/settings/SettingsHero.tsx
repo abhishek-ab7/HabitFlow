@@ -1,25 +1,20 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Shield, Camera, RefreshCw } from 'lucide-react';
+import { Camera } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getAvatarById } from '@/lib/avatars';
-import { Button } from '@/components/ui/button';
 import { useUserStore } from '@/lib/stores/user-store';
 
 interface SettingsHeroProps {
     avatarId: string;
-    streakShield: number;
     onAvatarClick: () => void;
-    onRefillShields?: () => void;
     className?: string;
 }
 
 export function SettingsHero({
     avatarId,
-    streakShield,
     onAvatarClick,
-    onRefillShields,
     className,
 }: SettingsHeroProps) {
     const { displayName, email } = useUserStore();
@@ -63,46 +58,9 @@ export function SettingsHero({
                             {displayName || 'Your Name'}
                         </h1>
                         <p className="text-xs sm:text-sm text-muted-foreground font-medium max-w-md">
-                            {email ? `${email} · ` : ''}Personal Life &amp; Finance preferences, backups, and streak protection.
+                            {email ? `${email} · ` : ''}Personal Life &amp; Finance preferences and backups.
                         </p>
                     </div>
-                </div>
-
-                {/* Streak Shields Utility Strip */}
-                <div className="flex items-center gap-4 border-t sm:border-t-0 sm:border-l border-border pt-4 sm:pt-0 sm:pl-6 shrink-0 w-full sm:w-auto justify-between sm:justify-end">
-                    <div className="flex items-center gap-3">
-                        <div className={cn(
-                            'p-2.5 rounded-xl shrink-0',
-                            streakShield > 0 ? 'bg-info/15 text-info' : 'bg-muted text-muted-foreground'
-                        )}>
-                            <Shield className="h-5 w-5" />
-                        </div>
-                        <div className="text-left">
-                            <div className="flex items-baseline gap-1.5">
-                                <span className="text-xl font-bold font-mono tabular-nums text-foreground">
-                                    {streakShield}
-                                </span>
-                                <span className="text-xs text-muted-foreground font-medium">
-                                    Streak Shields
-                                </span>
-                            </div>
-                            <p className="text-[11px] text-muted-foreground">
-                                Protects missed habit days
-                            </p>
-                        </div>
-                    </div>
-                    {onRefillShields && streakShield < 3 && (
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={onRefillShields}
-                            className="h-8 px-3 text-xs font-semibold gap-1.5 shrink-0 whitespace-nowrap"
-                        >
-                            <RefreshCw className="h-3.5 w-3.5" />
-                            Refill (3)
-                        </Button>
-                    )}
                 </div>
             </div>
         </motion.div>

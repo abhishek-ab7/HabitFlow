@@ -4,8 +4,7 @@ import { runCoachSwarmGraph } from '@/lib/ai/graphs/coach-swarm-graph';
 import type { CoachSwarmOutput } from '@/lib/ai/graphs/coach-swarm-types';
 import type { CoachBriefingInput } from '@/lib/ai/types';
 import { getIstIsoDate } from '@/lib/mcp/config';
-import { loadUserExternalMcpSnippets } from '@/lib/mcp/outbound-client';
-import { authenticateApiRequest, type ApiSupabaseClient } from '@/lib/supabase/api-auth';
+import { authenticateApiRequest } from '@/lib/supabase/api-auth';
 
 const COACH_CACHE_TTL_SECONDS = 6 * 60 * 60;
 
@@ -59,11 +58,10 @@ function buildNormalizedCoachInput(params: {
 }
 
 async function handleCoachBriefing(params: {
-  supabase: ApiSupabaseClient;
   userId: string;
   body: CoachBriefingInput;
 }) {
-  const { supabase, userId, body } = params;
+  const { userId, body } = params;
   const todayIst = getIstIsoDate();
   const cacheKey = getCoachCacheKey({ userId, todayIst, mode: body.context?.mode });
 
@@ -73,20 +71,6 @@ async function handleCoachBriefing(params: {
   }
 
   const normalizedInput = buildNormalizedCoachInput({ userId, todayIst, body });
-  const externalSnippets = await loadUserExternalMcpSnippets(supabase, userId);
-  if (externalSnippets.length > 0) {
-    const existingInsights = normalizedInput.context?.crossDomainInsights;
-    normalizedInput.context = {
-      ...(normalizedInput.context || {}),
-      crossDomainInsights: {
-        ...(existingInsights || {}),
-        alerts: [
-          ...(existingInsights?.alerts || []),
-          ...externalSnippets.slice(0, 2).map((s) => ({ title: s, description: 'External read-only MCP context' })),
-        ],
-      },
-    };
-  }
   const output = await runCoachSwarmGraph(normalizedInput, todayIst);
   await setCachedResponse(cacheKey, output, COACH_CACHE_TTL_SECONDS);
   return NextResponse.json(output);
@@ -103,14 +87,14 @@ async function authorizeCoachRequest(req: NextRequest) {
   const body = await parseCoachRequestBody(req);
   if (!body) return { error: NextResponse.json({ error: 'Invalid request body' }, { status: 400 }) };
 
-  return { supabase: auth.supabase, userId: auth.user.id, body };
+  return { userId: auth.user.id, body };
 }
 
 export async function POST(req: NextRequest) {
   try {
     const auth = await authorizeCoachRequest(req);
     if (auth.error) return auth.error;
-    return await handleCoachBriefing({ supabase: auth.supabase, userId: auth.userId, body: auth.body });
+    return await handleCoachBriefing({ userId: auth.userId, body: auth.body });
   } catch (error: unknown) {
     return buildCoachErrorResponse(error);
   }

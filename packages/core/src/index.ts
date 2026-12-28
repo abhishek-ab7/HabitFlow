@@ -41,7 +41,6 @@ export * from './finance/friend-split-plan';
 export * from './finance/offline-expense-parser';
 export * from './finance/ocr-receipt-parser';
 export * from './finance/savings-goals';
-export * from './finance/weekly-wrapped';
 
 // Fitness pure engines
 export * from './fitness/shared-analytics';
@@ -66,7 +65,6 @@ export * from './analytics/life-os-finance';
 export * from './analytics/life-os-fitness';
 export * from './analytics/life-os-habits';
 export * from './analytics/life-os-intelligence';
-export * from './analytics/year-in-review-metrics';
 export * from './analytics/weekly-review-analytics';
 
 // Cross-domain intelligence

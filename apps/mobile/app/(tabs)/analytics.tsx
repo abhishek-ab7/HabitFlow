@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { Activity, Award, CheckSquare, Sparkles, Wallet } from 'lucide-react-native';
+import { Activity, CheckSquare, Sparkles, Wallet } from 'lucide-react-native';
 import type { AnalyticsRangeKey } from '@habitflow/core';
 import { useLifeOsAnalytics } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
@@ -13,16 +13,14 @@ import { PulseTab } from '../../components/analytics/PulseTab';
 import { HabitsAnalyticsTab } from '../../components/analytics/HabitsAnalyticsTab';
 import { FinanceAnalyticsTab } from '../../components/analytics/FinanceAnalyticsTab';
 import { FitnessAnalyticsTab } from '../../components/analytics/FitnessAnalyticsTab';
-import { YearInReviewTab } from '../../components/analytics/YearInReviewTab';
 
-type AnalyticsTabId = 'pulse' | 'habits' | 'finance' | 'fitness' | 'year';
+type AnalyticsTabId = 'pulse' | 'habits' | 'finance' | 'fitness';
 
 const TABS: { id: AnalyticsTabId; label: string }[] = [
   { id: 'pulse', label: 'Pulse' },
   { id: 'habits', label: 'Habits' },
   { id: 'finance', label: 'Finance' },
   { id: 'fitness', label: 'Fitness' },
-  { id: 'year', label: 'Year' },
 ];
 
 const RANGES: AnalyticsRangeKey[] = ['7d', '30d', '90d'];
@@ -71,8 +69,6 @@ export default function AnalyticsTabScreen(): React.JSX.Element {
         return <Wallet size={13} color={color} />;
       case 'fitness':
         return <Activity size={13} color={color} />;
-      case 'year':
-        return <Award size={13} color={color} />;
     }
   };
 
@@ -162,7 +158,6 @@ export default function AnalyticsTabScreen(): React.JSX.Element {
           {activeTab === 'habits' ? <HabitsAnalyticsTab snapshot={snapshot} /> : null}
           {activeTab === 'finance' ? <FinanceAnalyticsTab snapshot={snapshot} /> : null}
           {activeTab === 'fitness' ? <FitnessAnalyticsTab snapshot={snapshot} /> : null}
-          {activeTab === 'year' ? <YearInReviewTab snapshot={snapshot} /> : null}
         </ScrollView>
       </SafeAreaView>
     </AmbientCanvas>

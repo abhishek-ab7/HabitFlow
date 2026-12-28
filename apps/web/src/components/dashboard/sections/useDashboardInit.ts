@@ -11,11 +11,6 @@ function getInitialLoadingState() {
   return !habitLoaded && !taskLoaded;
 }
 
-function isTourPending(): boolean {
-  if (localStorage.getItem('habitflow_onboarded') !== 'true') return false;
-  return localStorage.getItem('habitflow_dashboard_tutorial_completed') !== 'true';
-}
-
 async function fetchInitialDashboardData(params: {
   userId: string;
   isFitnessEnabled: boolean;
@@ -41,21 +36,13 @@ async function fetchInitialDashboardData(params: {
   ]);
 }
 
-function useTourAndOnboardingSync(params: {
+function useOnboardingSync(params: {
   showOnboarding: boolean;
   setShowOnboarding: (v: boolean) => void;
-  isInitializing: boolean;
-  isEmpty: boolean;
   habitCount: number;
   goalCount: number;
-  setShowTour: (v: boolean) => void;
 }) {
-  const { showOnboarding, setShowOnboarding, isInitializing, isEmpty, habitCount, goalCount, setShowTour } = params;
-
-  useEffect(() => {
-    if (showOnboarding || isInitializing) return;
-    if (!isEmpty && isTourPending()) setShowTour(true);
-  }, [showOnboarding, isInitializing, isEmpty, setShowTour]);
+  const { showOnboarding, setShowOnboarding, habitCount, goalCount } = params;
 
   useEffect(() => {
     if (!showOnboarding) return;
@@ -82,9 +69,8 @@ export function useDashboardInitEffects(params: {
   loadFitnessData: (userId?: string, force?: boolean) => Promise<void>;
   loadMoodLogs: (start: string, end: string) => Promise<void>;
 }) {
-  const { userId, authLoading, isDataReady, isFitnessEnabled, isEmpty, habitCount, goalCount } = params;
+  const { userId, authLoading, isDataReady, isFitnessEnabled, habitCount, goalCount } = params;
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [showTour, setShowTour] = useState(false);
   const [isInitializing, setIsInitializing] = useState(getInitialLoadingState);
 
   useEffect(() => {
@@ -101,7 +87,7 @@ export function useDashboardInitEffects(params: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, userId, isDataReady, isFitnessEnabled]);
 
-  useTourAndOnboardingSync({ showOnboarding, setShowOnboarding, isInitializing, isEmpty, habitCount, goalCount, setShowTour });
+  useOnboardingSync({ showOnboarding, setShowOnboarding, habitCount, goalCount });
 
-  return { isInitializing, showOnboarding, setShowOnboarding, showTour, setShowTour };
+  return { isInitializing, showOnboarding, setShowOnboarding };
 }

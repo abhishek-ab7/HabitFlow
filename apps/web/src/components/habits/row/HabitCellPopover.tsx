@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { format } from 'date-fns';
-import { Moon, Snowflake } from 'lucide-react';
+import { Moon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PopoverContent } from '@/components/ui/popover';
@@ -61,12 +61,6 @@ export function HabitCellPopover(params: {
           <Button type="button" size="sm" variant="outline" className="h-7 text-xs gap-1 border-teal-500/30 text-teal-600 dark:text-teal-400 hover:bg-teal-500/10" onClick={onToggleRest}>
             <Moon className="h-3 w-3" />
             {isRest ? 'Clear Rest' : `Rest Day (${restRemainingCount} left)`}
-          </Button>
-        )}
-        {hasOnFreeze && (
-          <Button type="button" size="sm" variant="outline" className="h-7 text-xs gap-1 border-sky-500/30 text-sky-600 dark:text-sky-400 hover:bg-sky-500/10" onClick={onToggleFreeze}>
-            <Snowflake className="h-3 w-3" />
-            {isFrozen ? 'Unfreeze' : 'Shield'}
           </Button>
         )}
       </div>

@@ -6,7 +6,6 @@ export { HeatmapCalendar } from './heatmap-calendar';
 export { InsightsCards } from './insights-cards';
 export { default as AnalyticsPageContent } from './AnalyticsPageContent';
 export { PredictiveAnalytics } from './PredictiveAnalytics';
-export { YearInReview } from './YearInReview';
 export { AnalyticsKpiGrid } from './shared/AnalyticsKpiGrid';
 export { AnalyticsChartCard } from './shared/AnalyticsChartCard';
 export { AnalyticsChartTooltip } from './shared/AnalyticsChartTooltip';

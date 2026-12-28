@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
-import { Activity, Award, CheckSquare, Sparkles, Wallet } from 'lucide-react';
+import { Activity, CheckSquare, Sparkles, Wallet } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { TimeRangePillSelector } from '@/components/analytics/time-range-selector';
 import {
@@ -44,10 +44,6 @@ const FitnessAnalyticsTab = dynamic<AnalyticsTabProps>(() => import('./tabs/Fitn
   ssr: false,
   loading: () => <TabLoadingSkeleton />,
 });
-const ReviewAnalyticsTab = dynamic<AnalyticsTabProps>(() => import('./tabs/ReviewAnalyticsTab'), {
-  ssr: false,
-  loading: () => <TabLoadingSkeleton />,
-});
 
 const TAB_CONFIG: Array<{
   id: AnalyticsTabId;
@@ -58,7 +54,6 @@ const TAB_CONFIG: Array<{
   { id: 'habits', label: 'Habits', icon: CheckSquare },
   { id: 'finance', label: 'Finance', icon: Wallet },
   { id: 'fitness', label: 'Fitness', icon: Activity },
-  { id: 'review', label: 'Review', icon: Award },
 ];
 
 function AnalyticsTabStrip(props: {
@@ -120,7 +115,6 @@ function AnalyticsTabPanel(props: {
     habits: <HabitsAnalyticsTab snapshot={snapshot} onSelectTab={onSelectTab} />,
     finance: showFinance ? <FinanceAnalyticsTab snapshot={snapshot} onSelectTab={onSelectTab} /> : null,
     fitness: showFitness ? <FitnessAnalyticsTab snapshot={snapshot} onSelectTab={onSelectTab} /> : null,
-    review: <ReviewAnalyticsTab snapshot={snapshot} onSelectTab={onSelectTab} />,
   };
 
   return (
@@ -147,7 +141,7 @@ function updateAnalyticsUrlParams(nextTab: AnalyticsTabId, nextRange: AnalyticsR
 }
 
 function resolveAnalyticsTabId(raw: string | null | undefined, visibleTabs: typeof TAB_CONFIG): AnalyticsTabId {
-  const normalized = raw === 'overview' ? 'pulse' : raw === 'wrapped' ? 'review' : raw;
+  const normalized = raw === 'overview' ? 'pulse' : raw;
   return visibleTabs.find((t) => t.id === normalized)?.id ?? 'pulse';
 }
 

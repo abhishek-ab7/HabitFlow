@@ -22,7 +22,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { List, Grid2X2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useFeedback } from "@/hooks/use-feedback";
-import { GuidedTour, TourTriggerButton, usePageTour, PAGE_TOURS } from "@/components/tour";
 
 function buildSubtasksMap<T extends { parentTaskId?: string | null; status: string }>(tasks: T[]): Map<string, T[]> {
     const map = new Map<string, T[]>();
@@ -247,7 +246,6 @@ function useTasksPageController() {
 }
 
 export default function TasksPageContent() {
-    const tour = usePageTour('tasks');
     const {
         tasks,
         isLoading,
@@ -273,7 +271,6 @@ export default function TasksPageContent() {
                 domain="tasks"
                 actions={
                     <>
-                        <TourTriggerButton onClick={tour.startTour} pageTitle="Tasks" />
                         <TasksViewToggle
                             viewMode={viewMode}
                             onSelect={(mode) => {
@@ -302,8 +299,6 @@ export default function TasksPageContent() {
                 onComplete={handleTaskComplete}
                 onShowMoreCompleted={() => setCompletedLimit((c) => c + 20)}
             />
-
-            <GuidedTour {...PAGE_TOURS.tasks} isOpen={tour.isOpen} onClose={tour.closeTour} onComplete={tour.completeTour} />
         </div>
     );
 }

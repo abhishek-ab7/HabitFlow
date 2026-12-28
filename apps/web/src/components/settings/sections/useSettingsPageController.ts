@@ -17,16 +17,6 @@ import type { Avatar } from '@/lib/avatars';
 import type { UserSettings } from '@/lib/types';
 import { buildDefaultUserSettings, clearAllWorkspaceData } from './settings-reset-helpers';
 
-const TOUR_STORAGE_KEYS = [
-  'habitflow_dashboard_tutorial_completed',
-  'habitflow_tour_dashboard_completed',
-  'habitflow_tour_habits_completed',
-  'habitflow_tour_tasks_completed',
-  'habitflow_tour_goals_completed',
-  'habitflow_tour_finance_completed',
-  'habitflow_tour_fitness_completed',
-];
-
 const TOGGLE_FEEDBACK_MESSAGES: Partial<Record<keyof UserSettings, [string, string]>> = {
   showFitness: ['Body & Fitness turned on', 'Body & Fitness turned off'],
   showFinance: ['Personal Finance turned on', 'Personal Finance turned off'],
@@ -48,7 +38,7 @@ export function useSettingsPageController() {
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
 
   const { displayName, email, setDisplayName, saveDisplayNameToServer, loadUser } = useUserStore();
-  const { streakShield, loadGamification, setStreakShields, updateUserSettings } = useGamificationStore();
+  const { loadGamification, updateUserSettings } = useGamificationStore();
 
   useEffect(() => {
     setMounted(true);
@@ -70,18 +60,6 @@ export function useSettingsPageController() {
     };
     void loadSettings();
   }, [user, isAuthenticated, loadUser, loadGamification]);
-
-  const handleResetAllTours = () => {
-    for (const key of TOUR_STORAGE_KEYS) localStorage.removeItem(key);
-    toast.success('All page tours reset! You will see guided walkthroughs on each section.');
-  };
-
-  const handleReplaySpecificTour = (params: { tourKey: string; path: string }) => {
-    localStorage.removeItem(`habitflow_tour_${params.tourKey}_completed`);
-    if (params.tourKey === 'dashboard') localStorage.removeItem('habitflow_dashboard_tutorial_completed');
-    toast.success(`Reset ${params.tourKey} tour! Redirecting...`);
-    setTimeout(() => { window.location.href = params.path; }, 400);
-  };
 
   const handleSaveDisplayName = async () => {
     try {
@@ -195,11 +173,6 @@ export function useSettingsPageController() {
     }
   };
 
-  const handleRefillShields = async () => {
-    await setStreakShields(3);
-    toast.success('Streak shields refilled to 3!');
-  };
-
   return {
     ...themeCtx,
     isAuthenticated, user, isSyncing, isStoragePersistent,
@@ -207,10 +180,10 @@ export function useSettingsPageController() {
     showAvatarSelector, setShowAvatarSelector,
     showClearDataDialog, setShowClearDataDialog,
     isPasswordModalOpen, setIsPasswordModalOpen,
-    displayName, email, setDisplayName, streakShield,
-    handleResetAllTours, handleReplaySpecificTour, handleSaveDisplayName,
+    displayName, email, setDisplayName,
+    handleSaveDisplayName,
     handleUpdateAvatar, handleCleanupDuplicates, handleToggleSound,
     handleToggleHaptics, handleToggleSetting, handleClearAllData,
-    handleForcePush, handleForcePull, handleRefillShields,
+    handleForcePush, handleForcePull,
   };
 }

@@ -3,7 +3,6 @@ import type { CaptureGraphResult } from './capture-state';
 import type { CoachSwarmOutput } from './coach-swarm-types';
 import * as prompts from './schemas';
 import { WeeklyReviewOutputSchema } from './weekly-review-schemas';
-import { WeeklyWrappedNarrationOutputSchema } from './weekly-wrapped-schemas';
 
 const str = z.string();
 const num = z.number();
@@ -83,7 +82,6 @@ export const responseSchemas = {
   }),
   '/api/ai/coach': coachSchema,
   '/api/ai/weekly-review': WeeklyReviewOutputSchema,
-  '/api/ai/weekly-wrapped': WeeklyWrappedNarrationOutputSchema,
   '/api/ai/scan-receipt': z.object({ items: z.array(z.object({
     id: str, title: str, merchantName: str, amount: num, type: transactionType, date: str,
     categorySlug: str, paymentMethodType: paymentMethod, referenceId: str.optional(), notes: str.optional(),

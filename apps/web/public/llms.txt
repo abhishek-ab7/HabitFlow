@@ -5,4 +5,3 @@
 ## Core Pages
 - [Home](https://habitflow.tech/): Interactive product overview, habits loop showcase, daily flow simulator, and deep work focus hub.
 - [Sign In / Sign Up](https://habitflow.tech/login): Access your synced HabitFlow workspace.
-- [Tutorial](https://habitflow.tech/tutorial): Interactive guide to HabitFlow features and workflows.

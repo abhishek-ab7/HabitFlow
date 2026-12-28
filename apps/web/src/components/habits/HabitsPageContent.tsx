@@ -43,7 +43,6 @@ import type { Habit, HabitFormData, Category } from '@/lib/types';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useFeedback } from '@/hooks/use-feedback';
-import { GuidedTour, TourTriggerButton, usePageTour, PAGE_TOURS } from '@/components/tour';
 
 const CATEGORIES: { value: Category; label: string }[] = [
   { value: 'health', label: 'Health' },
@@ -59,14 +58,12 @@ function HabitsHeaderActions({
   onOpenAIAssist,
   onBrowseTemplates,
   onOpenArchived,
-  onStartTour,
   onNewHabit,
 }: {
   onOpenSmartGenerator: () => void;
   onOpenAIAssist: () => void;
   onBrowseTemplates: () => void;
   onOpenArchived: () => void;
-  onStartTour: () => void;
   onNewHabit: () => void;
 }) {
   const aiEnabled = isAIEnabled();
@@ -104,8 +101,6 @@ function HabitsHeaderActions({
         <Archive className="h-4 w-4 text-muted-foreground" />
         <span className="hidden sm:inline">Archived</span>
       </Button>
-
-      <TourTriggerButton onClick={onStartTour} pageTitle="Habits" />
 
       <Button size="sm" onClick={onNewHabit} className="h-9 gap-1.5 rounded-xl text-xs sm:text-sm tour-add-habit-btn">
         <Plus className="h-4 w-4" />
@@ -450,7 +445,6 @@ function useHabitsPageController() {
   const [showAIAssist, setShowAIAssist] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [habitIdToDelete, setHabitIdToDelete] = useState<string | null>(null);
-  const tour = usePageTour('habits');
 
   useHabitsPageLoader({
     selectedMonth: store.selectedMonth,
@@ -484,7 +478,6 @@ function useHabitsPageController() {
 
   return {
     store,
-    tour,
     handlers,
     filteredHabits,
     streaks,
@@ -508,7 +501,6 @@ function useHabitsPageController() {
 export default function HabitsPageContent() {
   const {
     store,
-    tour,
     handlers,
     filteredHabits,
     streaks,
@@ -547,7 +539,6 @@ export default function HabitsPageContent() {
                 setShowModal(true);
               }}
               onOpenArchived={() => setShowArchivedModal(true)}
-              onStartTour={tour.startTour}
               onNewHabit={() => {
                 setModalTab('details');
                 setShowModal(true);
@@ -602,13 +593,6 @@ export default function HabitsPageContent() {
       />
 
       <HabitsAiAssistDrawer open={showAIAssist} onClose={() => setShowAIAssist(false)} />
-
-      <GuidedTour
-        {...PAGE_TOURS.habits}
-        isOpen={tour.isOpen}
-        onClose={tour.closeTour}
-        onComplete={tour.completeTour}
-      />
     </div>
   );
 }

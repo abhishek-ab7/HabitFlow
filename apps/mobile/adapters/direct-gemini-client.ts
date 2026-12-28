@@ -235,25 +235,6 @@ function normalizeScanReceiptResponse(
   return { items };
 }
 
-function normalizeWeeklyWrappedResponse(raw: unknown): Record<string, unknown> {
-  const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  const badgeTitle = String(obj.badgeTitle ?? 'Weekly Builder').trim().slice(0, 60) || 'Weekly Builder';
-  const rawHeadlines = Array.isArray(obj.slideHeadlines) ? obj.slideHeadlines : [];
-  const slideHeadlines = rawHeadlines
-    .map((h) => String(h ?? '').trim().slice(0, 160))
-    .filter(Boolean)
-    .slice(0, 6);
-  const aiTakeaway =
-    String(obj.aiTakeaway ?? 'Keep logging consistently to sharpen weekly pacing.').trim().slice(0, 400) ||
-    'Keep logging consistently to sharpen weekly pacing.';
-
-  return {
-    badgeTitle,
-    slideHeadlines: slideHeadlines.length > 0 ? slideHeadlines : [badgeTitle],
-    aiTakeaway,
-  };
-}
-
 function buildDirectPrompt(
   path: DirectRequest['path'],
   responseSchema: DirectRequest['responseSchema'],
@@ -271,18 +252,6 @@ function buildDirectPrompt(
       '- Ignore running/available account balances (Avl Bal, Available Balance, Closing Balance) and GST/subtotal lines (extract only the final Grand Total for paper receipts).',
       '- Use YYYY-MM-DD dates, positive numeric INR amounts, confidence in [0, 1], and categorySlug from the provided categories when possible.',
       `Return valid JSON matching schema: ${JSON.stringify(responseSchema)}. Context: ${JSON.stringify(context)}`,
-    ].join('\n');
-  }
-
-  if (path === '/api/ai/weekly-wrapped') {
-    return [
-      'You are HabitFlow Weekly Wrapped Coach.',
-      'Given compact anonymized weekly personal finance & Life OS metrics (INR ₹), generate crisp, encouraging, grounded commentary.',
-      'Requirements:',
-      '- badgeTitle: short 2-4 word persona badge (max 60 chars).',
-      '- slideHeadlines: array of 6 short punchy 1-line headlines (max 160 chars each) corresponding to the 6 weekly wrapped slides.',
-      '- aiTakeaway: 1-2 sentence practical takeaway (max 400 chars) grounded strictly in the provided metrics.',
-      `Return valid JSON matching schema: ${JSON.stringify(responseSchema)}. Metrics: ${JSON.stringify(context)}`,
     ].join('\n');
   }
 
@@ -334,9 +303,6 @@ export async function executeDirectGeminiFallback(
     }
     if (path === '/api/ai/scan-receipt') {
       return normalizeScanReceiptResponse(result, imageList.length);
-    }
-    if (path === '/api/ai/weekly-wrapped') {
-      return normalizeWeeklyWrappedResponse(result);
     }
     return result;
   } catch (err) {

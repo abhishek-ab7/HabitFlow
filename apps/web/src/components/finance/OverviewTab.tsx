@@ -15,7 +15,6 @@ import { MonthlyPulseCard, OverviewNoticeBanner, type AnomalyAlertItem } from '.
 import { OverviewCategorySection } from './overview/OverviewCategorySection';
 import { OverviewRecentTransactions } from './overview/OverviewRightColumn';
 import { QuickCaptureStrip } from './overview/QuickCaptureStrip';
-import { WeeklyWrappedBanner } from './overview/WeeklyWrappedBanner';
 import { OverviewSavingsGoalsCard } from './overview/OverviewSavingsGoalsCard';
 
 interface OverviewTabProps {
@@ -27,7 +26,6 @@ interface OverviewTabProps {
   onOpenActivityTab?: (categoryId?: string) => void;
   onOpenAddTransaction: () => void;
   onOpenBatchScan?: () => void;
-  onOpenWeeklyWrapped?: () => void;
 }
 
 function useOverviewViewModel() {
@@ -167,7 +165,6 @@ export function OverviewTab({
   onOpenActivityTab,
   onOpenAddTransaction,
   onOpenBatchScan,
-  onOpenWeeklyWrapped,
 }: OverviewTabProps) {
   const setFilters = useFinanceStore((s) => s.setFilters);
   const payRecurringBill = useFinanceStore((s) => s.payRecurringBill);
@@ -238,8 +235,6 @@ export function OverviewTab({
         onOpenBatchScan={onOpenBatchScan ?? (() => {})}
         onOpenAddTransaction={onOpenAddTransaction}
       />
-
-      <WeeklyWrappedBanner onOpenWrapped={onOpenWeeklyWrapped ?? (() => {})} />
 
       {/* Row 1: Balance Hero + Top Accounts */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">

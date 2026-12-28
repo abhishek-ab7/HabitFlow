@@ -9,7 +9,7 @@ interface Props {
 export function HabitDifficultySelector({ value, onChange }: Props) {
   return (
     <div className="space-y-2">
-      <Label>Difficulty (Gamification)</Label>
+      <Label>Difficulty</Label>
       <Select value={value || 'medium'} onValueChange={onChange}>
         <SelectTrigger>
           <SelectValue placeholder="Select difficulty" />

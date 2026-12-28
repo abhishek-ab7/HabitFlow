@@ -44,8 +44,8 @@ export const DIALOGUE_POOL = [
   'One step at a time! ✨',
 ];
 
-export function triggerConfetti(options: Record<string, unknown>) {
-  import('canvas-confetti').then((mod) => mod.default(options)).catch(() => {});
+export function triggerConfetti(_options: Record<string, unknown>) {
+  // Gamification confetti removed
 }
 
 export function getSimulatorRelativeY(id: string): number {

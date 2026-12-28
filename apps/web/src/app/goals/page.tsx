@@ -41,7 +41,6 @@ import { useAuth } from '@/providers/auth-provider';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import type { Goal, GoalFormData, GoalStatus, AreaOfLife } from '@/lib/types';
-import { GuidedTour, TourTriggerButton, usePageTour, PAGE_TOURS } from '@/components/tour';
 
 const STATUS_OPTIONS: { value: GoalStatus; label: string }[] = [
   { value: 'not_started', label: 'Not Started' },
@@ -370,10 +369,9 @@ async function submitEditedGoal(params: {
 
 function GoalsHeaderBanner(props: {
   activeGoalsCount: number;
-  onStartTour: () => void;
   onNewGoal: () => void;
 }) {
-  const { activeGoalsCount, onStartTour, onNewGoal } = props;
+  const { activeGoalsCount, onNewGoal } = props;
   const description =
     activeGoalsCount > 0
       ? `${activeGoalsCount} active goal${activeGoalsCount !== 1 ? 's' : ''}`
@@ -386,7 +384,6 @@ function GoalsHeaderBanner(props: {
         domain="goals"
         actions={
           <div className="flex items-center gap-2">
-            <TourTriggerButton onClick={onStartTour} pageTitle="Goals" />
             <Button onClick={onNewGoal} size="sm" className="h-9 gap-1.5 rounded-xl tour-add-goal-btn">
               <Plus className="h-4 w-4" />
               New Goal
@@ -517,7 +514,6 @@ function useGoalsModalAndActions(store: ReturnType<typeof useGoalsStoreBindings>
 function GoalsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isOpen: isTourOpen, startTour, closeTour, completeTour } = usePageTour('goals');
   const { isAuthenticated, user } = useAuth();
 
   const store = useGoalsStoreBindings();
@@ -557,7 +553,7 @@ function GoalsPageContent() {
 
   return (
     <div className="w-full overflow-x-hidden px-4 py-6 sm:py-8 md:px-6 lg:px-8 max-w-[1600px] mx-auto pb-24 md:pb-12">
-      <GoalsHeaderBanner activeGoalsCount={activeGoalsCount} onStartTour={startTour} onNewGoal={() => actions.setFormModalOpen(true)} />
+      <GoalsHeaderBanner activeGoalsCount={activeGoalsCount} onNewGoal={() => actions.setFormModalOpen(true)} />
 
       {store.goals.length > 0 && (
         <GoalsFilterToolbar
@@ -602,8 +598,6 @@ function GoalsPageContent() {
           existingMilestones={existingMilestones}
         />
       )}
-
-      <GuidedTour {...PAGE_TOURS.goals} isOpen={isTourOpen} onClose={closeTour} onComplete={completeTour} />
     </div>
   );
 }

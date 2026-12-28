@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { AudioWaveform, Flame, Shield } from 'lucide-react';
+import { AudioWaveform, Flame } from 'lucide-react';
 import { MoodCheckIn } from '@/components/dashboard/MoodCheckIn';
 import { HeroSection } from '../hero-section';
 import { TodayTasksWidget } from '../TodayTasksWidget';
@@ -49,14 +49,13 @@ export function DashboardHeaderBar(params: {
   firstName?: string;
   todayDisplay: string;
   currentMaxStreak: number;
-  streakShield: number;
   isFinanceEnabled: boolean;
   isFitnessEnabled: boolean;
   workspaceLens: WorkspaceLens;
   onSelectLens: (lens: WorkspaceLens) => void;
   onOpenLiveVoice?: () => void;
 }) {
-  const { greeting, firstName, todayDisplay, currentMaxStreak, streakShield, isFinanceEnabled, isFitnessEnabled, workspaceLens, onSelectLens, onOpenLiveVoice } = params;
+  const { greeting, firstName, todayDisplay, currentMaxStreak, isFinanceEnabled, isFitnessEnabled, workspaceLens, onSelectLens, onOpenLiveVoice } = params;
   const lensTabs: Array<{ id: WorkspaceLens; label: string }> = [
     { id: 'all', label: 'All Life OS' },
     { id: 'habits', label: 'Habits & Focus' },
@@ -78,12 +77,6 @@ export function DashboardHeaderBar(params: {
             <Flame className="w-3.5 h-3.5 text-amber-500" />
             <strong className="text-foreground">{currentMaxStreak}d</strong> streak
           </span>
-          {streakShield > 0 && (
-            <span className="inline-flex items-center gap-1">
-              · <Shield className="w-3.5 h-3.5 text-cyan-500" />
-              <strong className="text-foreground">{streakShield}</strong> shields
-            </span>
-          )}
         </p>
       </div>
 

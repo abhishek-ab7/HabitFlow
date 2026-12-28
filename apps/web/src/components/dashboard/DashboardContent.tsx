@@ -15,7 +15,6 @@ import { DashboardHeroRow, buildBentoWidgets } from './sections/DashboardHeroAnd
 import { useDashboardViewModel } from './sections/useDashboardViewModel';
 
 const OnboardingWizard = dynamic(() => import('@/components/dashboard/OnboardingWizard'), { ssr: false });
-const DashboardTour = dynamic(() => import('@/components/dashboard/DashboardTour'), { ssr: false });
 const AddTransactionModal = dynamic(() => import('@/components/finance/AddTransactionModal').then((m) => ({ default: m.AddTransactionModal })), { ssr: false });
 const SmsImportModal = dynamic(() => import('@/components/finance/SmsImportModal').then((m) => ({ default: m.SmsImportModal })), { ssr: false });
 const AskFinancesDrawer = dynamic(() => import('@/components/finance/AskFinancesDrawer').then((m) => ({ default: m.AskFinancesDrawer })), { ssr: false });
@@ -30,10 +29,8 @@ function DashboardModals(params: {
   setIsAskAiOpen: (v: boolean) => void;
   isLiveVoiceOpen: boolean;
   setIsLiveVoiceOpen: (v: boolean) => void;
-  showTour: boolean;
-  onCloseTour: () => void;
 }) {
-  const { isQuickExpenseOpen, setIsQuickExpenseOpen, isSmsModalOpen, setIsSmsModalOpen, isAskAiOpen, setIsAskAiOpen, isLiveVoiceOpen, setIsLiveVoiceOpen, showTour, onCloseTour } = params;
+  const { isQuickExpenseOpen, setIsQuickExpenseOpen, isSmsModalOpen, setIsSmsModalOpen, isAskAiOpen, setIsAskAiOpen, isLiveVoiceOpen, setIsLiveVoiceOpen } = params;
   return (
     <>
       {isQuickExpenseOpen && (
@@ -46,7 +43,6 @@ function DashboardModals(params: {
       {isSmsModalOpen && <SmsImportModal open={isSmsModalOpen} onOpenChange={setIsSmsModalOpen} />}
       {isAskAiOpen && <AskFinancesDrawer open={isAskAiOpen} onOpenChange={setIsAskAiOpen} />}
       {isLiveVoiceOpen && <GeminiLiveDrawer open={isLiveVoiceOpen} onOpenChange={setIsLiveVoiceOpen} />}
-      {showTour && <DashboardTour onClose={onCloseTour} />}
     </>
   );
 }
@@ -89,7 +85,7 @@ function DashboardWorkspaceBody({ vm }: { vm: ReturnType<typeof useDashboardView
     <div className="w-full overflow-x-hidden px-4 py-4 sm:py-5 md:px-6 lg:px-8 max-w-[1600px] mx-auto space-y-5 pb-24 md:pb-12">
       <DashboardHeaderBar
         greeting={getTimeGreeting().greeting} firstName={firstName} todayDisplay={format(todayDateObj, 'EEE, d MMM')}
-        currentMaxStreak={vm.currentMaxStreak} streakShield={vm.settings?.streakShield ?? 0}
+        currentMaxStreak={vm.currentMaxStreak}
         isFinanceEnabled={vm.isFinanceEnabled} isFitnessEnabled={vm.isFitnessEnabled}
         workspaceLens={vm.workspaceLens} onSelectLens={(lens) => { feedback.tap(); vm.setWorkspaceLens(lens); }}
         onOpenLiveVoice={() => { feedback.tap(); setIsLiveVoiceOpen(true); }}
@@ -116,7 +112,6 @@ function DashboardWorkspaceBody({ vm }: { vm: ReturnType<typeof useDashboardView
         isSmsModalOpen={isSmsModalOpen} setIsSmsModalOpen={setIsSmsModalOpen}
         isAskAiOpen={isAskAiOpen} setIsAskAiOpen={setIsAskAiOpen}
         isLiveVoiceOpen={isLiveVoiceOpen} setIsLiveVoiceOpen={setIsLiveVoiceOpen}
-        showTour={vm.showTour} onCloseTour={() => vm.setShowTour(false)}
       />
     </div>
   );

@@ -28,10 +28,6 @@ const McpConnectionsCard = dynamic(
   () => import('@/components/settings/McpConnectionsCard').then((m) => ({ default: m.McpConnectionsCard })),
   { ssr: false, loading: () => <div className="h-44 rounded-2xl border border-border bg-card animate-pulse" /> }
 );
-const ExternalMcpSourcesCard = dynamic(
-  () => import('@/components/settings/ExternalMcpSourcesCard').then((m) => ({ default: m.ExternalMcpSourcesCard })),
-  { ssr: false, loading: () => <div className="h-44 rounded-2xl border border-border bg-card animate-pulse" /> }
-);
 
 function SettingsLoadingSkeleton() {
   return (
@@ -98,9 +94,7 @@ function SettingsWorkspaceGrid({
     <>
       <SettingsHero
         avatarId={settings.avatarId || 'avatar-1'}
-        streakShield={vm.streakShield}
         onAvatarClick={() => vm.setShowAvatarSelector(true)}
-        onRefillShields={vm.handleRefillShields}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -146,13 +140,10 @@ function SettingsWorkspaceGrid({
       </div>
 
       <McpConnectionsCard />
-      <ExternalMcpSourcesCard />
 
       <SettingsUtilityRow
         showDevTools={showDevTools}
         isForceSyncing={vm.isForceSyncing}
-        onResetAllTours={vm.handleResetAllTours}
-        onReplayTour={(tourKey, path) => vm.handleReplaySpecificTour({ tourKey, path })}
         onForcePush={vm.handleForcePush}
         onForcePull={vm.handleForcePull}
         onOpenClearDialog={() => vm.setShowClearDataDialog(true)}

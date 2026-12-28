@@ -32,7 +32,6 @@ import { useAppTheme } from '../../theme/ThemeProvider';
 import { Card, ProgressBar, SectionHeader } from '../ui';
 import { QuickCaptureStrip } from './QuickCaptureStrip';
 import { SavingsGoalsSection } from './SavingsGoalsSection';
-import { WeeklyWrappedCard } from './WeeklyWrappedCard';
 import { BalanceSparklineSvg } from './shared/BalanceSparklineSvg';
 import { buildMobileLiquidBalanceSeries } from './shared/balance-sparkline';
 import { FinanceAmount } from './shared/FinancePrivacyContext';
@@ -57,7 +56,6 @@ export interface FinanceOverviewTabProps {
   onOpenBillsTab: () => void;
   onReviewPending: () => void;
   onOpenScanReceipt?: () => void;
-  onOpenWeeklyWrapped?: () => void;
   onOpenSavingsTab?: () => void;
   onOpenAddSavingsGoal?: () => void;
   onEditSavingsGoal?: (goal: Goal) => void;
@@ -124,7 +122,6 @@ export function FinanceOverviewTab({
   onOpenBillsTab,
   onReviewPending,
   onOpenScanReceipt,
-  onOpenWeeklyWrapped,
   onOpenSavingsTab,
   onOpenAddSavingsGoal,
   onEditSavingsGoal,
@@ -315,11 +312,6 @@ export function FinanceOverviewTab({
           </View>
         )}
       </Card>
-
-      {/* Weekly Wrapped Story Recap */}
-      {onOpenWeeklyWrapped ? (
-        <WeeklyWrappedCard onOpen={onOpenWeeklyWrapped} />
-      ) : null}
 
       {/* Savings Goals Progress */}
       <SavingsGoalsSection

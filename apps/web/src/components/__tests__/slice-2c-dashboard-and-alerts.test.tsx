@@ -314,7 +314,6 @@ vi.mock('@/components/dashboard/BentoGrid', () => ({
   ),
 }));
 vi.mock('@/components/dashboard/OnboardingWizard', () => ({ default: () => null }));
-vi.mock('@/components/dashboard/DashboardTour', () => ({ default: () => null }));
 vi.mock('@/components/dashboard/MoodCheckIn', () => ({ MoodCheckIn: () => null }));
 vi.mock('@/components/finance/AddTransactionModal', () => ({ AddTransactionModal: () => null }));
 vi.mock('@/components/finance/SmsImportModal', () => ({ SmsImportModal: () => null }));

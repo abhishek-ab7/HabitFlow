@@ -44,7 +44,6 @@ import {
   ReceiptCameraScanner,
   SavingsDepositSheet,
   SavingsGoalSheet,
-  WeeklyWrappedSheet,
   formatMonthLabel,
   shiftMonthKey,
   type TrackerCategory,
@@ -95,7 +94,6 @@ function FinanceScreenBody(): React.JSX.Element {
   const [sharedImageUris, setSharedImageUris] = useState<string[] | undefined>(undefined);
   const [smsSheetVisible, setSmsSheetVisible] = useState(false);
   const [sharedText, setSharedText] = useState<string | null>(null);
-  const [wrappedVisible, setWrappedVisible] = useState(false);
   const [savingsGoalSheetOpen, setSavingsGoalSheetOpen] = useState(false);
   const [editingSavingsGoal, setEditingSavingsGoal] = useState<Goal | null>(null);
   const [depositGoal, setDepositGoal] = useState<Goal | null>(null);
@@ -404,7 +402,6 @@ function FinanceScreenBody(): React.JSX.Element {
                 setSharedImageUris(undefined);
                 setScannerVisible(true);
               }}
-              onOpenWeeklyWrapped={() => setWrappedVisible(true)}
               onOpenSavingsTab={handleOpenSavingsTab}
               onOpenAddSavingsGoal={() => {
                 setEditingSavingsGoal(null);
@@ -504,11 +501,6 @@ function FinanceScreenBody(): React.JSX.Element {
           setSmsSheetVisible(false);
           setSharedText(null);
         }}
-      />
-
-      <WeeklyWrappedSheet
-        visible={wrappedVisible}
-        onClose={() => setWrappedVisible(false)}
       />
 
       <SavingsGoalSheet

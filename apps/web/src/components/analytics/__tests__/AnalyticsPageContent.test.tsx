@@ -108,7 +108,7 @@ describe('AnalyticsPageContent shell & module visibility', () => {
     );
   });
 
-  it('shows all 5 tabs when Finance and Fitness are enabled and switches range pills cleanly', async () => {
+  it('shows all 4 tabs when Finance and Fitness are enabled and switches range pills cleanly', async () => {
     (useGamificationStore as unknown as Mock).mockImplementation((selector: (s: any) => any) =>
       selector({
         settings: {
@@ -126,7 +126,7 @@ describe('AnalyticsPageContent shell & module visibility', () => {
     expect(screen.getByRole('tab', { name: /Habits/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Finance/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Fitness/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Review/i })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Review/i })).not.toBeInTheDocument();
 
     const range90d = screen.getByRole('button', { name: '90D' });
     fireEvent.click(range90d);
@@ -155,6 +155,6 @@ describe('AnalyticsPageContent shell & module visibility', () => {
     expect(screen.getByRole('tab', { name: /Habits/i })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /Finance/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /Fitness/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Review/i })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Review/i })).not.toBeInTheDocument();
   });
 });

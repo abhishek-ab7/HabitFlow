@@ -217,14 +217,6 @@ export function useWeeklyReviewController() {
     setSelectedMitIds(existingPinned.length > 0 ? existingPinned : candidateTasks.slice(0, 3).map((t) => t.id));
     setShowFullReview(true);
     void loadAiWeeklyReview(existingPinned.length > 0);
-
-    if (!isSunday) return;
-    try {
-      const confetti = (await import('canvas-confetti')).default;
-      confetti({ particleCount: 45, spread: 40, origin: { y: 0.7 } });
-    } catch {
-      // Optional confetti effect
-    }
   };
 
   const toggleMitSelection = (taskId: string) => {

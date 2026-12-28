@@ -19,8 +19,6 @@ export { ReceiptCameraScanner, type ReceiptCameraScannerProps } from './ReceiptC
 export { SavingsGoalsSection, type SavingsGoalsSectionProps } from './SavingsGoalsSection';
 export { SavingsGoalSheet, type SavingsGoalSheetProps } from './SavingsGoalSheet';
 export { SavingsDepositSheet, type SavingsDepositSheetProps } from './SavingsDepositSheet';
-export { WeeklyWrappedCard, type WeeklyWrappedCardProps } from './WeeklyWrappedCard';
-export { WeeklyWrappedSheet, type WeeklyWrappedSheetProps } from './WeeklyWrappedSheet';
 export {
   formatInr,
   formatMonthLabel,

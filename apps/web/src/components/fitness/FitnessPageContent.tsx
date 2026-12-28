@@ -53,7 +53,6 @@ const RoutineAndQuitTab = dynamic(
   { ssr: false, loading: FitnessTabFallback }
 );
 import { cn } from '@/lib/utils';
-import { GuidedTour, TourTriggerButton, usePageTour, PAGE_TOURS } from '@/components/tour';
 import type {
   DietPreference,
   FitnessActivityLevel,
@@ -346,7 +345,6 @@ function FitnessPageHeader({
   onPrevDay,
   onToday,
   onNextDay,
-  onStartTour,
   onOpenTargets,
 }: {
   selectedDate: string;
@@ -354,7 +352,6 @@ function FitnessPageHeader({
   onPrevDay: () => void;
   onToday: () => void;
   onNextDay: () => void;
-  onStartTour: () => void;
   onOpenTargets: () => void;
 }) {
   return (
@@ -380,7 +377,6 @@ function FitnessPageHeader({
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
-        <TourTriggerButton onClick={onStartTour} pageTitle="Fitness Hub" />
         <Button type="button" size="sm" variant="outline" onClick={onOpenTargets} className="gap-1.5">
           <Settings2 className="h-3.5 w-3.5" /> Targets
         </Button>
@@ -478,7 +474,6 @@ function useFitnessPageState() {
   const [activeTab, setActiveTab] = useState<FitnessTabId>('fuel');
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileForm, setProfileForm] = useState<FitnessProfileFormData>(DEFAULT_PROFILE_FORM);
-  const tour = usePageTour('fitness');
 
   useEffect(() => {
     if (!hasLoaded || currentUserId !== userId) loadFitnessData(userId, false).catch(() => undefined);
@@ -515,7 +510,6 @@ function useFitnessPageState() {
     profileForm,
     setProfileForm,
     handleSaveProfile,
-    tour,
   };
 }
 
@@ -542,7 +536,6 @@ function FitnessSetupBanner({
 
 export function FitnessPageContent() {
   const f = useFitnessPageState();
-  const { isOpen: isTourOpen, startTour, closeTour, completeTour } = f.tour;
 
   if (!f.isFitnessEnabled) {
     return (
@@ -564,7 +557,6 @@ export function FitnessPageContent() {
         onPrevDay={() => { f.feedback.tap(); f.setSelectedDate((d) => addDays(d, -1)); }}
         onToday={() => { f.feedback.tap(); f.setSelectedDate(f.todayIso); }}
         onNextDay={() => { f.feedback.tap(); f.setSelectedDate((d) => addDays(d, 1)); }}
-        onStartTour={startTour}
         onOpenTargets={() => f.setProfileModalOpen(true)}
       />
 
@@ -596,8 +588,6 @@ export function FitnessPageContent() {
         setProfileForm={f.setProfileForm}
         onSubmit={f.handleSaveProfile}
       />
-
-      <GuidedTour {...PAGE_TOURS.fitness} isOpen={isTourOpen} onClose={closeTour} onComplete={completeTour} />
     </div>
   );
 }

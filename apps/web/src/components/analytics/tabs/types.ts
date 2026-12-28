@@ -1,6 +1,6 @@
 import type { LifeOsAnalyticsSnapshot } from '@/lib/analytics/life-os-aggregator';
 
-export type AnalyticsTabId = 'pulse' | 'habits' | 'finance' | 'fitness' | 'review';
+export type AnalyticsTabId = 'pulse' | 'habits' | 'finance' | 'fitness';
 
 export interface AnalyticsTabProps {
   snapshot: LifeOsAnalyticsSnapshot;
