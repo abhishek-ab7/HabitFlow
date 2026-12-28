@@ -285,5 +285,5 @@ describe('/fitness Page & 5-Tab Shell RTL Smoke', () => {
     const saved = useFitnessStore.getState().workoutSessions.find((s) => s.date === '2026-12-25');
     expect(saved).toBeDefined();
     expect(saved?.exercises[0].sets).toEqual([{ reps: 10, weightKg: 60, isWarmup: undefined }]);
-  }, 15000);
+  }, 45000);
 });

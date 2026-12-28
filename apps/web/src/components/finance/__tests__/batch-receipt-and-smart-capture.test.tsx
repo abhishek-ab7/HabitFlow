@@ -208,28 +208,35 @@ describe('BatchReceiptReviewModal, SmartCaptureBar, SmsPasteStep & share-inbox',
   });
 
   it('consumes and clears PWA share-inbox cache entries via consumeWebShareInbox()', async () => {
-    const store = new Map<string, { body: Blob | string; type: string }>();
+    const store = new Map<string, { body: Uint8Array | string; type: string }>();
     const metaPayload = JSON.stringify({
       title: 'Shared UPI',
       text: 'Paid ₹500',
       files: [{ key: '/__share-inbox/image-0', name: 'upi.png', type: 'image/png', size: 4 }],
     });
     store.set('/__share-inbox/meta.json', { body: metaPayload, type: 'application/json' });
-    store.set('/__share-inbox/image-0', { body: new Blob(['abcd'], { type: 'image/png' }), type: 'image/png' });
+    store.set('/__share-inbox/image-0', { body: new Uint8Array([97, 98, 99, 100]), type: 'image/png' });
 
     const mockCache = {
       match: vi.fn(async (key: string) => {
         const entry = store.get(key);
         if (!entry) return undefined;
-        return new Response(entry.body, { headers: { 'Content-Type': entry.type } });
+        return {
+          ok: true,
+          headers: new Headers({ 'Content-Type': entry.type }),
+          json: async () =>
+            JSON.parse(typeof entry.body === 'string' ? entry.body : new TextDecoder().decode(entry.body)),
+          blob: async () => new Blob([entry.body as BlobPart], { type: entry.type }),
+        };
       }),
-      keys: vi.fn(async () => Array.from(store.keys()).map((k) => new Request(`http://localhost${k}`))),
-      delete: vi.fn(async (req: Request | string) => {
+      keys: vi.fn(async () => Array.from(store.keys()).map((k) => ({ url: `http://localhost${k}` }))),
+      delete: vi.fn(async (req: { url: string } | string) => {
         const url = typeof req === 'string' ? req : new URL(req.url).pathname;
         return store.delete(url);
       }),
     };
 
+    const originalCaches = Object.getOwnPropertyDescriptor(window, 'caches');
     Object.defineProperty(window, 'caches', {
       configurable: true,
       value: {
@@ -240,11 +247,20 @@ describe('BatchReceiptReviewModal, SmartCaptureBar, SmsPasteStep & share-inbox',
       },
     });
 
-    const consumed = await consumeWebShareInbox();
-    expect(consumed).not.toBeNull();
-    expect(consumed?.text).toBe('Paid ₹500');
-    expect(consumed?.files).toHaveLength(1);
-    expect(consumed?.files[0].name).toBe('upi.png');
-    expect(store.size).toBe(0);
+    try {
+      const consumed = await consumeWebShareInbox();
+      expect(consumed).not.toBeNull();
+      expect(consumed?.text).toBe('Paid ₹500');
+      expect(consumed?.files).toHaveLength(1);
+      expect(consumed?.files[0].name).toBe('upi.png');
+      expect(consumed?.files[0].size).toBe(4);
+      expect(store.size).toBe(0);
+    } finally {
+      if (originalCaches) {
+        Object.defineProperty(window, 'caches', originalCaches);
+      } else {
+        delete (window as unknown as { caches?: unknown }).caches;
+      }
+    }
   });
 });
