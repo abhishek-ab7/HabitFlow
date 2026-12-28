@@ -1,7 +1,7 @@
 import { db } from './db';
 
 /**
- * All 27 Dexie table names across Core, Finance, and Fitness domains.
+ * All 28 synced Dexie table names across Core, Finance, and Fitness domains.
  */
 export const ALL_DEXIE_TABLE_NAMES = [
   // Core (7)
@@ -26,14 +26,21 @@ export const ALL_DEXIE_TABLE_NAMES = [
   'financeRecurringBills',
   'financeNetWorthSnapshots',
   'creditCardStatements',
-  // Fitness (7)
+  // Fitness (8)
   'fitnessProfiles',
   'fitnessDailyLogs',
   'mealTemplates',
   'mealLogs',
   'workoutSessions',
+  'workoutTemplates',
   'supplementInventory',
   'supplementLogs',
+] as const;
+
+/** Local-only Dexie tables cleared on reset, excluded from sync and workspace exports. */
+export const LOCAL_ONLY_DEXIE_TABLE_NAMES = [
+  'workoutDrafts',
+  'workoutTemplateConflicts',
 ] as const;
 
 const LOCAL_STORAGE_PREFIXES = [
@@ -70,7 +77,7 @@ function clearHabitFlowLocalStorage(preserveTheme: boolean): void {
 
 export async function clearAllLocalData(options?: { preserveTheme?: boolean }): Promise<void> {
   const clearOps: Promise<void>[] = [];
-  for (const tableName of ALL_DEXIE_TABLE_NAMES) {
+  for (const tableName of [...ALL_DEXIE_TABLE_NAMES, ...LOCAL_ONLY_DEXIE_TABLE_NAMES]) {
     const table = (db as unknown as Record<string, { clear?: () => Promise<void> }>)[tableName];
     if (table && typeof table.clear === 'function') clearOps.push(table.clear());
   }

@@ -358,7 +358,7 @@ describe('@habitflow/sync-engine', () => {
     expect(failed.globalStatus).toBe('failed');
   });
 
-  it('createSyncEngine manages outbox queue, 27-table realtime channel, syncAll, and dispose', async () => {
+  it('createSyncEngine manages outbox queue, 28-table realtime channel, syncAll, and dispose', async () => {
     const db = createMemoryDatabaseAdapter();
     const kv = createMemoryKv();
     const network = createMockNetwork(false);
@@ -378,7 +378,7 @@ describe('@habitflow/sync-engine', () => {
     await engine.authReady;
     expect(engine.getUserId()).toBe(USER_ID);
     expect(realtimeHandlers).toHaveLength(REALTIME_SUPABASE_TABLES.length);
-    expect(REALTIME_SUPABASE_TABLES).toHaveLength(27);
+    expect(REALTIME_SUPABASE_TABLES).toHaveLength(28);
 
     // Queue operation while offline -> persisted in kv
     await engine.queueOperation({

@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS "_kv_meta" (
 );
 `.trim();
 
-const TARGET_USER_VERSION = 2;
+const TARGET_USER_VERSION = 3;
 
 function upgradeV1ToV2(driver: SqliteQueryDriver): void {
   const columns = driver.all<{ name: string }>('PRAGMA table_info("finance_transactions")');
@@ -68,11 +68,14 @@ function upgradeV1ToV2(driver: SqliteQueryDriver): void {
   driver.exec(
     'CREATE INDEX IF NOT EXISTS "idx_finance_transactions_linked_goal_id" ON "finance_transactions" ("linked_goal_id");'
   );
-  driver.exec(`PRAGMA user_version = ${TARGET_USER_VERSION};`);
+}
+
+function upgradeV2ToV3(driver: SqliteQueryDriver): void {
+  driver.exec(buildTableDdl(TABLE_SQL_SPECS.workoutTemplates));
 }
 
 /**
- * Runs idempotent SQLite PRAGMAs, table DDL, and index DDL for all 27 synced
+ * Runs idempotent SQLite PRAGMAs, table DDL, and index DDL for all 28 synced
  * HabitFlow tables plus `_sync_outbox` and `_kv_meta`.
  */
 export function runSqliteMigrations(driver: SqliteQueryDriver): void {
@@ -86,8 +89,14 @@ export function runSqliteMigrations(driver: SqliteQueryDriver): void {
     if (currentVersion < 1) {
       const ddl = SYNC_TABLE_NAMES.map((name) => buildTableDdl(TABLE_SQL_SPECS[name]));
       driver.exec([...ddl, META_TABLES_DDL, `PRAGMA user_version = ${TARGET_USER_VERSION};`].join('\n'));
-    } else if (currentVersion === 1) {
-      upgradeV1ToV2(driver);
+    } else {
+      if (currentVersion === 1) {
+        upgradeV1ToV2(driver);
+      }
+      if (currentVersion <= 2) {
+        upgradeV2ToV3(driver);
+      }
+      driver.exec(`PRAGMA user_version = ${TARGET_USER_VERSION};`);
     }
     driver.exec('COMMIT');
   } catch (error) {

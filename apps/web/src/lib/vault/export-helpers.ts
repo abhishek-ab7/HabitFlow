@@ -147,6 +147,7 @@ export const ALL_WORKSPACE_TABLES = [
   'mealTemplates',
   'mealLogs',
   'workoutSessions',
+  'workoutTemplates',
   'supplementInventory',
   'supplementLogs',
 ] as const;

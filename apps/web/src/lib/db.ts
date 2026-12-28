@@ -37,7 +37,10 @@ import type {
   FitnessDailyLog,
   MealTemplate,
   MealLog,
+  WorkoutDraft,
   WorkoutSession,
+  WorkoutTemplate,
+  WorkoutTemplateConflictRecord,
   SupplementInventory,
   SupplementLog,
 } from './types';
@@ -77,6 +80,9 @@ const db = new Dexie('HabitFlowDB') as Dexie & {
   mealTemplates: EntityTable<MealTemplate, 'id'>;
   mealLogs: EntityTable<MealLog, 'id'>;
   workoutSessions: EntityTable<WorkoutSession, 'id'>;
+  workoutDrafts: EntityTable<WorkoutDraft, 'userId'>;
+  workoutTemplates: EntityTable<WorkoutTemplate, 'id'>;
+  workoutTemplateConflicts: EntityTable<WorkoutTemplateConflictRecord, 'id'>;
   supplementInventory: EntityTable<SupplementInventory, 'id'>;
   supplementLogs: EntityTable<SupplementLog, 'id'>;
 };
@@ -429,6 +435,17 @@ db.version(20).stores({
     'id, userId, date, [userId+date], monthKey, categoryId, accountId, toAccountId, paidStatementId, type, linkedCommitmentId, linkedDebtId, linkedEmiId, linkedSipId, linkedGoalId, splitGroupId, needsReview, [userId+monthKey], updatedAt',
 });
 
+// Schema version 21 - Rank 2: Local-only workoutDrafts table (outside sync and workspace exports)
+db.version(21).stores({
+  workoutDrafts: 'userId, workoutId, updatedAt',
+});
+
+// Schema version 22 - Rank 3: Synced workoutTemplates + local-only workoutTemplateConflicts recovery table
+db.version(22).stores({
+  workoutTemplates: 'id, userId, workoutType, updatedAt, deletedAt',
+  workoutTemplateConflicts: 'id, userId, templateId, detectedAt',
+});
+
 // Register hooks for syncing database tables automatically
 const syncTables = [
   'habits', 'completions', 'goals', 'milestones', 
@@ -439,7 +456,7 @@ const syncTables = [
   'financeSipPlans', 'financeCategorizationRules', 'financeRecurringBills',
   'financeNetWorthSnapshots', 'creditCardStatements',
   'fitnessProfiles', 'fitnessDailyLogs', 'mealTemplates',
-  'mealLogs', 'workoutSessions', 'supplementInventory', 'supplementLogs'
+  'mealLogs', 'workoutSessions', 'workoutTemplates', 'supplementInventory', 'supplementLogs'
 ];
 
 syncTables.forEach(tableName => {

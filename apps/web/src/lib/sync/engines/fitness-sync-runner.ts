@@ -177,6 +177,7 @@ export async function migrateOrphanedFitnessTables(userId: string): Promise<void
       'mealTemplates',
       'mealLogs',
       'workoutSessions',
+      'workoutTemplates',
       'supplementInventory',
       'supplementLogs',
     ] as const;

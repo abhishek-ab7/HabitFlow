@@ -14,9 +14,20 @@ import type {
   SupplementInventoryFormData,
   SupplementLog,
   SupplementStockAndRoiSummary,
+  WorkoutDraft,
   WorkoutSession,
   WorkoutSessionFormData,
+  WorkoutTemplate,
+  WorkoutTemplateConflictRecord,
+  WorkoutTemplateFormData,
 } from '@habitflow/core';
+
+export type WorkoutDraftSaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'stale';
+
+export interface FinishWorkoutDraftResult {
+  session: WorkoutSession;
+  alreadyCommitted: boolean;
+}
 
 export interface FitnessStoreState {
   profile: FitnessProfile | null;
@@ -24,6 +35,15 @@ export interface FitnessStoreState {
   mealTemplates: MealTemplate[];
   mealLogs: MealLog[];
   workoutSessions: WorkoutSession[];
+  workoutTemplates: WorkoutTemplate[];
+  workoutTemplateConflicts: WorkoutTemplateConflictRecord[];
+  activeWorkoutDraft: WorkoutDraft | null;
+  draftOwnerUserId: string | null;
+  draftHydrated: boolean;
+  draftSaveStatus: WorkoutDraftSaveStatus;
+  draftSaveError: string | null;
+  draftRecoveryPromptVisible: boolean;
+  isFinishingDraft: boolean;
   supplementInventory: SupplementInventory[];
   supplementLogs: SupplementLog[];
   isLoading: boolean;
@@ -45,6 +65,31 @@ export interface FitnessStoreState {
 
   logWorkout: (data: WorkoutSessionFormData) => Promise<WorkoutSession>;
   deleteWorkout: (id: string) => Promise<void>;
+
+  // Workout draft lifecycle (Rank 2)
+  loadWorkoutDraft: (userIdOverride?: string) => Promise<WorkoutDraft | null>;
+  saveWorkoutDraft: (draft: WorkoutDraft) => Promise<boolean>;
+  replaceWorkoutDraft: (nextDraft: WorkoutDraft) => Promise<boolean>;
+  flushWorkoutDraft: () => Promise<void>;
+  retrySaveWorkoutDraft: () => Promise<boolean>;
+  dismissDraftRecoveryPrompt: () => void;
+  discardWorkoutDraft: () => Promise<void>;
+  finishWorkoutDraft: (draftOverride?: WorkoutDraft) => Promise<FinishWorkoutDraftResult>;
+
+  // Workout templates & conflict recovery (Rank 3)
+  createWorkoutTemplate: (
+    data: WorkoutTemplateFormData,
+    options?: { id?: string }
+  ) => Promise<WorkoutTemplate>;
+  updateWorkoutTemplate: (
+    id: string,
+    patch: Partial<WorkoutTemplateFormData>
+  ) => Promise<WorkoutTemplate | undefined>;
+  deleteWorkoutTemplate: (id: string) => Promise<void>;
+  loadWorkoutTemplateConflicts: (userIdOverride?: string) => Promise<WorkoutTemplateConflictRecord[]>;
+  resolveTemplateConflictSaveAsCopy: (templateId: string) => Promise<WorkoutTemplate | null>;
+  resolveTemplateConflictDiscard: (templateId: string) => Promise<void>;
+  resolveTemplateConflictDeleteUpdated: (templateId: string) => Promise<void>;
 
   addSupplement: (data: SupplementInventoryFormData) => Promise<SupplementInventory>;
   restockSupplement: (

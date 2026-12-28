@@ -1,8 +1,17 @@
 import { FITNESS_TABLES } from '@habitflow/storage';
 import { acknowledgePush } from './acknowledge';
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { FitnessDailyLog } from '@habitflow/core';
+import {
+  readTemplateConflictsFromKv,
+  upsertTemplateConflictInKv,
+  type FitnessDailyLog,
+  type KeyValueStorageAdapter,
+} from '@habitflow/core';
 import type { LocalDatabaseAdapter, StorageRecord, SyncTableName } from '@habitflow/storage';
+import {
+  syncWorkoutTemplatesTable,
+  type TemplateConflictPersistence,
+} from './workout-template-sync';
 import {
   isMissingRelationError,
   isRemoteTableMissing,
@@ -41,6 +50,8 @@ import {
 export interface FitnessSyncDeps {
   db: LocalDatabaseAdapter;
   supabase: SupabaseClientLike;
+  kv?: KeyValueStorageAdapter;
+  conflictStore?: TemplateConflictPersistence;
   logger?: SyncLogger;
 }
 
@@ -285,11 +296,31 @@ export class FitnessSyncEngine implements ISynchronizer {
       return result;
     };
 
+    const conflictStore: TemplateConflictPersistence | undefined =
+      this.deps.conflictStore ??
+      (this.deps.kv
+        ? {
+            getByTemplateId: async (uid, templateId) => {
+              const list = await readTemplateConflictsFromKv(this.deps.kv!, uid);
+              return list.find((item) => item.templateId === templateId);
+            },
+            save: async (record) => {
+              await upsertTemplateConflictInKv(this.deps.kv!, record);
+            },
+          }
+        : undefined);
+
     const tier1 = await Promise.all([
       run('fitnessProfiles', () => this.syncProfiles(userId)),
       run('fitnessDailyLogs', () => this.syncDailyLogs(userId)),
       run('mealTemplates', () => this.syncStandard(userId, 'mealTemplates', 'meal_templates', mapMealTemplateToRemote, mapMealTemplateToLocal)),
       run('workoutSessions', () => this.syncStandard(userId, 'workoutSessions', 'workout_sessions', mapWorkoutToRemote, mapWorkoutToLocal)),
+      run('workoutTemplates', () =>
+        syncWorkoutTemplatesTable(
+          { db: this.deps.db, supabase: this.deps.supabase, logger: this.logger, conflictStore },
+          userId
+        )
+      ),
       run('supplementInventory', () => this.syncStandard(userId, 'supplementInventory', 'supplement_inventory', mapSupplementToRemote, mapSupplementToLocal)),
     ]);
     const tier2 = await Promise.all([

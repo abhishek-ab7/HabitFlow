@@ -34,6 +34,7 @@ import {
   pushDirtyFitnessRows,
   syncStandardFitnessEntity,
 } from './fitness-sync-runner';
+import { syncWorkoutTemplatesWeb } from './workout-template-sync';
 
 export type FitnessUserId = string;
 export type FitnessRemoteTable = string;
@@ -270,6 +271,10 @@ export class FitnessSyncEngine implements ISynchronizer {
     return this.syncStandardDomain('workout_sessions', supabase, userId);
   }
 
+  syncWorkoutTemplates(supabase: any, userId: FitnessUserId) {
+    return syncWorkoutTemplatesWeb(supabase, userId);
+  }
+
   syncSupplementInventory(supabase: any, userId: FitnessUserId) {
     return this.syncStandardDomain('supplement_inventory', supabase, userId);
   }
@@ -297,6 +302,7 @@ export class FitnessSyncEngine implements ISynchronizer {
       this.runStep(() => this.syncDailyLogs(supabase, userId), errors),
       this.runStep(() => this.syncMealTemplates(supabase, userId), errors),
       this.runStep(() => this.syncWorkoutSessions(supabase, userId), errors),
+      this.runStep(() => this.syncWorkoutTemplates(supabase, userId), errors),
       this.runStep(() => this.syncSupplementInventory(supabase, userId), errors),
     ]);
     const tier2 = await Promise.all([

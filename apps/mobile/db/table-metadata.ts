@@ -269,6 +269,14 @@ export const TABLE_SQL_SPECS: Readonly<Record<SyncTableName, TableSqlSpec>> = {
     ],
     [['user_id', 'date']]
   ),
+  workoutTemplates: defineSpec(
+    'workoutTemplates',
+    [
+      { prop: 'name', col: 'name', kind: 'TEXT' },
+      { prop: 'workoutType', col: 'workout_type', kind: 'TEXT' },
+    ],
+    [['user_id', 'updated_at']]
+  ),
   supplementInventory: defineSpec(
     'supplementInventory',
     [

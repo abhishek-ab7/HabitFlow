@@ -194,6 +194,7 @@ export interface WorkoutSession {
 }
 
 export interface WorkoutSessionFormData {
+  id?: string;
   date?: string;
   title: string;
   workoutType?: WorkoutType;
@@ -204,4 +205,104 @@ export interface WorkoutSessionFormData {
   notes?: string | null;
   source?: string;
 }
+
+export interface DraftSet {
+  id: string;
+  weightInput: string;
+  repsInput: string;
+  isWarmup: boolean;
+  completed: boolean;
+  rpe?: number | null;
+}
+
+export interface DraftExercise {
+  id: string;
+  name: string;
+  notes?: string;
+  sets: DraftSet[];
+}
+
+export interface WorkoutDraft {
+  version: 1;
+  userId: string;
+  workoutId: string;
+  revision: number;
+  date: string; // YYYY-MM-DD
+  title: string;
+  workoutType: WorkoutType;
+  selectedPresetId?: string;
+  durationInput: string;
+  rpeInput?: string;
+  notes: string;
+  exercises: DraftExercise[];
+  sourceTemplateId?: string | null;
+  sourceTemplateName?: string | null;
+  sourceSessionId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkoutTemplateSetTarget {
+  reps: number | null;
+  weightKg: number | null;
+  isWarmup?: boolean;
+}
+
+export interface WorkoutTemplateExercise {
+  name: string;
+  notes?: string;
+  sets: WorkoutTemplateSetTarget[];
+}
+
+export interface WorkoutTemplate {
+  id: string;
+  userId: string;
+  name: string;
+  workoutType: WorkoutType;
+  notes?: string | null;
+  exercises: WorkoutTemplateExercise[];
+  deletedAt?: string | null;
+  generationCounter?: number;
+  lastAckedGeneration?: number | null;
+  isDirty?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkoutTemplateFormData {
+  name: string;
+  workoutType: WorkoutType;
+  notes?: string | null;
+  exercises: WorkoutTemplateExercise[];
+}
+
+export type WorkoutTemplateConflictKind =
+  | 'edit_conflict'
+  | 'remote_deleted'
+  | 'delete_conflict';
+
+export interface WorkoutTemplateConflictRecord {
+  id: string;
+  userId: string;
+  templateId: string;
+  copyId: string;
+  kind: WorkoutTemplateConflictKind;
+  localSnapshot: WorkoutTemplate;
+  serverSnapshot: WorkoutTemplate | null;
+  detectedAt: string;
+}
+
+export interface PreviousSetEntry {
+  reps: number;
+  weightKg: number;
+  isWarmup: boolean;
+}
+
+export interface PreviousExerciseHistory {
+  sessionId: string;
+  date: string;
+  warmups: PreviousSetEntry[];
+  working: PreviousSetEntry[];
+}
+
 

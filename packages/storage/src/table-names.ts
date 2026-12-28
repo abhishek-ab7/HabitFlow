@@ -1,5 +1,5 @@
 /**
- * Canonical 27-table definitions shared across Web (Dexie v19),
+ * Canonical 28-table definitions shared across Web (Dexie v22),
  * Android (Expo SQLite / Drizzle), and Supabase PostgreSQL.
  */
 
@@ -29,6 +29,7 @@ export const SYNC_TABLE_NAMES = [
   'mealTemplates',
   'mealLogs',
   'workoutSessions',
+  'workoutTemplates',
   'supplementInventory',
   'supplementLogs',
 ] as const;
@@ -61,6 +62,7 @@ export const DEXIE_TO_SUPABASE_TABLE = {
   mealTemplates: 'meal_templates',
   mealLogs: 'meal_logs',
   workoutSessions: 'workout_sessions',
+  workoutTemplates: 'workout_templates',
   supplementInventory: 'supplement_inventory',
   supplementLogs: 'supplement_logs',
 } as const satisfies Record<SyncTableName, string>;
@@ -92,5 +94,5 @@ export const FINANCE_TABLE_NAMES: readonly SyncTableName[] = [
 
 export const FITNESS_TABLES: readonly SyncTableName[] = [
   'fitnessProfiles', 'fitnessDailyLogs', 'mealTemplates', 'mealLogs',
-  'workoutSessions', 'supplementInventory', 'supplementLogs',
+  'workoutSessions', 'workoutTemplates', 'supplementInventory', 'supplementLogs',
 ];

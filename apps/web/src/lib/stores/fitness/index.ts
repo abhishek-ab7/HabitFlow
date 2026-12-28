@@ -5,7 +5,7 @@ import { logger } from '@/lib/logger';
 import { createBioSlice } from './bio-slice';
 import { createDietSlice } from './diet-slice';
 import { createSupplementSlice } from './supplement-slice';
-import { createWorkoutSlice } from './workout-slice';
+import { createWorkoutSlice, webDraftWriteQueue } from './workout-slice';
 import type { FitnessStore } from './types';
 
 export type { FitnessStore, FitnessStoreActions, FitnessStoreState } from './types';
@@ -20,6 +20,8 @@ async function fetchActiveFitnessTables(resolvedId: string) {
     queryActive(db.mealTemplates),
     queryActive(db.mealLogs),
     queryActive(db.workoutSessions),
+    queryActive(db.workoutTemplates),
+    db.workoutTemplateConflicts.where('userId').equals(resolvedId).toArray(),
     queryActive(db.supplementInventory),
     queryActive(db.supplementLogs),
   ]);
@@ -29,7 +31,17 @@ function buildSortedFitnessState(
   raw: Awaited<ReturnType<typeof fetchActiveFitnessTables>>,
   resolvedId: string
 ) {
-  const [profiles, dailyLogs, mealTemplates, mealLogs, workoutSessions, supplementInventory, supplementLogs] = raw;
+  const [
+    profiles,
+    dailyLogs,
+    mealTemplates,
+    mealLogs,
+    workoutSessions,
+    workoutTemplates,
+    workoutTemplateConflicts,
+    supplementInventory,
+    supplementLogs,
+  ] = raw;
   const sortedProfiles = [...profiles].sort(
     (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
   );
@@ -39,6 +51,8 @@ function buildSortedFitnessState(
     mealTemplates: dedupeMealTemplates(mealTemplates),
     mealLogs: [...mealLogs].sort((a, b) => b.date.localeCompare(a.date) || b.loggedAt.localeCompare(a.loggedAt)),
     workoutSessions: [...workoutSessions].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
+    workoutTemplates: [...workoutTemplates].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    workoutTemplateConflicts,
     supplementInventory: [...supplementInventory].sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name)),
     supplementLogs: [...supplementLogs].sort((a, b) => b.date.localeCompare(a.date) || b.takenAt.localeCompare(a.takenAt)),
     isLoading: false,
@@ -72,6 +86,15 @@ export const useFitnessStore = create<FitnessStore>((set, get, api) => ({
   mealTemplates: [],
   mealLogs: [],
   workoutSessions: [],
+  workoutTemplates: [],
+  workoutTemplateConflicts: [],
+  activeWorkoutDraft: null,
+  draftOwnerUserId: null,
+  draftHydrated: false,
+  draftSaveStatus: 'idle',
+  draftSaveError: null,
+  draftRecoveryPromptVisible: false,
+  isFinishingDraft: false,
   supplementInventory: [],
   supplementLogs: [],
   isLoading: false,
@@ -84,7 +107,24 @@ export const useFitnessStore = create<FitnessStore>((set, get, api) => ({
     const isAlreadyLoaded = !force && state.hasLoaded && state.currentUserId === resolvedId;
     if (isAlreadyLoaded) return;
 
-    set({ isLoading: !state.hasLoaded, currentUserId: resolvedId });
+    const accountChanged = state.draftOwnerUserId !== null && state.draftOwnerUserId !== resolvedId;
+    if (accountChanged) {
+      webDraftWriteQueue.invalidate();
+    }
+    set({
+      isLoading: !state.hasLoaded,
+      currentUserId: resolvedId,
+      ...(accountChanged
+        ? {
+            activeWorkoutDraft: null,
+            draftOwnerUserId: null,
+            draftHydrated: false,
+            draftSaveStatus: 'idle' as const,
+            draftSaveError: null,
+            draftRecoveryPromptVisible: false,
+          }
+        : {}),
+    });
 
     try {
       const raw = await fetchActiveFitnessTables(resolvedId);
@@ -97,12 +137,22 @@ export const useFitnessStore = create<FitnessStore>((set, get, api) => ({
   },
 
   clearFitnessState: () => {
+    webDraftWriteQueue.invalidate();
     set({
       profile: null,
       dailyLogs: [],
       mealTemplates: [],
       mealLogs: [],
       workoutSessions: [],
+      workoutTemplates: [],
+      workoutTemplateConflicts: [],
+      activeWorkoutDraft: null,
+      draftOwnerUserId: null,
+      draftHydrated: false,
+      draftSaveStatus: 'idle',
+      draftSaveError: null,
+      draftRecoveryPromptVisible: false,
+      isFinishingDraft: false,
       supplementInventory: [],
       supplementLogs: [],
       hasLoaded: false,

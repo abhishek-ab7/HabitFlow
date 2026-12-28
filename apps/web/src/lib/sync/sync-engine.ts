@@ -71,6 +71,7 @@ const syncTableMap: Record<string, (engine: SyncEngine) => Promise<any>> = {
   meal_templates: syncFitnessWithRetry,
   meal_logs: syncFitnessWithRetry,
   workout_sessions: syncFitnessWithRetry,
+  workout_templates: syncFitnessWithRetry,
   supplement_inventory: syncFitnessWithRetry,
   supplement_logs: syncFitnessWithRetry,
 };
@@ -108,6 +109,7 @@ export interface PendingOperation {
     | 'meal_templates'
     | 'meal_logs'
     | 'workout_sessions'
+    | 'workout_templates'
     | 'supplement_inventory'
     | 'supplement_logs';
   data: any;

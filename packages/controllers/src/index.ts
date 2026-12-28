@@ -76,7 +76,9 @@ export {
 
 export {
   useFitnessStore,
+  type FinishWorkoutDraftResult,
   type FitnessStoreState,
+  type WorkoutDraftSaveStatus,
 } from './stores/fitness-store';
 
 export { commitFriendSplit, applyFriendSplitToState } from './stores/finance-split-helpers';

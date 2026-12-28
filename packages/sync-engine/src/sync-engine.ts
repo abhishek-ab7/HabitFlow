@@ -56,7 +56,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
 
   const deps = { db, supabase, logger };
   const financeSync = new FinanceSyncEngine(deps);
-  const fitnessSync = new FitnessSyncEngine(deps);
+  const fitnessSync = new FitnessSyncEngine({ ...deps, kv });
   const outbox = createOutboxQueue(kv, supabase, logger);
 
   const tableToSynchronizer: Record<SupabaseTableName, ISynchronizer> = {
@@ -85,6 +85,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngineInstance {
     meal_templates: fitnessSync,
     meal_logs: fitnessSync,
     workout_sessions: fitnessSync,
+    workout_templates: fitnessSync,
     supplement_inventory: fitnessSync,
     supplement_logs: fitnessSync,
   };

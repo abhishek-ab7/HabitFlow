@@ -1304,6 +1304,7 @@ export interface WorkoutSession {
 }
 
 export interface WorkoutSessionFormData {
+  id?: string;
   date?: string;
   title: string;
   workoutType?: WorkoutType;
@@ -1314,6 +1315,20 @@ export interface WorkoutSessionFormData {
   notes?: string | null;
   source?: string;
 }
+
+export type {
+  DraftExercise,
+  DraftSet,
+  PreviousExerciseHistory,
+  PreviousSetEntry,
+  WorkoutDraft,
+  WorkoutTemplate,
+  WorkoutTemplateConflictKind,
+  WorkoutTemplateConflictRecord,
+  WorkoutTemplateExercise,
+  WorkoutTemplateFormData,
+  WorkoutTemplateSetTarget,
+} from '@habitflow/core';
 
 export type SupplementCategory =
   | 'protein'

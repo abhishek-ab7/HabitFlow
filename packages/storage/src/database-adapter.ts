@@ -68,6 +68,7 @@ export interface LocalDatabaseAdapter {
   readonly mealTemplates: TableAdapter<StorageRecord>;
   readonly mealLogs: TableAdapter<StorageRecord>;
   readonly workoutSessions: TableAdapter<StorageRecord>;
+  readonly workoutTemplates: TableAdapter<StorageRecord>;
   readonly supplementInventory: TableAdapter<StorageRecord>;
   readonly supplementLogs: TableAdapter<StorageRecord>;
 

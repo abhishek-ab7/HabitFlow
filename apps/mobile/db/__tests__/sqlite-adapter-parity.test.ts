@@ -128,7 +128,7 @@ runStorageAdapterParityTests('Expo SQLite Adapter (better-sqlite3)', () => {
 
 // 2. Schema, migrations, nested JSON roundtrip, and KV adapter tests
 describe('Android SQLite schema, migrations, and KV adapter', () => {
-  it('creates all 27 synced tables plus _sync_outbox and _kv_meta idempotently', () => {
+  it('creates all 28 synced tables plus _sync_outbox and _kv_meta idempotently', () => {
     const { rawDb, driver } = openInMemorySqlite();
     openRawDbs.push(rawDb);
 
@@ -145,7 +145,7 @@ describe('Android SQLite schema, migrations, and KV adapter', () => {
     }
     expect(tableNames.has('_sync_outbox')).toBe(true);
     expect(tableNames.has('_kv_meta')).toBe(true);
-    expect(tableNames.size).toBe(29);
+    expect(tableNames.size).toBe(30);
   });
 
   it('indexes an unversioned vault without replacing its rows and skips DDL on the next wake', async () => {
@@ -406,14 +406,15 @@ describe('Cross-device fitnessDailyLogs sync across two SQLite instances', () =>
     }
   });
 
-  it('upgrades a v1 database to v2 by adding linked_goal_id and its index idempotently', async () => {
+  it('upgrades a v1 database to v3 by adding linked_goal_id and workout_templates idempotently', async () => {
     const rawDb = new Database(':memory:');
     openRawDbs.push(rawDb);
     const driver = createBetterSqliteDriver(rawDb);
 
-    // Simulate a legacy v1 schema lacking linked_goal_id
+    // Simulate a legacy v1 schema lacking linked_goal_id and workout_templates
     runSqliteMigrations(driver);
     driver.exec(`
+      DROP TABLE IF EXISTS "workout_templates";
       DROP INDEX IF EXISTS "idx_finance_transactions_linked_goal_id";
       ALTER TABLE "finance_transactions" DROP COLUMN "linked_goal_id";
       PRAGMA user_version = 1;
@@ -451,7 +452,7 @@ describe('Cross-device fitnessDailyLogs sync across two SQLite instances', () =>
     runSqliteMigrations(driver);
 
     const versionRow = driver.get<{ user_version: number }>('PRAGMA user_version');
-    expect(versionRow?.user_version).toBe(2);
+    expect(versionRow?.user_version).toBe(3);
 
     const cols = driver.all<{ name: string }>('PRAGMA table_info("finance_transactions")');
     expect(cols.some((c) => c.name === 'linked_goal_id')).toBe(true);
@@ -459,7 +460,12 @@ describe('Cross-device fitnessDailyLogs sync across two SQLite instances', () =>
     const indexes = driver.all<{ name: string }>('PRAGMA index_list("finance_transactions")');
     expect(indexes.some((idx) => idx.name === 'idx_finance_transactions_linked_goal_id')).toBe(true);
 
-    // Re-running migration at v2 must be a no-op
+    const tplTable = driver.get<{ name: string }>(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workout_templates'`
+    );
+    expect(tplTable?.name).toBe('workout_templates');
+
+    // Re-running migration at v3 must be a no-op
     expect(() => runSqliteMigrations(driver)).not.toThrow();
 
     const adapter = createSqliteDatabaseAdapter(driver);
@@ -482,5 +488,41 @@ describe('Cross-device fitnessDailyLogs sync across two SQLite instances', () =>
     expect(byGoal).toHaveLength(1);
     expect(byGoal[0].id).toBe('tx-goal-1');
     expect(byGoal[0].linkedGoalId).toBe('goal-emergency-1');
+
+    await adapter.workoutTemplates.add({
+      id: 'tpl-v3-1',
+      userId: 'u-v1',
+      name: 'Push Day',
+      workoutType: 'push',
+      exercises: [],
+    });
+    expect((await adapter.workoutTemplates.get('tpl-v3-1'))?.name).toBe('Push Day');
+  });
+
+  it('upgrades a v2 database to v3 and clears draft/conflict KV keys on clearAll without touching unrelated preferences', async () => {
+    const rawDb = new Database(':memory:');
+    openRawDbs.push(rawDb);
+    const driver = createBetterSqliteDriver(rawDb);
+
+    runSqliteMigrations(driver);
+    driver.exec(`
+      DROP TABLE IF EXISTS "workout_templates";
+      PRAGMA user_version = 2;
+    `);
+
+    runSqliteMigrations(driver);
+    expect(driver.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(3);
+
+    const db = createSqliteDatabaseAdapter(driver);
+    const kv = createSqliteKvAdapter(driver, db);
+    await kv.setItem('workoutDraft:v1:u1', '{"version":1}');
+    await kv.setItem('workoutTemplateConflicts:v1:u1', '[]');
+    await kv.setItem('sensory:hapticsEnabled', 'true');
+
+    await db.clearAll();
+
+    expect(kv.getItem('workoutDraft:v1:u1')).toBeNull();
+    expect(kv.getItem('workoutTemplateConflicts:v1:u1')).toBeNull();
+    expect(kv.getItem('sensory:hapticsEnabled')).toBe('true');
   });
 });

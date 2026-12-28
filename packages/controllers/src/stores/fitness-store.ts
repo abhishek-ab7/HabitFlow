@@ -6,18 +6,27 @@ import {
   generateUuid,
   getIstIsoDate,
   getNowIso,
+  readTemplateConflictsFromKv,
   type FitnessDailyLog,
   type FitnessProfile,
   type MealLog,
   type MealTemplate,
   type SupplementInventory,
   type SupplementLog,
+  type WorkoutDraft,
   type WorkoutSession,
+  type WorkoutTemplate,
+  type WorkoutTemplateConflictRecord,
 } from '@habitflow/core';
 import { getControllersRuntime, loadTableFields, resolveRuntimeUserId } from '../runtime';
-import type { FitnessStoreState } from './fitness-store-types';
+import type {
+  FinishWorkoutDraftResult,
+  FitnessStoreState,
+  WorkoutDraftSaveStatus,
+} from './fitness-store-types';
+import { createMobileWorkoutExtensions, mobileDraftQueue } from './fitness-workout-helpers';
 
-export type { FitnessStoreState };
+export type { FinishWorkoutDraftResult, FitnessStoreState, WorkoutDraftSaveStatus };
 
 const EMPTY_FITNESS = {
   profile: null as FitnessProfile | null,
@@ -25,6 +34,15 @@ const EMPTY_FITNESS = {
   mealTemplates: [] as MealTemplate[],
   mealLogs: [] as MealLog[],
   workoutSessions: [] as WorkoutSession[],
+  workoutTemplates: [] as WorkoutTemplate[],
+  workoutTemplateConflicts: [] as WorkoutTemplateConflictRecord[],
+  activeWorkoutDraft: null as WorkoutDraft | null,
+  draftOwnerUserId: null as string | null,
+  draftHydrated: false,
+  draftSaveStatus: 'idle' as const,
+  draftSaveError: null as string | null,
+  draftRecoveryPromptVisible: false,
+  isFinishingDraft: false,
   supplementInventory: [] as SupplementInventory[],
   supplementLogs: [] as SupplementLog[],
 };
@@ -44,11 +62,38 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
         fitnessDailyLogs: async () => ({ dailyLogs: (await db.getTable<FitnessDailyLog>('fitnessDailyLogs').getActive(uid)).sort((a, b) => b.date.localeCompare(a.date)) }),
         mealTemplates: async () => ({ mealTemplates: (await db.getTable<MealTemplate>('mealTemplates').getActive(uid)).sort((a, b) => a.order - b.order) }),
         mealLogs: async () => ({ mealLogs: (await db.getTable<MealLog>('mealLogs').getActive(uid)).sort((a, b) => b.loggedAt.localeCompare(a.loggedAt)) }),
-        workoutSessions: async () => ({ workoutSessions: (await db.getTable<WorkoutSession>('workoutSessions').getActive(uid)).sort((a, b) => b.date.localeCompare(a.date)) }),
+        workoutSessions: async () => ({
+          workoutSessions: (await db.getTable<WorkoutSession>('workoutSessions').getActive(uid)).sort(
+            (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)
+          ),
+        }),
+        workoutTemplates: async () => ({
+          workoutTemplates: (await db.getTable<WorkoutTemplate>('workoutTemplates').getActive(uid)).sort(
+            (a, b) => b.updatedAt.localeCompare(a.updatedAt)
+          ),
+          workoutTemplateConflicts: await readTemplateConflictsFromKv(getControllersRuntime().kv, uid),
+        }),
         supplementInventory: async () => ({ supplementInventory: await db.getTable<SupplementInventory>('supplementInventory').getActive(uid) }),
         supplementLogs: async () => ({ supplementLogs: (await db.getTable<SupplementLog>('supplementLogs').getActive(uid)).sort((a, b) => b.takenAt.localeCompare(a.takenAt)) }),
       }, tables);
-      if (uid === resolveRuntimeUserId()) set({ ...fields, isLoading: false });
+      if (uid === resolveRuntimeUserId()) {
+        const accountChanged = get().draftOwnerUserId !== null && get().draftOwnerUserId !== uid;
+        if (accountChanged) mobileDraftQueue.invalidate();
+        set({
+          ...fields,
+          ...(accountChanged
+            ? {
+                activeWorkoutDraft: null,
+                draftOwnerUserId: null,
+                draftHydrated: false,
+                draftSaveStatus: 'idle' as const,
+                draftSaveError: null,
+                draftRecoveryPromptVisible: false,
+              }
+            : {}),
+          isLoading: false,
+        });
+      }
     } catch (err) {
       set({ error: err instanceof Error ? err.message : 'Failed to load fitness data', isLoading: false });
       throw err;
@@ -210,7 +255,7 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
   logWorkout: async (data) => {
     const now = getNowIso();
     const session: WorkoutSession = {
-      id: generateUuid(),
+      id: data.id ?? generateUuid(),
       userId: resolveRuntimeUserId(),
       date: (data.date ?? getIstIsoDate()).slice(0, 10),
       title: data.title.trim(),
@@ -226,7 +271,11 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
       updatedAt: now,
     };
     await getControllersRuntime().db.getTable<WorkoutSession>('workoutSessions').add(session);
-    set((s) => ({ workoutSessions: [session, ...s.workoutSessions] }));
+    set((s) => ({
+      workoutSessions: [session, ...s.workoutSessions.filter((w) => w.id !== session.id)].sort(
+        (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)
+      ),
+    }));
     return session;
   },
 
@@ -235,6 +284,8 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
     await getControllersRuntime().db.getTable<WorkoutSession>('workoutSessions').update(id, { deletedAt: now, updatedAt: now });
     set((s) => ({ workoutSessions: s.workoutSessions.filter((w) => w.id !== id) }));
   },
+
+  ...createMobileWorkoutExtensions(set, get),
 
   addSupplement: async (data) => {
     const now = getNowIso();
@@ -340,5 +391,8 @@ export const useFitnessStore = create<FitnessStoreState>((set, get) => ({
   getSupplementStockSummary: (referenceDate = getIstIsoDate()) =>
     calculateSupplementStockAndRoi(get().supplementInventory, get().supplementLogs, referenceDate),
 
-  resetStore: () => set({ ...EMPTY_FITNESS, isLoading: false, error: null }),
+  resetStore: () => {
+    mobileDraftQueue.invalidate();
+    set({ ...EMPTY_FITNESS, isLoading: false, error: null });
+  },
 }));

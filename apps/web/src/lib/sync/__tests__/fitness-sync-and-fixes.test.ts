@@ -126,6 +126,9 @@ describe('Phase 2A Fitness Sync, Column Fallbacks & Junk Food Diet Bridge', () =
       db.mealTemplates.clear(),
       db.mealLogs.clear(),
       db.workoutSessions.clear(),
+      db.workoutDrafts.clear(),
+      db.workoutTemplates.clear(),
+      db.workoutTemplateConflicts.clear(),
       db.supplementInventory.clear(),
       db.supplementLogs.clear(),
       db.habits.clear(),
@@ -657,5 +660,117 @@ describe('Phase 2A Fitness Sync, Column Fallbacks & Junk Food Diet Bridge', () =
 
     await useFitnessStore.getState().loadFitnessData(userId, true);
     expect(useFitnessStore.getState().mealTemplates).toHaveLength(1);
+  });
+
+  it('commits web workout draft exactly once, detects stale browser tabs, and preserves template sync conflicts', async () => {
+    const now = '2026-12-28T10:00:00.000Z';
+    const draft = {
+      version: 1 as const,
+      userId,
+      workoutId: 'wd-web-1',
+      revision: 1,
+      date: '2026-12-28',
+      title: 'Push Day',
+      workoutType: 'push' as const,
+      durationInput: '50',
+      rpeInput: '8',
+      notes: 'Solid bench',
+      exercises: [
+        {
+          id: 'ex-1',
+          name: 'Bench Press',
+          sets: [
+            { id: 's-1', weightInput: '62.5', repsInput: '10', isWarmup: false, completed: true, rpe: null },
+            { id: 's-2', weightInput: '62.5', repsInput: '8', isWarmup: false, completed: false, rpe: null },
+          ],
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const ok = await useFitnessStore.getState().saveWorkoutDraft(draft);
+    expect(ok).toBe(true);
+
+    // Simulate another browser tab advancing the revision in IndexedDB
+    await db.workoutDrafts.put({
+      ...draft,
+      revision: 5,
+      title: 'Push Day (Newer Tab)',
+    });
+    const staleOk = await useFitnessStore.getState().saveWorkoutDraft({
+      ...useFitnessStore.getState().activeWorkoutDraft!,
+      title: 'Stale Tab Edit',
+    });
+    expect(staleOk).toBe(false);
+    expect(useFitnessStore.getState().draftSaveStatus).toBe('stale');
+
+    // Reload picks up newer tab revision, then finish commits checked sets once and clears draft
+    const reloaded = await useFitnessStore.getState().reloadWorkoutDraft(userId);
+    expect(reloaded?.title).toBe('Push Day (Newer Tab)');
+    expect(reloaded?.revision).toBe(5);
+
+    const committed = await useFitnessStore.getState().finishWorkoutDraft();
+    expect(committed.alreadyCommitted).toBe(false);
+    expect(committed.session.id).toBe('wd-web-1');
+    expect(committed.session.exercises[0].sets).toHaveLength(1);
+    expect(await db.workoutDrafts.get(userId)).toBeUndefined();
+
+    // Re-calling finish with the same draft idempotently returns alreadyCommitted without duplicating
+    const retryCommit = await useFitnessStore.getState().finishWorkoutDraft(reloaded!);
+    expect(retryCommit.alreadyCommitted).toBe(true);
+    expect(await db.workoutSessions.count()).toBe(1);
+
+    // Template conflict preservation in Web FitnessSyncEngine
+    await db.workoutTemplates.put({
+      id: 'tpl-web-conflict',
+      userId,
+      name: 'Push Day (Web Offline)',
+      workoutType: 'push',
+      notes: null,
+      exercises: [{ name: 'Bench Press', sets: [{ reps: 10, weightKg: 65, isWarmup: false }] }],
+      deletedAt: null,
+      generationCounter: 2,
+      lastAckedGeneration: 1,
+      isDirty: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const sb = makeFakeSupabase(userId, {
+      workout_templates: {
+        rows: [
+          {
+            id: 'tpl-web-conflict',
+            user_id: userId,
+            name: 'Push Day (Android First)',
+            workout_type: 'push',
+            notes: null,
+            exercises: [{ name: 'Bench Press', sets: [{ reps: 8, weightKg: 60, isWarmup: false }] }],
+            deleted_at: null,
+            generation_counter: 2,
+            created_at: now,
+            updated_at: '2026-12-28T10:05:00.000Z',
+          },
+        ],
+      },
+    });
+    activeFakeSb.current = sb;
+
+    await new FitnessSyncEngine().syncWorkoutTemplates(sb, userId);
+
+    const kept = await db.workoutTemplates.get('tpl-web-conflict');
+    expect(kept?.name).toBe('Push Day (Android First)');
+    expect(kept?.isDirty).toBe(false);
+
+    const conflicts = await useFitnessStore.getState().loadWorkoutTemplateConflicts(userId);
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0].localSnapshot.name).toBe('Push Day (Web Offline)');
+
+    const copy = await useFitnessStore.getState().resolveTemplateConflictSaveAsCopy('tpl-web-conflict', userId);
+    expect(copy?.id).toBe(conflicts[0].copyId);
+    expect(copy?.name).toBe('Push Day (Web Offline) (Copy)');
+    expect(await db.workoutTemplateConflicts.count()).toBe(0);
+    expect((await db.workoutTemplates.where('userId').equals(userId).toArray()).filter((t) => !t.deletedAt)).toHaveLength(2);
   });
 });

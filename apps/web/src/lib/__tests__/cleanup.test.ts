@@ -8,13 +8,56 @@ describe('cleanup utilities', () => {
     await clearAllLocalData();
   });
 
-  it('tracks all 27 Dexie tables and clears every one including creditCardStatements and fitness tables', async () => {
-    expect(ALL_DEXIE_TABLE_NAMES).toHaveLength(27);
+  it('tracks all 28 synced Dexie tables and clears every one including workoutTemplates and local draft/conflict tables', async () => {
+    expect(ALL_DEXIE_TABLE_NAMES).toHaveLength(28);
     expect(ALL_DEXIE_TABLE_NAMES).toContain('creditCardStatements');
     expect(ALL_DEXIE_TABLE_NAMES).toContain('mealLogs');
+    expect(ALL_DEXIE_TABLE_NAMES).toContain('workoutTemplates');
+    expect(ALL_DEXIE_TABLE_NAMES).not.toContain('workoutDrafts');
     expect(ALL_DEXIE_TABLE_NAMES).toContain('supplementInventory');
 
     const now = new Date().toISOString();
+    await db.workoutDrafts.put({
+      version: 1,
+      userId: 'u-1',
+      workoutId: 'wd-1',
+      revision: 1,
+      date: '2026-12-28',
+      title: 'Push Draft',
+      workoutType: 'push',
+      durationInput: '45',
+      notes: '',
+      exercises: [],
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.workoutTemplates.put({
+      id: 'wt-1',
+      userId: 'u-1',
+      name: 'Push Day',
+      workoutType: 'push',
+      exercises: [],
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.workoutTemplateConflicts.put({
+      id: 'u-1:wt-1',
+      userId: 'u-1',
+      templateId: 'wt-1',
+      copyId: 'wt-copy-1',
+      kind: 'edit_conflict',
+      localSnapshot: {
+        id: 'wt-1',
+        userId: 'u-1',
+        name: 'Push Day Local',
+        workoutType: 'push',
+        exercises: [],
+        createdAt: now,
+        updatedAt: now,
+      },
+      serverSnapshot: null,
+      detectedAt: now,
+    });
     await db.habits.add({
       id: 'h-1',
       userId: 'u-1',
@@ -67,6 +110,9 @@ describe('cleanup utilities', () => {
     expect(await db.habits.count()).toBe(0);
     expect(await db.creditCardStatements.count()).toBe(0);
     expect(await db.mealLogs.count()).toBe(0);
+    expect(await db.workoutTemplates.count()).toBe(0);
+    expect(await db.workoutDrafts.count()).toBe(0);
+    expect(await db.workoutTemplateConflicts.count()).toBe(0);
 
     expect(localStorage.getItem('habitflow_color_theme')).toBeNull();
     expect(localStorage.getItem('habit_sync_last_at_u-1')).toBeNull();

@@ -6,7 +6,9 @@ import type {
   SupplementInventory,
   SupplementLog,
   WorkoutSession,
+  WorkoutTemplate,
 } from '@habitflow/core';
+import { normalizeTemplateExercises } from '@habitflow/core';
 import { toNullableNum, toNum } from './fitness-daily-merge';
 
 function orVal<T>(value: unknown, fallback: T): T {
@@ -206,6 +208,39 @@ export function mapWorkoutToRemote(w: WorkoutSession, userId: string): Record<st
     generation_counter: toNum(w.generationCounter, 1),
     created_at: w.createdAt,
     updated_at: w.updatedAt,
+  };
+}
+
+export function mapWorkoutTemplateToLocal(r: any): WorkoutTemplate {
+  const gen = toNum(r.generation_counter, 1);
+  return {
+    id: r.id,
+    userId: r.user_id,
+    name: orVal(r.name, 'Untitled Routine'),
+    workoutType: orVal(r.workout_type, 'strength'),
+    notes: r.notes ?? null,
+    exercises: Array.isArray(r.exercises) ? normalizeTemplateExercises(r.exercises) : [],
+    lastAckedGeneration: gen,
+    ...mapBaseTimestamps(r),
+  };
+}
+
+export function mapWorkoutTemplateToRemote(
+  t: WorkoutTemplate,
+  userId: string,
+  generationOverride?: number
+): Record<string, unknown> {
+  return {
+    id: t.id,
+    user_id: userId,
+    name: t.name.trim() || 'Untitled Routine',
+    workout_type: orVal(t.workoutType, 'strength'),
+    notes: t.notes ?? null,
+    exercises: Array.isArray(t.exercises) ? normalizeTemplateExercises(t.exercises) : [],
+    deleted_at: t.deletedAt ?? null,
+    generation_counter: generationOverride ?? toNum(t.generationCounter, 1),
+    created_at: t.createdAt,
+    updated_at: t.updatedAt,
   };
 }
 

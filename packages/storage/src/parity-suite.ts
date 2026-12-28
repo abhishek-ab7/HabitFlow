@@ -18,8 +18,8 @@ export function runStorageAdapterParityTests(
       await db.clearAll();
     });
 
-    it('exposes all 27 tables and supports CRUD on every table', async () => {
-      expect(SYNC_TABLE_NAMES).toHaveLength(27);
+    it('exposes all 28 tables and supports CRUD on every table', async () => {
+      expect(SYNC_TABLE_NAMES).toHaveLength(28);
 
       for (const tableName of SYNC_TABLE_NAMES) {
         const tableByProp = db[tableName];

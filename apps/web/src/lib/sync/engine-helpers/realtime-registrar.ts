@@ -27,6 +27,7 @@ const REALTIME_TABLES = [
   'meal_templates',
   'meal_logs',
   'workout_sessions',
+  'workout_templates',
   'supplement_inventory',
   'supplement_logs',
 ] as const;
@@ -43,6 +44,7 @@ const FITNESS_EXTRA_TABLES = new Set([
   'meal_templates',
   'meal_logs',
   'workout_sessions',
+  'workout_templates',
   'supplement_inventory',
   'supplement_logs',
 ]);

@@ -13,9 +13,20 @@ import type {
   SupplementInventory,
   SupplementInventoryFormData,
   SupplementLog,
+  WorkoutDraft,
   WorkoutSession,
   WorkoutSessionFormData,
+  WorkoutTemplate,
+  WorkoutTemplateConflictRecord,
+  WorkoutTemplateFormData,
 } from '@/lib/types';
+
+export type WorkoutDraftSaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'stale';
+
+export interface FinishWorkoutDraftResult {
+  session: WorkoutSession;
+  alreadyCommitted: boolean;
+}
 
 export interface FitnessStoreState {
   profile: FitnessProfile | null;
@@ -23,6 +34,15 @@ export interface FitnessStoreState {
   mealTemplates: MealTemplate[];
   mealLogs: MealLog[];
   workoutSessions: WorkoutSession[];
+  workoutTemplates: WorkoutTemplate[];
+  workoutTemplateConflicts: WorkoutTemplateConflictRecord[];
+  activeWorkoutDraft: WorkoutDraft | null;
+  draftOwnerUserId: string | null;
+  draftHydrated: boolean;
+  draftSaveStatus: WorkoutDraftSaveStatus;
+  draftSaveError: string | null;
+  draftRecoveryPromptVisible: boolean;
+  isFinishingDraft: boolean;
   supplementInventory: SupplementInventory[];
   supplementLogs: SupplementLog[];
   isLoading: boolean;
@@ -129,6 +149,46 @@ export interface FitnessStoreActions {
     patch: Partial<WorkoutSessionFormData & { date: FitnessIsoDate }>
   ) => Promise<WorkoutSession | null>;
   deleteWorkoutSession: (id: FitnessEntityId) => Promise<void>;
+
+  // Workout draft recovery (Rank 2)
+  loadWorkoutDraft: (userIdOverride?: FitnessUserId) => Promise<WorkoutDraft | null>;
+  reloadWorkoutDraft: (userIdOverride?: FitnessUserId) => Promise<WorkoutDraft | null>;
+  saveWorkoutDraft: (draft: WorkoutDraft) => Promise<boolean>;
+  replaceWorkoutDraft: (nextDraft: WorkoutDraft) => Promise<boolean>;
+  flushWorkoutDraft: () => Promise<void>;
+  retrySaveWorkoutDraft: () => Promise<boolean>;
+  dismissDraftRecoveryPrompt: () => void;
+  discardWorkoutDraft: (userIdOverride?: FitnessUserId) => Promise<void>;
+  finishWorkoutDraft: (
+    draftOverride?: WorkoutDraft
+  ) => Promise<FinishWorkoutDraftResult>;
+
+  // Workout templates & conflict recovery (Rank 3)
+  addWorkoutTemplate: (
+    data: WorkoutTemplateFormData,
+    userIdOverride?: FitnessUserId,
+    options?: { id?: string }
+  ) => Promise<WorkoutTemplate>;
+  updateWorkoutTemplate: (
+    id: FitnessEntityId,
+    patch: Partial<WorkoutTemplateFormData>
+  ) => Promise<WorkoutTemplate | null>;
+  deleteWorkoutTemplate: (id: FitnessEntityId) => Promise<void>;
+  loadWorkoutTemplateConflicts: (
+    userIdOverride?: FitnessUserId
+  ) => Promise<WorkoutTemplateConflictRecord[]>;
+  resolveTemplateConflictSaveAsCopy: (
+    templateId: FitnessEntityId,
+    userIdOverride?: FitnessUserId
+  ) => Promise<WorkoutTemplate | null>;
+  resolveTemplateConflictDiscard: (
+    templateId: FitnessEntityId,
+    userIdOverride?: FitnessUserId
+  ) => Promise<void>;
+  resolveTemplateConflictDeleteUpdated: (
+    templateId: FitnessEntityId,
+    userIdOverride?: FitnessUserId
+  ) => Promise<void>;
 
   // Supplement slice
   addSupplement: (

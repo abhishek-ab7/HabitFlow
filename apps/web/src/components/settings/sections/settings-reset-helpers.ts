@@ -11,6 +11,7 @@ const REMOTE_USER_TABLES = [
   'supplement_logs',
   'supplement_inventory',
   'workout_sessions',
+  'workout_templates',
   'meal_logs',
   'meal_templates',
   'fitness_daily_logs',

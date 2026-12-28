@@ -52,6 +52,8 @@ export * from './finance/savings-goals';
 export * from './fitness/shared-analytics';
 export * from './fitness/exercise-library';
 export * from './fitness/gym-workout-helpers';
+export * from './fitness/workout-draft-helpers';
+export * from './fitness/previous-performance';
 export * from './fitness/meal-estimator';
 export * from './fitness/meal-finance-matcher';
 export * from './fitness/finance-bridge-helpers';

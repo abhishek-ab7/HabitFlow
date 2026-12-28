@@ -380,6 +380,15 @@ export function createSqliteDatabaseAdapter(driver: SqliteQueryDriver): LocalDat
         for (const name of SYNC_TABLE_NAMES) {
           driver.run(`DELETE FROM "${TABLE_SQL_SPECS[name].sqlTable}"`);
         }
+        // Remove local-only workout draft & template conflict recovery keys while leaving unrelated preferences intact.
+        const hasKv = driver.get<{ name: string }>(
+          `SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_kv_meta'`
+        );
+        if (hasKv) {
+          driver.run(
+            `DELETE FROM "_kv_meta" WHERE key LIKE 'workoutDraft:%' OR key LIKE 'workoutTemplateConflicts:%'`
+          );
+        }
       });
     },
   });

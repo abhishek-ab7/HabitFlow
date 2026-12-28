@@ -8,7 +8,11 @@ import {
   exportTransactionsCSV,
   exportFriendsDebtCSV,
   exportHabitsCSV,
+  ALL_WORKSPACE_TABLES,
+  generateFullDatabaseSnapshot,
+  restoreDatabaseSnapshot,
 } from '../export-helpers';
+import { db } from '@/lib/db';
 import type {
   FinanceTransaction,
   FinanceAccount,
@@ -224,6 +228,68 @@ describe('CSV sanitization & exports', () => {
       const csv = exportHabitsCSV(mockHabits as any, []);
       expect(csv).toContain('Active Habit');
       expect(csv).not.toContain('Archived Habit');
+    });
+  });
+
+  describe('Workspace snapshots with workoutTemplates and legacy backups', () => {
+    it('exports workoutTemplates while excluding local-only workoutDrafts and accepts older backups without workoutTemplates', async () => {
+      expect(ALL_WORKSPACE_TABLES).toContain('workoutTemplates');
+      expect(ALL_WORKSPACE_TABLES).not.toContain('workoutDrafts');
+      expect(ALL_WORKSPACE_TABLES).not.toContain('workoutTemplateConflicts');
+
+      const now = new Date().toISOString();
+      await db.workoutDrafts.clear();
+      await db.workoutTemplates.clear();
+      await db.habits.clear();
+
+      await db.workoutDrafts.put({
+        version: 1,
+        userId: 'u-vault',
+        workoutId: 'wd-vault',
+        revision: 1,
+        date: '2026-12-28',
+        title: 'Local Draft',
+        workoutType: 'push',
+        durationInput: '45',
+        notes: '',
+        exercises: [],
+        createdAt: now,
+        updatedAt: now,
+      });
+      await db.workoutTemplates.put({
+        id: 'wt-vault',
+        userId: 'u-vault',
+        name: 'Push Routine',
+        workoutType: 'push',
+        exercises: [],
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      const snapshot = await generateFullDatabaseSnapshot();
+      expect(snapshot.workoutTemplates).toHaveLength(1);
+      expect('workoutDrafts' in snapshot).toBe(false);
+      expect('workoutTemplateConflicts' in snapshot).toBe(false);
+
+      // Legacy backup predating workoutTemplates restores cleanly
+      const restored = await restoreDatabaseSnapshot({
+        habits: [
+          {
+            id: 'h-legacy-restore',
+            userId: 'u-vault',
+            name: 'Walk',
+            category: 'health',
+            targetDaysPerWeek: 7,
+            archived: false,
+            order: 0,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+      });
+      expect(restored.restoredTables).toBe(1);
+      expect(restored.totalRecords).toBe(1);
+      expect((await db.habits.get('h-legacy-restore'))?.name).toBe('Walk');
     });
   });
 });

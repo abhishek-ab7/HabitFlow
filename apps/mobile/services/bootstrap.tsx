@@ -17,6 +17,7 @@ import {
   resetControllersRuntime,
   hydrateVaultStores,
   resetVaultStores,
+  useFitnessStore,
   useSyncStatusStore,
   type PlatformContextValue,
   type SyncTriggerDomain,
@@ -157,6 +158,7 @@ export function MobileAppProvider({
       if (nextState === 'active') {
         void supabase.auth.startAutoRefresh();
       } else {
+        void useFitnessStore.getState().flushWorkoutDraft();
         void supabase.auth.stopAutoRefresh();
       }
     };

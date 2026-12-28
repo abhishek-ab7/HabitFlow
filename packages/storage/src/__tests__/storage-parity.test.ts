@@ -12,19 +12,19 @@ import {
 } from '../index';
 import { runStorageAdapterParityTests } from '../parity-suite';
 
-// 1. Run full 27-table parity contract suite against MemoryDatabaseAdapter
+// 1. Run full 28-table parity contract suite against MemoryDatabaseAdapter
 runStorageAdapterParityTests('MemoryDatabaseAdapter', () => createMemoryDatabaseAdapter());
 
-// 2. Verify 27-table mapping completeness & bijection
+// 2. Verify 28-table mapping completeness & bijection
 describe('SYNC_TABLE_NAMES & DEXIE_TO_SUPABASE_TABLE mapping', () => {
-  it('defines exactly 27 unique sync table names', () => {
-    expect(SYNC_TABLE_NAMES).toHaveLength(27);
-    expect(new Set(SYNC_TABLE_NAMES).size).toBe(27);
+  it('defines exactly 28 unique sync table names', () => {
+    expect(SYNC_TABLE_NAMES).toHaveLength(28);
+    expect(new Set(SYNC_TABLE_NAMES).size).toBe(28);
   });
 
-  it('maps every one of the 27 Dexie tables to a unique snake_case Supabase table', () => {
+  it('maps every one of the 28 Dexie tables to a unique snake_case Supabase table', () => {
     const mappedKeys = Object.keys(DEXIE_TO_SUPABASE_TABLE);
-    expect(mappedKeys).toHaveLength(27);
+    expect(mappedKeys).toHaveLength(28);
 
     const supabaseNames = new Set<string>();
     for (const tableName of SYNC_TABLE_NAMES) {
@@ -35,7 +35,7 @@ describe('SYNC_TABLE_NAMES & DEXIE_TO_SUPABASE_TABLE mapping', () => {
       expect(SUPABASE_TO_DEXIE_TABLE[supabaseName]).toBe(tableName);
     }
 
-    expect(supabaseNames.size).toBe(27);
+    expect(supabaseNames.size).toBe(28);
   });
 });
 
