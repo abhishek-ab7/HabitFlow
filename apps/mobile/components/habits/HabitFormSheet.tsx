@@ -47,6 +47,7 @@ export function HabitFormSheet({
 
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('');
+  const [rule, setRule] = useState<import('@habitflow/core').AutoTrackHabitRule>('none');
   const [category, setCategory] = useState<Category>('health');
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
   const [polarity, setPolarity] = useState<HabitPolarity>('build');
@@ -68,6 +69,7 @@ export function HabitFormSheet({
     setName(init.name);
     setIcon(init.icon);
     setCategory(init.category);
+    setRule(habit?.autoTrackRule ?? 'none');
     setDifficulty(init.difficulty);
     setPolarity(init.polarity);
     setAnchorBlock(init.anchorBlock);
@@ -107,7 +109,7 @@ export function HabitFormSheet({
         scheduledDays,
         intervalDays,
         targetDays,
-        autoTrackRule: habit?.autoTrackRule ?? 'none',
+        autoTrackRule: polarity === 'build' ? rule : 'none',
         polarity,
         anchorBlock,
         icon,
@@ -276,6 +278,15 @@ export function HabitFormSheet({
         ))}
       </View>
 
+      {polarity === 'build' && <>
+        <Text style={[styles.label, { color: tokens.mutedForeground }]}>Complete automatically when</Text>
+        <View style={styles.wrapRow}>
+          {([['none', 'Manual only'], ['workout_logged', 'Workout logged'], ['steps_target', 'Steps goal reached'],
+            ['sleep_target', 'Sleep goal reached'], ['log_expense_today', 'Expense recorded'],
+            ['supplements_taken_today', 'All supplements taken']] as const).map(([id, label]) =>
+            <Chip key={id} label={label} selected={rule === id} onPress={() => setRule(id)} />)}
+        </View>
+      </>}
       <HabitFormScheduleSection
         frequencyType={frequencyType}
         onFrequencyTypeChange={setFrequencyType}

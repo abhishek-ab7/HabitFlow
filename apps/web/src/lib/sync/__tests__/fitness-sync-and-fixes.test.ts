@@ -301,7 +301,7 @@ describe('Phase 2A Fitness Sync, Column Fallbacks & Junk Food Diet Bridge', () =
     await useFitnessStore.getState().loadFitnessData(userId);
   };
 
-  it('Decision 4 Bridge: Junk Food expenses automatically create 1 Diet meal and never double-log with Universal Capture', async () => {
+  it('keeps food purchases out of nutrition until confirmed in Universal Capture', async () => {
     await seedFinanceCategoriesForBridge();
 
     const junkTx = await useFinanceStore.getState().addTransaction({
@@ -310,11 +310,7 @@ describe('Phase 2A Fitness Sync, Column Fallbacks & Junk Food Diet Bridge', () =
     });
 
     const mealsAfterJunk = await db.mealLogs.toArray();
-    expect(mealsAfterJunk).toHaveLength(1);
-    expect(mealsAfterJunk[0].isJunk).toBe(true);
-    expect(mealsAfterJunk[0].calories).toBe(350);
-    expect(mealsAfterJunk[0].linkedTransactionId).toBe(junkTx.id);
-    expect(mealsAfterJunk[0].source).toBe('finance_bridge');
+    expect(mealsAfterJunk).toHaveLength(0);
 
     await useFitnessStore.getState().upsertMealFromCapture({
       userId, date: '2026-11-24', name: 'Fried Momos', calories: 420,
@@ -529,6 +525,12 @@ describe('Phase 2A Fitness Sync, Column Fallbacks & Junk Food Diet Bridge', () =
     await useFinanceStore.getState().updateTransaction(tx.id, {
       categoryId: junkCat.id, title: 'Fried Momos', amount: 120,
     });
+    expect(await db.mealLogs.filter(m => !m.deletedAt).toArray()).toHaveLength(1);
+    const confirmMeal = () => useFitnessStore.getState().upsertMealFromCapture({
+      userId, date: tx.date, name: 'Fried Momos', calories: 420, proteinG: 12, isJunk: true,
+      source: 'finance_bridge', linkedTransactionId: tx.id,
+    });
+    await confirmMeal();
     let activeMeals = await db.mealLogs.filter((m) => !m.deletedAt).toArray();
     expect(activeMeals).toHaveLength(2);
     const linked = activeMeals.find((m) => m.linkedTransactionId === tx.id);
@@ -542,6 +544,8 @@ describe('Phase 2A Fitness Sync, Column Fallbacks & Junk Food Diet Bridge', () =
     expect(activeMeals[0].name).toBe('Homemade Dal Rice');
 
     await useFinanceStore.getState().updateTransaction(tx.id, { categoryId: junkCat.id });
+    expect(await db.mealLogs.filter(m => !m.deletedAt).toArray()).toHaveLength(1);
+    await confirmMeal();
     expect(await db.mealLogs.filter((m) => !m.deletedAt).toArray()).toHaveLength(2);
 
     await useFinanceStore.getState().deleteTransaction(tx.id);

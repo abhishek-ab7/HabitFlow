@@ -104,12 +104,13 @@ export function estimateDietBridgePreview(title: string, amountInr: number, isJu
 }
 
 function resolveBridgeMealMacros(params: {
+  isJunk: boolean;
   title: string;
   amount: number;
   dietCalories?: number;
   dietProteinG?: number;
 }) {
-  const preview = estimateDietBridgePreview(params.title, params.amount, false);
+  const preview = estimateDietBridgePreview(params.title, params.amount, params.isJunk);
   const calories = params.dietCalories && params.dietCalories > 0 ? Math.round(params.dietCalories) : preview.calories;
   const proteinG =
     params.dietProteinG !== undefined && params.dietProteinG >= 0 ? Number(params.dietProteinG) : preview.proteinG;
@@ -117,6 +118,7 @@ function resolveBridgeMealMacros(params: {
 }
 
 async function handleFoodDiningBridge(params: {
+  bridgeKind: FinanceBridgeKind;
   transaction: Pick<FinanceTransaction, 'id' | 'title' | 'amount' | 'date'>;
   userId?: string;
   dietCalories?: number;
@@ -124,6 +126,7 @@ async function handleFoodDiningBridge(params: {
 }) {
   const fitness = useFitnessStore.getState();
   const { preview, calories, proteinG } = resolveBridgeMealMacros({
+    isJunk: params.bridgeKind === 'junk',
     title: params.transaction.title,
     amount: params.transaction.amount,
     dietCalories: params.dietCalories,
@@ -139,7 +142,7 @@ async function handleFoodDiningBridge(params: {
     carbsG: preview.carbsG,
     fatG: preview.fatG,
     mealType: preview.mealType,
-    isJunk: false,
+    isJunk: params.bridgeKind === 'junk',
     linkedTransactionId: params.transaction.id,
     source: 'finance_bridge',
     notes: `Linked from ₹${params.transaction.amount} Food & Dining expense`,
@@ -211,7 +214,7 @@ export async function executeFinanceFitnessBridge(params: {
   newSupplementName?: string;
 }): Promise<{ dietLogged?: boolean; supplementRestocked?: string }> {
   if (params.transaction.type !== 'expense') return {};
-  if (params.bridgeKind === 'food_dining' && params.alsoLogToDiet) {
+  if ((params.bridgeKind === 'food_dining' || params.bridgeKind === 'junk') && params.alsoLogToDiet) {
     return handleFoodDiningBridge(params);
   }
   if (params.bridgeKind === 'health_supplements' && params.restockSupplement) {

@@ -560,6 +560,7 @@ describe('CrossDomainActionMediator', () => {
             id: 'h_build_log_spend',
             userId: 'test-user',
             name: 'Track Daily Finance',
+            autoTrackRule: 'log_expense_today',
             category: 'finance',
             polarity: 'build',
             targetDaysPerWeek: 7,

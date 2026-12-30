@@ -55,16 +55,7 @@ export function TxFitnessBridgePanel({
         },
       ]}
     >
-      {bridgeKind === 'junk' ? (
-        <View style={styles.inlineRow}>
-          <Utensils size={14} color={tokens.warning} />
-          <Text style={[styles.junkText, { color: tokens.warning }]}>
-            Auto-logs ~{dietPreview.calories} kcal ({dietPreview.proteinG}g P) to Diet as Junk Food
-          </Text>
-        </View>
-      ) : null}
-
-      {bridgeKind === 'food_dining' ? (
+      {bridgeKind === 'junk' || bridgeKind === 'food_dining' ? (
         <View style={styles.block}>
           <Pressable
             onPress={onToggleAlsoLogToDiet}

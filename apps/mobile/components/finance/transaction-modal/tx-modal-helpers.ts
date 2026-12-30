@@ -126,26 +126,8 @@ export async function executeMobileFitnessBridge(
 
   const fitness = useFitnessStore.getState();
 
-  if (bridgeKind === 'junk') {
-    const preview = estimateDietBridgePreview(transaction.title, transaction.amount, true);
-    await fitness.logMeal({
-      date: transaction.date,
-      name: preview.name,
-      calories: preview.calories,
-      proteinG: preview.proteinG,
-      carbsG: preview.carbsG,
-      fatG: preview.fatG,
-      mealType: preview.mealType,
-      isJunk: true,
-      linkedTransactionId: transaction.id,
-      source: 'finance_bridge',
-      notes: `Auto-logged from ₹${transaction.amount} Junk Food expense`,
-    });
-    return { dietLogged: true };
-  }
-
-  if (bridgeKind === 'food_dining' && params.alsoLogToDiet) {
-    const preview = estimateDietBridgePreview(transaction.title, transaction.amount, false);
+  if ((bridgeKind === 'food_dining' || bridgeKind === 'junk') && params.alsoLogToDiet) {
+    const preview = estimateDietBridgePreview(transaction.title, transaction.amount, bridgeKind === 'junk');
     const parsedCal = Number(params.dietCaloriesOverride);
     const parsedProt = Number(params.dietProteinOverride);
     const calories = Number.isFinite(parsedCal) && parsedCal > 0 ? Math.round(parsedCal) : preview.calories;
@@ -162,7 +144,7 @@ export async function executeMobileFitnessBridge(
       carbsG: preview.carbsG,
       fatG: preview.fatG,
       mealType: preview.mealType,
-      isJunk: false,
+      isJunk: bridgeKind === 'junk',
       linkedTransactionId: transaction.id,
       source: 'finance_bridge',
       notes: `Linked from ₹${transaction.amount} Food & Dining expense`,

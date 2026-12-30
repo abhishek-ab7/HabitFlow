@@ -9,6 +9,8 @@ import React, {
 } from 'react';
 import { AppState, Platform, type AppStateStatus } from 'react-native';
 import * as Crypto from 'expo-crypto';
+import { applyActivityRules } from './activity-rules';
+import { disableOtherOwner, getCaptureSettings, runCapture } from './life-automation';
 import { scheduleHealthConnectAutoPush } from './health-connect';
 import { ACTIVE_USER_KV_KEY } from '@habitflow/storage';
 import { setUuidGenerator } from '@habitflow/core';
@@ -116,11 +118,15 @@ export function MobileAppProvider({
     const { opened, lifecycle } = runtimeObjects;
     const supabase = getMobileSupabaseClient();
 
+    let rulesTimer: ReturnType<typeof setTimeout> | undefined;
+    const onResume = () => {
+      if (active && userIdRef.current && Platform.OS === 'android') {
+        void runCapture().catch(() => runtimeObjects.notifier.info('Sync incomplete. Retry in Settings.'));
+      }
+    };
     const dispatchSync = (domain: SyncTriggerDomain = 'all'): void => {
       const engine = syncEngineRef.current;
-      if (domain === 'fitness' && Platform.OS === 'android' && userIdRef.current) {
-        scheduleHealthConnectAutoPush({ db: opened.db, userId: userIdRef.current });
-      }
+
       if (!engine) return;
       if (domain === 'finance') engine.triggerFinanceSync();
       else if (domain === 'fitness') engine.triggerFitnessSync();
@@ -132,7 +138,23 @@ export function MobileAppProvider({
       kv: opened.kv,
       getUserId: () => userIdRef.current,
       triggerSync: dispatchSync,
-      triggerTables: (tables) => syncEngineRef.current?.triggerTables(tables),
+      triggerTables: (tables) => {
+        syncEngineRef.current?.triggerTables(tables);
+        const owner = userIdRef.current;
+        if (!owner || !active) return;
+        const fitness = tables.some(t => ['mealLogs', 'workoutSessions', 'fitnessDailyLogs'].includes(t));
+        if (fitness || tables.includes('financeTransactions') || tables.includes('supplementLogs')) {
+          clearTimeout(rulesTimer);
+          rulesTimer = setTimeout(() => {
+            if (active && owner === userIdRef.current) void applyActivityRules(opened.db, owner).catch(() => undefined);
+          }, 300);
+        }
+        if (fitness) void getCaptureSettings(owner).then(settings => {
+          if (settings.health) scheduleHealthConnectAutoPush({
+            db: opened.db, kv: opened.kv, userId: owner, isCurrent: () => active && owner === userIdRef.current,
+          });
+        }).catch(() => undefined);
+      },
       hydrateTables: hydrateVaultStores,
     });
 
@@ -161,6 +183,7 @@ export function MobileAppProvider({
     const handleAppState = (nextState: AppStateStatus): void => {
       if (nextState === 'active') {
         void supabase.auth.startAutoRefresh();
+        onResume();
       } else {
         void useFitnessStore.getState().flushWorkoutDraft();
         void supabase.auth.stopAutoRefresh();
@@ -182,9 +205,11 @@ export function MobileAppProvider({
       setUserEmail(nextEmail);
       engine.setUserId(nextUserId);
 
+      if (changedUser) await disableOtherOwner(nextUserId);
       if (changedUser && nextUserId) {
         setIsOfflineDemo(false);
         await hydrateVaultStores();
+        onResume();
       }
     };
 
@@ -209,6 +234,7 @@ export function MobileAppProvider({
 
     return () => {
       active = false;
+      clearTimeout(rulesTimer);
       appStateSub.remove();
       authData.subscription.unsubscribe();
       void supabase.auth.stopAutoRefresh();
@@ -228,6 +254,7 @@ export function MobileAppProvider({
       await signOutAndroid();
     } finally {
       userIdRef.current = null;
+      await disableOtherOwner(null);
       await runtimeObjects.opened.kv.setItem(ACTIVE_USER_KV_KEY, 'local-user');
       setUserId(null);
       setUserEmail(null);

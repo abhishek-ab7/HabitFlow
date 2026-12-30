@@ -1,3 +1,4 @@
+import { registerLifeContext } from './tools/life-context';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { registerBriefingInsightsTools } from './tools/briefing-insights';
 import { registerHabitsTools } from './tools/habits';
@@ -14,12 +15,13 @@ import { registerMcpResources } from './resources';
 import { registerMcpPrompts } from './prompts';
 
 /**
- * Initializes and binds all 36 consolidated domain tools, 7 live resources,
+ * Initializes and binds all 43 consolidated domain tools, 7 live resources,
  * and 5 workflow prompts to the HabitFlow MCP server instance.
  */
 export async function setupHabitFlowMcpServer(server: McpServer): Promise<void> {
   // 1. Cross-Domain Briefing & Insights
   registerBriefingInsightsTools(server);
+  registerLifeContext(server);
 
   // 2. Habits & Streaks
   registerHabitsTools(server);

@@ -26,6 +26,7 @@ export function useQuickCaptureController() {
   const [isParsing, setIsParsing] = useState(false);
   const [isCommitting, setIsCommitting] = useState(false);
   const [actions, setActions] = useState<CaptureAction[]>([]);
+  const [reviewNote, setReviewNote] = useState('');
   const [source, setSource] = useState<CaptureSource | null>(null);
   const [summary, setSummary] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -102,7 +103,26 @@ export function useQuickCaptureController() {
           result = runOfflineFallback(input);
         }
 
-        setActions(Array.isArray(result.actions) ? result.actions : []);
+        const flagged = new Set([
+          ...(result.duplicateWarnings ?? []).map(w => w.actionId),
+          ...(result.ambiguities ?? []).map(w => w.actionId),
+        ]);
+        const hasExpense = result.actions.some(a => a.kind === 'expense');
+        const notes = new Set<string>();
+        const reviewed = result.actions.map(a => {
+          if (a.kind === 'meal' && hasExpense) {
+            notes.add('Select a meal only if you ate it.');
+            return { ...a, enabled: false };
+          }
+          if (flagged.has(a.id) || (a.kind === 'expense' && transactions.some(t =>
+            !t.deletedAt && t.date === a.date && t.amount === a.amount && t.type === a.txType))) {
+            notes.add('Possible duplicates or unclear entries are unchecked. Verify before selecting.');
+            return { ...a, enabled: false };
+          }
+          return a;
+        });
+        setActions(reviewed);
+        setReviewNote([...notes].join(' '));
         setSource(result.source ?? 'deterministic');
         setSummary(typeof result.summary === 'string' ? result.summary : '');
         sensory.trigger('tap');
@@ -230,6 +250,7 @@ export function useQuickCaptureController() {
     setRawText,
     actions,
     source,
+    reviewNote,
     summary,
     isParsing,
     isCommitting,

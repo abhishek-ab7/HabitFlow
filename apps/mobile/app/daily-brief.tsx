@@ -1,3 +1,6 @@
+import { WorkoutReview } from '../components/fitness/WorkoutReview';
+import { PersonalMemoryCard } from '../components/settings/PersonalMemoryCard';
+import { PaymentReview } from '../components/finance/PaymentReview';
 import { executeBillMarkPaidAction } from '../services/notification-actions';
 import { useMobileApp } from '../services/bootstrap';
 import { useFinanceAccess } from '../components/security/BiometricFinanceGate';
@@ -98,6 +101,9 @@ export default function DailyBriefScreen(): React.JSX.Element {
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {userId && <WorkoutReview key={'workout-' + userId} owner={userId} />}
+        {userId && <PersonalMemoryCard key={userId} owner={userId} reviewOnly />}
+        {canViewDetails && userId && <PaymentReview key={'payment-' + userId} owner={userId} />}
         {mode === 'morning' ? (
           <>
             {canViewDetails && <>

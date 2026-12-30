@@ -83,6 +83,13 @@ class HabitFlowAutomationModule : Module() {
       true
     }
 
+    Function("setPaymentAutomation") { enabled: Boolean ->
+      val context = appContext.reactContext ?: return@Function false
+      context.getSharedPreferences("habitflow_capture_mode", android.content.Context.MODE_PRIVATE)
+        .edit().putBoolean("automatic", enabled).apply()
+      true
+    }
+
     Function("getHandledCaptureIds") {
       val context = appContext.reactContext ?: return@Function "{}"
       NotificationHelper.getHandledCaptureIdsJson(context)

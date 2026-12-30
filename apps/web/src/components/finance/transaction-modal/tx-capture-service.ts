@@ -276,7 +276,6 @@ export async function runPostSaveFitnessSync(params: {
   }
 
   if (isRecurringEnabled) return void toast.success('Saved entry & added recurring bill reminder');
-  if (bridgeKind === 'junk') return void toast.success('Junk Food logged to Finance + Diet automatically');
   if (bridgeResult.dietLogged) return void toast.success('Saved expense & logged meal to Diet');
   if (bridgeResult.supplementRestocked) return void toast.success(`Saved expense & restocked ${bridgeResult.supplementRestocked}`);
   if (supSync.syncedName) return void toast.success(`Saved expense & updated ${supSync.syncedName} cost (${formatINR(createdTx.amount)}) for ROI`);

@@ -77,16 +77,7 @@ export async function reconcileFinanceBridgeMealForTransaction(
       return;
     }
 
-    if (linkedMeals.length === 0) {
-      await fitState.ensureMealForJunkTransaction({
-        transactionId: tx.id,
-        userId: tx.userId,
-        date: tx.date,
-        title: tx.title,
-        amountInr: tx.amount,
-        notes: tx.notes,
-      });
-    }
+    // A purchase without a confirmed meal must never add nutrition data.
   } catch {
     // Non-blocking fitness bridge reconciliation
   }

@@ -86,6 +86,7 @@ interface BackgroundTransaction {
   date: string;
   notes: string;
   marker?: string;
+  confirmedCapture?: boolean;
   tags?: string[];
   needsReview?: boolean;
   accountId?: string;
@@ -120,7 +121,14 @@ export async function recordBackgroundTransaction(input: BackgroundTransaction):
       referenceId: input.referenceId,
       type,
     });
+    if (input.confirmedCapture) {
+      if (!account || account.archived || account.userId !== owner || !userId) throw new Error('Select an active account first');
+      if (input.referenceId && existingRows.some(t => t.tags?.includes('ref:' + input.referenceId))) {
+        return { created: false };
+      }
+    }
     if (
+      !input.confirmedCapture &&
       !billId &&
       !emiId &&
       isDuplicateFinanceTransaction(

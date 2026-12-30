@@ -5,6 +5,7 @@ const {
 } = require("@expo/config-plugins");
 
 const HEALTH_CONNECT_PERMISSIONS = [
+  "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND",
   "android.permission.health.READ_STEPS",
   "android.permission.health.READ_SLEEP",
   "android.permission.health.READ_WEIGHT",

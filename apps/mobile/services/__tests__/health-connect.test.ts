@@ -14,6 +14,8 @@ import {
   pushHabitFlowToHealthConnect,
   requestHealthConnectPermissions,
   syncHealthConnectDay,
+  workoutQueue,
+  reviewWorkout,
   syncHealthConnectHistory,
   type HealthConnectDriver,
   type HealthConnectRecordMap,
@@ -263,6 +265,53 @@ describe('health-connect service', () => {
     expect(workouts[0].source).toBe('health_connect:2026-12-01:hc-ex-555');
   });
 
+  it('does not import an exported workout even with a new Android record ID', async () => {
+    const db = createMemoryDatabaseAdapter();
+    const driver = createMockDriver({ ExerciseSession: [{
+      startTime: '2026-12-01T08:00:00Z', endTime: '2026-12-01T09:00:00Z',
+      metadata: { id: 'android-id', clientRecordId: 'habitflow:workout:local' },
+    }] });
+    const args = { db, kv: createMemoryKv(), userId, driver };
+    expect((await syncHealthConnectDay({ ...args, dateStr })).workoutsImported).toBe(0);
+    expect((await syncHealthConnectHistory({ ...args, endDateStr: dateStr, days: 2 })).workoutsImported).toBe(0);
+  });
+
+  it.each([true, false])('retains the workout review decision on replay (separate = %s)', async separate => {
+    const db = createMemoryDatabaseAdapter();
+    const kv = createMemoryKv();
+    await db.workoutSessions.add({ id: 'manual', date: dateStr, userId, title: 'Gym', workoutType: 'push', durationMinutes: 62 });
+    const driver = createMockDriver({ ExerciseSession: [{
+      startTime: '2026-12-01T08:00:00Z', endTime: '2026-12-01T09:00:00Z', exerciseType: 70, metadata: { id: 'watch' },
+    }] });
+    const params = { db, kv, userId, dateStr, driver };
+    expect((await syncHealthConnectDay(params)).workoutsImported).toBe(0);
+    const { pending } = await workoutQueue(kv, userId);
+    expect(pending).toHaveLength(1);
+    await reviewWorkout(db, kv, userId, pending[0].id, separate);
+    await syncHealthConnectDay(params);
+    expect(await db.workoutSessions.getAll()).toHaveLength(separate ? 2 : 1);
+    expect((await workoutQueue(kv, userId)).pending).toHaveLength(0);
+  });
+
+  it('reports write failures and retries with the same client identity', async () => {
+    const db = createMemoryDatabaseAdapter();
+    const kv = createMemoryKv();
+    const driver = createMockDriver({});
+    await syncHealthConnectDay({ db, kv, userId, dateStr, driver });
+    const daily = db.getTable<FitnessDailyLog>('fitnessDailyLogs');
+    await daily.update((await daily.getAll())[0].id, { waterMl: 350 });
+    const calls: HealthConnectWriteRecord[][] = [];
+    driver.insertRecords = async records => {
+      calls.push(records);
+      if (calls.length === 1) throw Error('interrupted');
+      return ['ack'];
+    };
+    const params = { db, userId, driver, startDate: dateStr, endDate: dateStr };
+    await expect(pushHabitFlowToHealthConnect(params)).rejects.toThrow(/export/i);
+    expect((await pushHabitFlowToHealthConnect(params)).hydrationDaysExported).toBe(1);
+    expect(calls[0]).toEqual(calls[1]);
+  });
+
   it('exposes availability and permission request wrappers cleanly', async () => {
     const driver = createMockDriver({});
     expect(await getHealthConnectAvailability(driver)).toBe('available');
@@ -436,8 +485,8 @@ describe('health-connect service', () => {
     });
 
     expect(res.truncatedTo30Days).toBe(true);
-    expect(seenOpts[0]?.timeRangeFilter.startTime).toBe('2026-12-01T00:00:00.000Z');
-    expect(seenOpts[0]?.timeRangeFilter.endTime).toBe('2026-12-30T23:59:59.999Z');
+    expect(seenOpts[0]?.timeRangeFilter.startTime).toBe('2026-11-30T18:30:00.000Z');
+    expect(seenOpts[0]?.timeRangeFilter.endTime).toBe('2026-12-30T18:29:59.999Z');
   });
 
   it('pushes meals (Nutrition), water (Hydration), workouts & walks (ExerciseSession + ActiveCalories), weight, and deletes removed records while NEVER writing Steps or Sleep', async () => {
@@ -559,6 +608,7 @@ describe('health-connect service', () => {
       requestPermission: vi.fn(async (perms) => perms),
       readRecords,
       insertRecords: vi.fn(async (records: HealthConnectWriteRecord[]) => {
+        if (new Set(records.map(r => r.recordType)).size !== 1) throw new Error('All records must have the same type');
         inserted.push(...records);
         return records.map((_r, i: number) => `hc-id-${i}`);
       }),

@@ -7,12 +7,14 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./memory": "./src/hooks/usePersonalMemory.ts"
   },
   "dependencies": {
     "@habitflow/ai-contracts": "*",
     "@habitflow/core": "*",
     "@habitflow/storage": "*",
+    "@supabase/supabase-js": "^2.91.0",
     "react": "^19.0.0",
     "zustand": "^5.0.10"
   },

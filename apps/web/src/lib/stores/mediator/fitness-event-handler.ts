@@ -1,3 +1,4 @@
+import { isHabitPending, matchesActivity } from '@habitflow/core';
 import { useHabitStore } from '../habit-store';
 import type { Habit } from '../../types';
 import { hydrateHabitsFromDexieIfEmpty, type MediatorAction } from './habit-dispatch';
@@ -19,27 +20,12 @@ export interface FitnessMediatorEvent {
 
 type DispatchFn = (action: MediatorAction) => Promise<void>;
 
-const WORKOUT_NAME_RE =
-  /\b(workout|exercise|gym|training|lift|cardio|run|running|jog|cycling|swim|morning walk)\b/i;
-
 function evaluateWorkoutOutcome(habit: Habit): 'complete' | null {
-  const rule = habit.autoTrackRule;
-  if (rule === 'workout_logged') return 'complete';
-  if ((!rule || rule === 'none') && WORKOUT_NAME_RE.test(habit.name)) return 'complete';
-  return null;
+  return matchesActivity(habit, { workout: true }) ? 'complete' : null;
 }
 
-function evaluateStepsOutcome(
-  habit: Habit,
-  event: FitnessMediatorEvent,
-  ctx: FitnessEvalContext
-): 'complete' | null {
-  if (habit.autoTrackRule !== 'steps_target') return null;
-  const target =
-    habit.targetValue && habit.targetValue > 0
-      ? Math.min(habit.targetValue, ctx.effectiveStepsTarget)
-      : ctx.effectiveStepsTarget;
-  return (event.steps || 0) >= target ? 'complete' : null;
+function evaluateStepsOutcome(habit: Habit, event: FitnessMediatorEvent, ctx: FitnessEvalContext): 'complete' | null {
+  return matchesActivity(habit, { steps: event.steps, stepsTarget: ctx.effectiveStepsTarget }) ? 'complete' : null;
 }
 
 function evaluateProteinOutcome(
@@ -129,6 +115,9 @@ export async function handleFitnessEventImpl(
   for (const habit of activeHabits) {
     const outcome = evaluateHabitOutcome(habit, event, ctx);
     if (!outcome) continue;
+    const rows = useHabitStore.getState().completions;
+    if (outcome === 'complete' && (!isHabitPending(habit, rows, normalizedDate) ||
+      rows.some(c => c.habitId === habit.id && c.date === normalizedDate && !c.completed))) continue;
     await dispatchOutcomeIfNeeded({
       habit,
       normalizedDate,

@@ -25,6 +25,7 @@ const DataVaultCard = dynamic(
   () => import('@/components/settings/DataVaultCard').then((m) => ({ default: m.DataVaultCard })),
   { ssr: false, loading: () => <div className="h-44 rounded-2xl border border-border bg-card animate-pulse" /> }
 );
+const MemoryCard = dynamic(() => import('./MemoryCard').then(m => m.MemoryCard), { ssr: false });
 const McpConnectionsCard = dynamic(
   () => import('@/components/settings/McpConnectionsCard').then((m) => ({ default: m.McpConnectionsCard })),
   { ssr: false, loading: () => <div className="h-44 rounded-2xl border border-border bg-card animate-pulse" /> }
@@ -141,6 +142,7 @@ function SettingsWorkspaceGrid({
         </div>
       </div>
 
+      {vm.user?.id && <MemoryCard key={vm.user.id} owner={vm.user.id} />}
       <McpConnectionsCard />
 
       <SettingsUtilityRow

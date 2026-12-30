@@ -96,14 +96,14 @@ describe('Finance <-> Diet & Supplement Bridge (Decision 4)', () => {
     return { upsertMealFromCapture, restockSupplement, addSupplement };
   }
 
-  it('never double-logs Junk Food in UI bridge and logs Food & Dining only when opted-in', async () => {
+  it('requires opt-in for both Junk Food and Food & Dining', async () => {
     const { upsertMealFromCapture } = setupBridgeMocks();
 
-    // 1. Junk Food is auto-logged via CrossDomainActionMediator.onFinanceEvent -> bridge skips
+    // 1. Junk Food without explicit consent
     const junkRes = await executeFinanceFitnessBridge({
       bridgeKind: 'junk',
       transaction: { id: 'tx_j', title: 'Pizza', amount: 300, date: '2026-11-24', type: 'expense' },
-      alsoLogToDiet: true,
+      alsoLogToDiet: false,
     });
     expect(junkRes).toEqual({});
     expect(upsertMealFromCapture).not.toHaveBeenCalled();

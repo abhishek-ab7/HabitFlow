@@ -31,6 +31,9 @@ object NotificationHelper {
     title: String,
     body: String
   ) {
+    // The automatic path uses the private Daily Brief queue instead of a second approval.
+    if (context.getSharedPreferences("habitflow_capture_mode", Context.MODE_PRIVATE)
+        .getBoolean("automatic", false)) return
     val parsed = FinancialAlertParser.parse(title, body) ?: return
     val prefs = context.getSharedPreferences(DEDUP_PREFS, Context.MODE_PRIVATE)
     val now = System.currentTimeMillis()

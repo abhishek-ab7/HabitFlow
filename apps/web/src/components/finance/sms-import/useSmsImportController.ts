@@ -67,7 +67,7 @@ async function runSmsFitnessBridge(params: {
     buildSmsBridgeArgs({ bridgeKind, item, createdTx, itemBridge, supplementInventory })
   );
   return {
-    dietLogged: bridgeKind === 'junk' || Boolean(res.dietLogged),
+    dietLogged: Boolean(res.dietLogged),
     suppRestocked: Boolean(res.supplementRestocked),
   };
 }

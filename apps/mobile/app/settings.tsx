@@ -1,3 +1,5 @@
+import { PersonalMemoryCard } from '../components/settings/PersonalMemoryCard';
+import { CaptureSettingsCard } from '../components/settings/CaptureSettingsCard';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -34,7 +36,7 @@ export default function SettingsScreen(): React.JSX.Element {
   const setModuleVisibility = useUserSettingsStore((s) => s.setModuleVisibility);
 
   const vis = useMemo(() => getModuleVisibility(), [settings, getModuleVisibility]);
-  const { refresh: refreshFinanceAccess } = useFinanceAccess();
+  const { refresh: refreshFinanceAccess, canViewDetails } = useFinanceAccess();
   const [summaryPreferences, setSummaryPreferences] = useState<FinanceSummaryPreferences | null>(null);
   const [lockTimeout, setLockTimeout] = useState(60);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
@@ -419,7 +421,9 @@ export default function SettingsScreen(): React.JSX.Element {
           </Card>
 
           <HealthConnectCard />
+          {userId && <CaptureSettingsCard owner={userId} unlocked={canViewDetails} />}
 
+          {userId && <PersonalMemoryCard key={userId} owner={userId} />}
           <SyncStatusPanel />
 
           <AccountProfileCard onOpenChangePassword={() => setPasswordModalOpen(true)} />

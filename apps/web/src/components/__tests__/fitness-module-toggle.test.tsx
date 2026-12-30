@@ -247,7 +247,7 @@ describe('Fitness Feature Settings ON/OFF Toggle', () => {
     });
   });
 
-  it('skips automatic Junk Food -> Diet bridging in mediator when Fitness is turned off', async () => {
+  it('requires explicit food logging even after Fitness is re-enabled', async () => {
     const ensureMealSpy = vi.fn(async () => null);
     useFitnessStore.setState({
       ensureMealForJunkTransaction: ensureMealSpy as any,
@@ -315,6 +315,6 @@ describe('Fitness Feature Settings ON/OFF Toggle', () => {
       category: junkCategory,
     });
 
-    expect(ensureMealSpy).toHaveBeenCalledTimes(1);
+    expect(ensureMealSpy).not.toHaveBeenCalled();
   });
 });

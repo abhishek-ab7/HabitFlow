@@ -91,8 +91,10 @@ describe('QuickCaptureModal (10-Second Universal Capture RTL Smoke)', () => {
     fireEvent.change(input, { target: { value: 'momo 60 slice' } });
 
     await waitFor(() => {
-      expect(screen.getByText(/Detected Actions \(2\/2\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/Detected Actions \(1\/2\)/i)).toBeInTheDocument();
     });
+    fireEvent.click(screen.getByRole('checkbox', { checked: false }));
+    expect(screen.getByText(/Detected Actions \(2\/2\)/i)).toBeInTheDocument();
 
     const submitBtn = screen.getByRole('button', { name: /Log All \(2\)/i });
     await act(async () => {

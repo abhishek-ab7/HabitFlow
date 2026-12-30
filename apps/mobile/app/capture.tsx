@@ -187,6 +187,8 @@ export default function CaptureScreen(): React.JSX.Element {
             <Text style={[styles.errorText, { color: tokens.destructive }]}>{ctrl.error}</Text>
           ) : null}
 
+          {!!ctrl.actions.length && !!ctrl.reviewNote &&
+            <Text style={{ color: tokens.warning }}>{ctrl.reviewNote}</Text>}
           {ctrl.actions.length > 0 ? (
             <CaptureDraftList
               actions={ctrl.actions}

@@ -34,16 +34,7 @@ export function TxFitnessBridgePanel(params: {
 
   return (
     <div className="rounded-xl border border-border/80 bg-muted/30 p-3 space-y-2.5">
-      {bridgeKind === 'junk' && (
-        <div data-testid="junk-auto-diet-badge" className="flex items-center justify-between gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-medium text-amber-600 dark:text-amber-300">
-            <Utensils className="w-3.5 h-3.5 shrink-0" />
-            Auto-logs ~{dietPreview.calories} kcal ({dietPreview.proteinG}g P) to Diet as Junk Food
-          </span>
-        </div>
-      )}
-
-      {bridgeKind === 'food_dining' && (
+      {(bridgeKind === 'junk' || bridgeKind === 'food_dining') && (
         <div className="space-y-2">
           <button
             type="button"

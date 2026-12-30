@@ -401,13 +401,7 @@ function BatchReviewRowCard(props: {
 
       {bridgeKind !== 'none' && dietPreview && (
         <div className="pl-7 flex flex-wrap items-center gap-2">
-          {bridgeKind === 'junk' && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-              <Utensils className="w-3 h-3" />
-              Auto-logs ~{dietPreview.calories} kcal to Diet
-            </span>
-          )}
-          {bridgeKind === 'food_dining' && (
+          {(bridgeKind === 'junk' || bridgeKind === 'food_dining') && (
             <button
               type="button"
               aria-pressed={Boolean(row.alsoLogToDiet)}
@@ -688,7 +682,7 @@ export function BatchReceiptReviewModal({
             cat ?? (row.categorySlug ? { slug: row.categorySlug, name: row.categorySlug } : null)
           );
           if (
-            (bridgeKind === 'food_dining' && row.alsoLogToDiet) ||
+            ((bridgeKind === 'food_dining' || bridgeKind === 'junk') && row.alsoLogToDiet) ||
             (bridgeKind === 'health_supplements' && row.restockSupplement)
           ) {
             await executeFinanceFitnessBridge({

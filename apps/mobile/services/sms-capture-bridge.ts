@@ -43,6 +43,7 @@ export interface StagedCaptureDraft extends ParsedSmsExpense {
 
 export interface IngestCaptureParams {
   messages: RawCaptureMessage[];
+  background?: boolean;
   kv: KeyValueStorageAdapter;
   existingTransactions?: FinanceTransaction[];
   categories?: FinanceCategory[];
@@ -186,7 +187,7 @@ export async function ingestRawCaptureMessages(
         ? formatEpochToIsoDate(msg.receivedAtMs)
         : parsed.date;
 
-    const dedupKey = computeCaptureDedupKey({
+    const fingerprint = computeCaptureDedupKey({
       amount: parsed.amount,
       date: resolvedDate,
       merchant: parsed.title,
@@ -194,11 +195,15 @@ export async function ingestRawCaptureMessages(
       type: parsed.type,
     });
 
-    if (
-      parsed.isDuplicate ||
-      persistedSeen.has(dedupKey) ||
+    // Similarity alone cannot prove a duplicate. Only a stable source ID or
+    // bank reference can suppress a background event without asking.
+    const dedupKey = params.background && !parsed.referenceId && msg.id
+      ? 'event:' + msg.id : fingerprint;
+    if (persistedSeen.has(dedupKey) || batchSeen.has(dedupKey) || (params.background
+      ? Boolean(parsed.referenceId && activeExisting.some(t => t.tags?.some(tag =>
+          tag.toLowerCase() === 'ref:' + parsed.referenceId?.toLowerCase())))
+      : (parsed.isDuplicate ||
       existingKeys.has(dedupKey) ||
-      batchSeen.has(dedupKey) ||
       isDuplicateFinanceTransaction(
         {
           amount: parsed.amount,
@@ -215,7 +220,7 @@ export async function ingestRawCaptureMessages(
           }),
         },
         activeExisting
-      )
+      )))
     ) {
       duplicateCount += 1;
       continue;
@@ -270,14 +275,17 @@ export interface ProcessSmartBackgroundCaptureResult {
  * Smart background tracking for authorized SMS & UPI capture:
  * - Continues running even when Finance is hidden or locked.
  * - Automatically records transactions matching user-approved rules within their amount limits.
- * - Routes uncertain/unfamiliar/over-limit transactions to the private review queue (`needsReview: true`)
+ * - Routes uncertain/unfamiliar/over-limit transactions to the private review queue outside the ledger
  *   and sends a discreet notification that never leaks merchant names or amounts.
  */
-export async function processSmartBackgroundCapture(
+async function processBatch(
   params: ProcessSmartBackgroundCaptureParams
 ): Promise<ProcessSmartBackgroundCaptureResult> {
   const { messages, db, kv, userId, notificationsImpl } = params;
-  const ownership = { includeUnowned: true };
+  if (!userId) throw new Error('Sign in to run automatic capture');
+  const ownership = { includeUnowned: false };
+  const scoped = scopedCaptureStorage(kv, userId);
+  const queue = await readPendingPayments(kv, userId);
   const [existingTransactions, categories, accounts, rules] = await Promise.all([
     db.getTable<FinanceTransaction>('financeTransactions').getActive(userId, ownership),
     db.getTable<FinanceCategory>('financeCategories').getActive(userId, ownership),
@@ -287,7 +295,8 @@ export async function processSmartBackgroundCapture(
 
   const ingested = await ingestRawCaptureMessages({
     messages,
-    kv,
+    background: true,
+    kv: scoped,
     existingTransactions,
     categories,
     accounts,
@@ -320,12 +329,23 @@ export async function processSmartBackgroundCapture(
       existingTransactions: runtimeTxs,
     });
 
-    if (decision.action === 'skip_duplicate') {
+    const exact = draft.referenceId && (runtimeTxs.some(t => t.tags?.some(
+      tag => tag.toLowerCase() === 'ref:' + draft.referenceId?.toLowerCase())) ||
+      queue.some(p => p.referenceId?.toLowerCase() === draft.referenceId?.toLowerCase()));
+    if (exact || queue.some(p => p.id === draft.dedupKey)) {
       duplicateCount += 1;
       continue;
     }
 
-    if (decision.action === 'auto_record') {
+    // The native listener only accepts payment apps. A personal SMS number
+    // or a manual paste must not be able to authorize an automatic entry.
+    const eligibleSource = draft.source === 'notification' ? !!draft.packageName :
+      draft.source === 'sms' && /^(?:[a-z]{2}-)?[a-z]{5,8}(?:-[a-z])?$/i.test(draft.sender?.trim() ?? '');
+    if (eligibleSource && decision.action === 'auto_record' && draft.referenceId &&
+        decision.rule.categoryId && (decision.rule.maxAutoAmount ?? 0) > 0 &&
+        (decision.rule.accountId || accounts.filter(a => !a.archived).length === 1) &&
+        accounts.some(a => !a.archived && a.id === decision.accountId) &&
+        categories.some(c => !c.archived && c.type === captureType && c.id === decision.categoryId)) {
       const saved = await recordBackgroundTransaction({
         db,
         userId,
@@ -368,49 +388,20 @@ export async function processSmartBackgroundCapture(
       continue;
     }
 
-    const saved = await recordBackgroundTransaction({
-      db,
-      userId,
-      title: draft.title,
-      type: captureType,
-      amount: draft.amount,
-      date: draft.date,
-      categoryId: draft.categoryId,
-      accountId: draft.accountId,
-      dedupKey: decision.dedupKey,
+    queue.push({
+      id: draft.dedupKey, title: draft.title, type: captureType, amount: draft.amount,
+      date: draft.date, accountId: draft.accountId, categoryId: draft.categoryId,
       referenceId: draft.referenceId,
-      tags: Array.from(new Set(['private-review', ...(draft.tags ?? []), ...(draft.referenceId ? [`ref:${draft.referenceId}`] : [])])),
-      needsReview: true,
-      notes: `Queued for private review (${decision.reason})`,
+      reason: decision.action === 'skip_duplicate' ? 'Possible duplicate' :
+        decision.action === 'review_queue' ? decision.reason.replace(/_/g, ' ') : 'Verify account or reference',
     });
-    if (saved.created) {
-      queuedForReviewCount += 1;
-      committedKeys.push(draft.dedupKey);
-      runtimeTxs.push({
-        id: saved.transactionId || draft.id,
-        userId: userId ?? 'local-user',
-        title: draft.title,
-        merchantName: draft.title,
-        amount: draft.amount,
-        type: captureType,
-        categoryId: draft.categoryId,
-        accountId: draft.accountId || '',
-        date: draft.date,
-        monthKey: draft.date.slice(0, 7),
-        tags: ['private-review'],
-        isRecurring: false,
-        needsReview: true,
-        dedupKey: decision.dedupKey,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-    } else {
-      duplicateCount += 1;
-    }
+    queuedForReviewCount++;
+    committedKeys.push(draft.dedupKey);
   }
 
   if (committedKeys.length > 0) {
-    await markCaptureKeysCommitted(committedKeys, kv);
+    if (queuedForReviewCount) await kv.setItem(queueKey(userId), JSON.stringify(queue));
+    await markCaptureKeysCommitted(committedKeys, scoped);
   }
 
   let discreetNotificationSent = false;
@@ -424,7 +415,7 @@ export async function processSmartBackgroundCapture(
               ? '1 captured transaction is ready for your private review.'
               : `${queuedForReviewCount} captured transactions are ready for your private review.`,
           sound: true,
-          data: { href: '/finance?tab=activity&review=1' },
+          data: { href: '/daily-brief?mode=evening' },
         },
         trigger: { channelId: UPI_CONFIRM_CHANNEL_ID },
       });
@@ -441,4 +432,56 @@ export async function processSmartBackgroundCapture(
     skippedNoiseCount: ingested.skippedOtpOrNoiseCount,
     discreetNotificationSent,
   };
+}
+
+export interface PendingPayment {
+  id: string;
+  title: string;
+  date: string;
+  amount: number;
+  type: 'expense' | 'income';
+  accountId: string;
+  categoryId: string;
+  referenceId?: string;
+  reason: string;
+}
+const queueKey = (owner: string) => 'pending-payments:' + owner;
+function scopedCaptureStorage(kv: KeyValueStorageAdapter, owner: string): KeyValueStorageAdapter {
+  return {
+    getItem: key => kv.getItem(owner + ':' + key),
+    setItem: (key, value) => kv.setItem(owner + ':' + key, value),
+    removeItem: key => kv.removeItem(owner + ':' + key),
+  };
+}
+export async function readPendingPayments(kv: KeyValueStorageAdapter, owner: string): Promise<PendingPayment[]> {
+  const raw = await kv.getItem(queueKey(owner));
+  return raw ? JSON.parse(raw) : [];
+}
+
+let tail = Promise.resolve();
+function serialize<T>(fn: () => Promise<T>) {
+  const next = tail.then(fn);
+  tail = next.then(() => undefined, () => undefined);
+  return next;
+}
+export function processSmartBackgroundCapture(params: ProcessSmartBackgroundCaptureParams) {
+  return serialize(() => processBatch(params));
+}
+
+export function resolvePendingPayment(db: LocalDatabaseAdapter, kv: KeyValueStorageAdapter,
+  owner: string, id: string, approve: boolean, accountId?: string) {
+  return serialize(async () => {
+    const rows = await readPendingPayments(kv, owner);
+    const draft = rows.find(row => row.id === id);
+    if (!draft) return;
+    if (approve) {
+      const marker = 'capture:' + id;
+      await recordBackgroundTransaction({
+        ...draft, accountId: accountId ?? draft.accountId, db, userId: owner, notes: marker, marker, confirmedCapture: true,
+        tags: draft.referenceId ? ['ref:' + draft.referenceId] : [],
+      });
+    }
+    await markCaptureKeysCommitted([id], scopedCaptureStorage(kv, owner));
+    await kv.setItem(queueKey(owner), JSON.stringify(rows.filter(row => row.id !== id)));
+  });
 }

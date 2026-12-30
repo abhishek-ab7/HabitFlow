@@ -36,7 +36,7 @@ function parseResult(res: any) {
   return JSON.parse(res.content[0].text);
 }
 
-describe('Complete HabitFlow MCP CRUD Suite (36 Tools Across Habits, Finance & Fitness)', () => {
+describe('Complete HabitFlow MCP CRUD Suite (43 Tools Across Habits, Finance & Fitness)', () => {
   const registeredTools = new Map<string, { config: any; handler: (args: any) => Promise<any> }>();
   const registeredResources = new Map<string, { uri: string; handler: (uri: URL) => Promise<any> }>();
   const registeredPrompts = new Map<string, { config: any; handler: (args: any) => Promise<any> }>();
@@ -67,8 +67,36 @@ describe('Complete HabitFlow MCP CRUD Suite (36 Tools Across Habits, Finance & F
     await setupHabitFlowMcpServer(fakeServer);
   });
 
-  it('registers all 36 domain tools, 7 resources, and 5 prompts', () => {
-    expect(registeredTools.size).toBe(36);
+  it('keeps suggestions, private entries and other owners out of shared memory', async () => {
+    const user_id = mockAuthCtx.userId;
+    tableStore.set('personal_memories', [
+      { user_id, body: 'private item', state: 'private' }, { user_id, body: 'approved', state: 'shared' },
+      { user_id: 'elsewhere', body: 'another owner', state: 'shared' },
+    ]);
+    tableStore.set('capture_review_counts', [
+      { user_id: 'another', pending_count: 91, workout_count: 92 },
+      { user_id, pending_count: 3, workout_count: 2 },
+    ]);
+    const reviews = registeredTools.get('get_pending_reviews')!.handler;
+    expect(parseResult(await reviews({}))).toMatchObject({
+      workouts: { possibleDuplicates: 2 }, payments: { deviceDrafts: 3 },
+    });
+    const read = registeredTools.get('get_personal_memory')!.handler;
+    const suggest = registeredTools.get('suggest_personal_memory')!.handler;
+    expect(parseResult(await suggest({ body: 'proposal' })).status).toBe('awaiting_owner_review');
+    expect(parseResult(await read({})).sharedMemories).toEqual([{ body: 'approved' }]);
+    mockAuthCtx.scopes = ['habitflow:read'];
+    expect((await suggest({ body: 'blocked' })).isError).toBe(true);
+    expect(parseResult(await registeredTools.get('get_pending_reviews')!.handler({}))).not.toHaveProperty('payments');
+    const full = parseResult(await registeredTools.get('get_life_context')!.handler({}));
+    expect(full.sharedMemories).toEqual([{ body: 'approved' }]);
+    expect(full.memorySuggestions).toBe(1);
+    mockAuthCtx.scopes = [];
+    expect((await read({})).isError).toBe(true);
+  });
+
+  it('registers all 43 domain tools, 7 resources, and 5 prompts', () => {
+    expect(registeredTools.size).toBe(43);
     expect(registeredResources.size).toBe(7);
     expect(registeredPrompts.size).toBe(5);
     expect(registeredTools.has('manage_habit_completions')).toBe(true);

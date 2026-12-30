@@ -86,7 +86,7 @@ export interface RunAndroidAlertScanResult {
 
 let cachedNotifications: AlertNotificationsAdapter | null = null;
 
-async function getDefaultNotifications(): Promise<AlertNotificationsAdapter | null> {
+export async function getDefaultNotifications(): Promise<AlertNotificationsAdapter | null> {
   if (cachedNotifications) return cachedNotifications;
   try {
     cachedNotifications = (await import('expo-notifications')) as unknown as AlertNotificationsAdapter;

@@ -104,7 +104,7 @@ describe('Finance <-> Diet & Supplement Bridge Modals (Decision 4 RTL)', () => {
     await useFitnessStore.getState().loadFitnessData(userId);
   });
 
-  it('AddTransactionModal auto-logs Junk Food to Diet without asking & never double-logs, offers Food & Dining opt-in, and preserves manual supplement selection on Restock', async () => {
+  it('AddTransactionModal logs Junk Food to Diet with consent & never double-logs, offers Food & Dining opt-in, and preserves manual supplement selection on Restock', async () => {
     const onOpenChange = vi.fn();
     const { rerender } = render(<AddTransactionModal open={true} onOpenChange={onOpenChange} />);
 
@@ -120,7 +120,9 @@ describe('Finance <-> Diet & Supplement Bridge Modals (Decision 4 RTL)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Food & Dining/i }));
     fireEvent.click(await screen.findByRole('button', { name: 'Junk Food' }));
 
-    expect(screen.getByTestId('junk-auto-diet-badge')).toBeInTheDocument();
+    const mealOptIn = screen.getByTestId('food-diet-bridge-chip');
+    expect(mealOptIn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(mealOptIn);
     submitTransactionModalEntry('60', 'Street Momos');
 
     await waitFor(async () => {
@@ -152,7 +154,7 @@ describe('Finance <-> Diet & Supplement Bridge Modals (Decision 4 RTL)', () => {
     });
   }, 15000);
 
-  it('SmsImportModal auto-bridges Junk Food SMS without asking and supports 1-tap Restock Supplement on Health & Supplements SMS', async () => {
+  it('SmsImportModal leaves unconfirmed Junk Food out of Diet and supports 1-tap Restock Supplement on Health & Supplements SMS', async () => {
     const onOpenChange = vi.fn();
     render(<SmsImportModal open={true} onOpenChange={onOpenChange} />);
 
@@ -166,8 +168,7 @@ describe('Finance <-> Diet & Supplement Bridge Modals (Decision 4 RTL)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /Detect Expenses/i }));
 
-    // Junk Food badge rendered automatically
-    expect(await screen.findByText(/Auto-logs ~\d+ kcal to Diet/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Also log ~\d+ kcal to Diet/i)).toHaveAttribute('aria-pressed', 'false');
 
     // Click 1-tap Restock Supplement chip for HealthKart Whey entry
     fireEvent.click(screen.getByRole('button', { name: /Restock Supplement/i }));
@@ -188,10 +189,7 @@ describe('Finance <-> Diet & Supplement Bridge Modals (Decision 4 RTL)', () => {
     );
 
     const meals = await db.mealLogs.filter((m) => !m.deletedAt).toArray();
-    expect(meals).toHaveLength(1);
-    expect(meals[0].isJunk).toBe(true);
-    expect(meals[0].source).toBe('finance_bridge');
-    expect(meals[0].name).toBe('Gupta Momos');
+    expect(meals).toHaveLength(0);
 
     const whey = await db.supplementInventory.get('sup_whey');
     expect(whey?.remainingServings).toBe(34); // 4 + 30 default restock

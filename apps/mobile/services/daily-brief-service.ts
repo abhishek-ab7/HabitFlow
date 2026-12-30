@@ -1,5 +1,7 @@
 import {
   getIstIsoDate,
+  dailyPriorities,
+  isHabitPending,
   recurringBillDueDate,
   type EmiTracker,
   type FinanceRecurringBill,
@@ -58,18 +60,7 @@ export function buildMorningBriefSnapshot(params: {
     .filter((e) => e.status === 'active' && !e.deletedAt && e.lastPaidMonthKey !== monthKey)
     .filter((e) => daysUntilDayOfMonth(e.billingDayOfMonth, todayIso) <= 3);
 
-  const priorityRank: Record<string, number> = { high: 0, medium: 1, low: 2 };
-  const topMits = params.tasks
-    .filter((t) => !t.parentTaskId && t.status !== 'done' && t.status !== 'archived')
-    .sort((a, b) => {
-      const aScore = (a.isUrgent ? 0 : 2) + (a.isImportant ? 0 : 1);
-      const bScore = (b.isUrgent ? 0 : 2) + (b.isImportant ? 0 : 1);
-      if (aScore !== bScore) return aScore - bScore;
-      const pDiff = (priorityRank[a.priority] ?? 2) - (priorityRank[b.priority] ?? 2);
-      if (pDiff !== 0) return pDiff;
-      return (a.due_date ?? '9999-12-31').localeCompare(b.due_date ?? '9999-12-31');
-    })
-    .slice(0, 3);
+  const topMits = dailyPriorities(params.tasks, todayIso);
 
   return { todayIso, dueBills, dueEmis, topMits };
 }
@@ -83,12 +74,7 @@ export function buildEveningBriefSnapshot(params: {
 }): EveningBriefSnapshot {
   const todayIso = params.todayIso ?? getIstIsoDate();
   const pendingReviewTxs = params.transactions.filter((t) => !t.deletedAt && t.needsReview);
-  const doneHabitIds = new Set(
-    params.completions
-      .filter((c) => c.date === todayIso && (c.completed || c.status === 'rest'))
-      .map((c) => c.habitId)
-  );
-  const remainingHabits = params.habits.filter((h) => !h.archived && !doneHabitIds.has(h.id));
+  const remainingHabits = params.habits.filter(h => isHabitPending(h, params.completions, todayIso));
   const hasMoodToday = params.moods.some((m) => m.date === todayIso);
   return { todayIso, pendingReviewTxs, remainingHabits, hasMoodToday };
 }

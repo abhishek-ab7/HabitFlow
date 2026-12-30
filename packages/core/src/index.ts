@@ -83,3 +83,4 @@ export * from './intelligence/cross-domain-insights';
 export * from './alerts/alert-computation';
 export * from './alerts/alert-finance-collectors';
 export * from './alerts/alert-proactive-collectors';
+export * from './life-automation';

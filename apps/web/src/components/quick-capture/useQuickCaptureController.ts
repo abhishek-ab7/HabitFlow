@@ -18,7 +18,9 @@ import { useVoiceCapture } from './capture-voice';
 const FITNESS_ACTION_KINDS = new Set(['meal', 'workout', 'bio', 'supplement']);
 
 function filterActionsByModule(actions: UniversalCaptureAction[], isFitnessEnabled: boolean): UniversalCaptureAction[] {
-  return isFitnessEnabled ? actions : actions.filter((a) => !FITNESS_ACTION_KINDS.has(a.kind));
+  if (!isFitnessEnabled) return actions.filter(a => !FITNESS_ACTION_KINDS.has(a.kind));
+  const hasExpense = actions.some(a => a.kind === 'expense');
+  return actions.map(a => a.kind === 'meal' && hasExpense ? { ...a, enabled: false } : a);
 }
 
 export function useQuickCaptureController(params: {

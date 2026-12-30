@@ -13,6 +13,7 @@ export interface HabitFlowAutomationNativeModule {
   drainPendingNotificationActions(): string;
   ackPendingNotificationAction(actionId: string): boolean;
   getHandledCaptureIds(): string;
+  setPaymentAutomation?(enabled: boolean): boolean;
 }
 
 export interface NativePomodoroState {

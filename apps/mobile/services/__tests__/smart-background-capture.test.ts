@@ -7,7 +7,7 @@ import type {
   KeyValueStorageAdapter,
 } from '@habitflow/core';
 import { createMemoryDatabaseAdapter } from '@habitflow/storage';
-import { processSmartBackgroundCapture } from '../sms-capture-bridge';
+import { processSmartBackgroundCapture, readPendingPayments, resolvePendingPayment } from '../sms-capture-bridge';
 import type { AlertNotificationsAdapter } from '../alert-notifications';
 
 function createMemoryKv(): KeyValueStorageAdapter {
@@ -95,7 +95,7 @@ describe('Smart background capture & private review queue', () => {
       messages: [
         // 1. Approved D-Mart ₹450 via SMS -> auto-recorded
         {
-          id: 'm1',
+          id: 'm1', sender: 'AX-HDFCBK-S',
           source: 'sms',
           body: 'Rs. 450 debited from A/c XX1234 at D-Mart on 22-12-2026. Ref 1122334455',
         },
@@ -120,9 +120,27 @@ describe('Smart background capture & private review queue', () => {
     expect(result.discreetNotificationSent).toBe(true);
 
     const savedTxs = await db.getTable<FinanceTransaction>('financeTransactions').getActive(userId);
-    expect(savedTxs).toHaveLength(2);
+    expect(savedTxs).toHaveLength(1);
     expect(savedTxs.find((t) => t.amount === 450)?.needsReview).toBe(false);
-    expect(savedTxs.find((t) => t.amount === 25000)?.needsReview).toBe(true);
+    const account = () => db.getTable<FinanceAccount>('financeAccounts').get('acc-bank');
+    expect((await account())?.balance).toBe(49550);
+    expect(await readPendingPayments(kv, 'other-user')).toEqual([]);
+    const [draft] = await readPendingPayments(kv, userId);
+    expect(draft.amount).toBe(25000);
+    expect(draft).not.toHaveProperty('rawText');
+    await Promise.all([1,2].map(() => resolvePendingPayment(db, kv, userId, draft.id, true)));
+    expect((await account())?.balance).toBe(24550);
+    expect(await readPendingPayments(kv, userId)).toEqual([]);
+
+    const personal = { id: 'private', source: 'sms' as const, sender: '+919999999999',
+      body: 'Rs. 470 debited from A/c XX1234 at D-Mart on 22-12-2026. Ref 1122334466' };
+    const retry = () => processSmartBackgroundCapture({ db, userId, kv, messages: [personal] });
+    expect((await retry()).queuedForReviewCount).toBe(1);
+    const [untrusted] = await readPendingPayments(kv, userId);
+    await resolvePendingPayment(db, kv, userId, untrusted.id, false);
+    expect((await retry()).duplicateCount).toBe(1);
+    expect(await readPendingPayments(kv, userId)).toEqual([]);
+    expect((await account())?.balance).toBe(24550);
 
     // Discreet notification must NEVER leak merchant name or rupee amount
     expect(scheduled).toHaveLength(1);
