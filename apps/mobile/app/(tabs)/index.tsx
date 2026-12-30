@@ -3,7 +3,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Flame, Mic, Plus, Target } from 'lucide-react-native';
+import { ChevronRight, Flame, Moon, Sun, Target } from 'lucide-react-native';
 import { useDashboardViewModel, useHabitStore, usePlatform, useUserSettingsStore } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import { useMobileApp } from '../../services/bootstrap';
@@ -69,9 +69,11 @@ export default function HomeDashboardScreen(): React.JSX.Element {
     }
   }, [sensory, triggerSync]);
 
-  const openCapture = useCallback(() => {
+  const isEveningBrief = new Date().getHours() >= 16;
+
+  const openDailyBrief = useCallback(() => {
     sensory.trigger('tap');
-    router.push('/capture');
+    router.push('/daily-brief');
   }, [sensory, router]);
 
   const { canViewDetails, canViewHomeSummary, canViewBudgetProgress, canQuickExpense } = useFinanceAccess();
@@ -105,9 +107,9 @@ export default function HomeDashboardScreen(): React.JSX.Element {
           />
 
           <Pressable
-            onPress={openCapture}
+            onPress={openDailyBrief}
             accessibilityRole="button"
-            accessibilityLabel="Open 10-Second Universal Capture"
+            accessibilityLabel="Open Daily Brief"
             android_ripple={{ color: 'rgba(255,255,255,0.2)' }}
             style={({ pressed }) => [
               styles.captureBanner,
@@ -126,13 +128,19 @@ export default function HomeDashboardScreen(): React.JSX.Element {
             ) : null}
             <View style={styles.captureTextWrap}>
               <View style={styles.captureTitleRow}>
-                <Mic size={15} color={tokens.primaryForeground} />
+                {isEveningBrief ? (
+                  <Moon size={15} color={tokens.primaryForeground} />
+                ) : (
+                  <Sun size={15} color={tokens.primaryForeground} />
+                )}
                 <Text style={[styles.captureTitle, { color: tokens.primaryForeground }]}>
-                  10-Second Voice &amp; Text Capture
+                  Daily Brief · {isEveningBrief ? 'Evening Wrap-Up' : 'Morning Plan'}
                 </Text>
               </View>
               <Text style={[styles.captureSub, { color: tokens.primaryForeground }]}>
-                Speak or type expenses, meals, water, workouts &amp; tasks
+                {isEveningBrief
+                  ? '30-sec wrap-up, today’s spend & remaining habits'
+                  : 'Safe-to-spend today, due bills & Top 3 MITs'}
               </Text>
             </View>
             <View
@@ -141,7 +149,7 @@ export default function HomeDashboardScreen(): React.JSX.Element {
                 { borderRadius: material.radii.button === 9999 ? 9999 : RADII.lg },
               ]}
             >
-              <Plus size={20} color={tokens.primaryForeground} strokeWidth={2.6} />
+              <ChevronRight size={20} color={tokens.primaryForeground} strokeWidth={2.6} />
             </View>
           </Pressable>
 
