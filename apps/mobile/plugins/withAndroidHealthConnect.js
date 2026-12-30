@@ -9,6 +9,7 @@ const HEALTH_CONNECT_PERMISSIONS = [
   "android.permission.health.READ_SLEEP",
   "android.permission.health.READ_WEIGHT",
   "android.permission.health.READ_EXERCISE",
+  "android.permission.health.READ_HEALTH_DATA_HISTORY",
   "android.permission.health.WRITE_WEIGHT",
   "android.permission.health.WRITE_EXERCISE",
 ];

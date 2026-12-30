@@ -20,6 +20,7 @@ import { financeSummaryPreferencesKey, readFinanceSummaryPreferences, type Finan
 import { refreshAllWidgets } from '../services/widget-refresh';
 import { AmbientCanvas, Card, Chip, DomainPlinth, ScreenHeader } from '../components/ui';
 import { SyncStatusPanel } from '../components/sync/SyncStatusPanel';
+import { HealthConnectCard } from '../components/fitness/HealthConnectCard';
 import { ByokGeminiCard } from '../components/settings/ByokGeminiCard';
 import { AccountProfileCard } from '../components/settings/AccountProfileCard';
 import { ChangePasswordModal } from '../components/settings/ChangePasswordModal';
@@ -416,6 +417,8 @@ export default function SettingsScreen(): React.JSX.Element {
               </Text>
             </Pressable>
           </Card>
+
+          <HealthConnectCard />
 
           <SyncStatusPanel />
 

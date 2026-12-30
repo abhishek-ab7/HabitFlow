@@ -14,11 +14,18 @@ export const HEALTH_CONNECT_SDK_UPDATE_REQUIRED = 2;
 export const HEALTH_CONNECT_SDK_AVAILABLE = 3;
 
 export type HealthConnectRecordType = 'Steps' | 'SleepSession' | 'Weight' | 'ExerciseSession';
+export type HealthConnectPermissionRecordType = HealthConnectRecordType | 'ReadHealthDataHistory';
 export type HealthConnectAvailability = 'available' | 'update_required' | 'unavailable';
-export interface HealthConnectPermission { accessType: 'read' | 'write'; recordType: HealthConnectRecordType; }
+export interface HealthConnectPermission {
+  accessType: 'read' | 'write';
+  recordType: HealthConnectPermissionRecordType;
+}
 export interface HealthConnectRecordMeta { id?: string; clientRecordId?: string; }
 export interface HealthConnectReadOptions {
   timeRangeFilter: { operator: 'between'; startTime: string; endTime: string };
+  pageSize?: number;
+  pageToken?: string;
+  ascendingOrder?: boolean;
 }
 
 export const HEALTH_CONNECT_PERMISSIONS: readonly HealthConnectPermission[] = [
@@ -28,7 +35,12 @@ export const HEALTH_CONNECT_PERMISSIONS: readonly HealthConnectPermission[] = [
   { accessType: 'write', recordType: 'Weight' },
   { accessType: 'read', recordType: 'ExerciseSession' },
   { accessType: 'write', recordType: 'ExerciseSession' },
+  { accessType: 'read', recordType: 'ReadHealthDataHistory' },
 ] as const;
+
+export const HEALTH_CONNECT_ALL_HISTORY_DAYS = 1095; // 3 years
+const MAX_PAGINATION_PAGES = 50;
+const DEFAULT_PAGE_SIZE = 1000;
 
 export interface HealthConnectRecordMap {
   Steps: { count: number; startTime: string; endTime: string; metadata?: HealthConnectRecordMeta };
@@ -51,7 +63,7 @@ export interface HealthConnectDriver {
   readRecords: <T extends HealthConnectRecordType>(
     recordType: T,
     options: HealthConnectReadOptions
-  ) => Promise<{ records: HealthConnectRecordMap[T][] }>;
+  ) => Promise<{ records: HealthConnectRecordMap[T][]; pageToken?: string }>;
   getGrantedPermissions?: () => Promise<HealthConnectPermission[]>;
   openHealthConnectSettings?: () => void;
 }
@@ -73,6 +85,30 @@ export interface SyncHealthConnectDayResult {
   syncedAt: string;
 }
 
+export interface SyncHealthConnectHistoryParams {
+  db: LocalDatabaseAdapter;
+  kv: KeyValueStorageAdapter;
+  userId: string;
+  /** End date (inclusive) in YYYY-MM-DD format */
+  endDateStr: string;
+  /** Number of days back from endDateStr (e.g. 30, 90, 1095 for all history) */
+  days: number;
+  driver?: HealthConnectDriver | null;
+  nowIso?: string;
+}
+
+export interface SyncHealthConnectHistoryResult {
+  daysSynced: number;
+  totalSteps: number;
+  sleepDaysImported: number;
+  weightDaysImported: number;
+  workoutsImported: number;
+  earliestDate: string | null;
+  latestDate: string | null;
+  truncatedTo30Days: boolean;
+  syncedAt: string;
+}
+
 let cachedDriver: HealthConnectDriver | null = null;
 
 async function resolveDriver(driver?: HealthConnectDriver | null): Promise<HealthConnectDriver | null> {
@@ -84,9 +120,12 @@ async function resolveDriver(driver?: HealthConnectDriver | null): Promise<Healt
       initialize: () => mod.initialize(),
       getSdkStatus: () => mod.getSdkStatus(),
       requestPermission: (perms) =>
-        mod.requestPermission(perms) as unknown as Promise<HealthConnectPermission[]>,
+        mod.requestPermission(perms as never) as unknown as Promise<HealthConnectPermission[]>,
       readRecords: (type, opts) =>
-        mod.readRecords(type, opts) as unknown as Promise<{ records: HealthConnectRecordMap[typeof type][] }>,
+        mod.readRecords(type, opts) as unknown as Promise<{
+          records: HealthConnectRecordMap[typeof type][];
+          pageToken?: string;
+        }>,
       getGrantedPermissions: () =>
         mod.getGrantedPermissions() as unknown as Promise<HealthConnectPermission[]>,
       openHealthConnectSettings: () => mod.openHealthConnectSettings(),
@@ -133,6 +172,14 @@ export async function getGrantedHealthConnectPermissions(
   }
 }
 
+export function hasHealthConnectHistoryPermission(
+  permissions: readonly HealthConnectPermission[]
+): boolean {
+  return permissions.some(
+    (p) => p.accessType === 'read' && p.recordType === 'ReadHealthDataHistory'
+  );
+}
+
 export async function getLastHealthConnectSyncAt(kv: KeyValueStorageAdapter): Promise<string | null> {
   return (await kv.getItem(HEALTH_CONNECT_LAST_SYNC_KEY)) ?? null;
 }
@@ -165,17 +212,45 @@ function computeSleepHours(records: HealthConnectRecordMap['SleepSession'][]): n
   return totalMs > 0 ? roundTwo(totalMs / 3_600_000) : null;
 }
 
-async function safeRead<T extends HealthConnectRecordType>(
+async function safeReadAll<T extends HealthConnectRecordType>(
   hc: HealthConnectDriver,
   type: T,
-  opts: HealthConnectReadOptions
+  timeRangeFilter: HealthConnectReadOptions['timeRangeFilter']
 ): Promise<HealthConnectRecordMap[T][]> {
-  try {
-    const res = await hc.readRecords(type, opts);
-    return Array.isArray(res?.records) ? res.records : [];
-  } catch {
-    return [];
+  const all: HealthConnectRecordMap[T][] = [];
+  let pageToken: string | undefined;
+
+  for (let page = 0; page < MAX_PAGINATION_PAGES; page += 1) {
+    try {
+      const res = await hc.readRecords(type, {
+        timeRangeFilter,
+        pageSize: DEFAULT_PAGE_SIZE,
+        ...(pageToken ? { pageToken } : {}),
+      });
+      if (Array.isArray(res?.records) && res.records.length > 0) {
+        all.push(...res.records);
+      }
+      if (!res?.pageToken || res.pageToken === pageToken) break;
+      pageToken = res.pageToken;
+    } catch {
+      break;
+    }
   }
+
+  return all;
+}
+
+function shiftIsoDate(dateStr: string, deltaDays: number): string {
+  const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
+function extractIsoDate(iso?: string): string | null {
+  if (!iso || typeof iso !== 'string') return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms).toISOString().slice(0, 10);
 }
 
 export async function syncHealthConnectDay({
@@ -187,14 +262,16 @@ export async function syncHealthConnectDay({
 
   const cleanDate = dateStr.slice(0, 10);
   const syncedAt = nowIso ?? getNowIso();
-  const opts: HealthConnectReadOptions = {
-    timeRangeFilter: { operator: 'between', startTime: `${cleanDate}T00:00:00.000Z`, endTime: `${cleanDate}T23:59:59.999Z` },
+  const timeRangeFilter: HealthConnectReadOptions['timeRangeFilter'] = {
+    operator: 'between',
+    startTime: `${cleanDate}T00:00:00.000Z`,
+    endTime: `${cleanDate}T23:59:59.999Z`,
   };
   const [stepRecs, sleepRecs, weightRecs, exerciseRecs] = await Promise.all([
-    safeRead(hc, 'Steps', opts),
-    safeRead(hc, 'SleepSession', opts),
-    safeRead(hc, 'Weight', opts),
-    safeRead(hc, 'ExerciseSession', opts),
+    safeReadAll(hc, 'Steps', timeRangeFilter),
+    safeReadAll(hc, 'SleepSession', timeRangeFilter),
+    safeReadAll(hc, 'Weight', timeRangeFilter),
+    safeReadAll(hc, 'ExerciseSession', timeRangeFilter),
   ]);
 
   const importedSteps = stepRecs.reduce((sum, r) => sum + (Number.isFinite(r.count) ? Math.max(0, Math.round(r.count)) : 0), 0);
@@ -239,4 +316,193 @@ export async function syncHealthConnectDay({
 
   await kv.setItem(HEALTH_CONNECT_LAST_SYNC_KEY, syncedAt);
   return { steps, sleepHours, weightKg, workoutsImported, syncedAt };
+}
+
+export async function syncHealthConnectHistory({
+  db,
+  kv,
+  userId,
+  endDateStr,
+  days,
+  driver,
+  nowIso,
+}: SyncHealthConnectHistoryParams): Promise<SyncHealthConnectHistoryResult> {
+  const hc = await resolveDriver(driver);
+  if (!hc) throw new Error('Health Connect is unavailable on this device');
+  if (!(await hc.initialize())) throw new Error('Failed to initialize Health Connect SDK');
+
+  const cleanEndDate = endDateStr.slice(0, 10);
+  const requestedDays = Math.max(1, Math.round(days));
+  let effectiveDays = requestedDays;
+  let truncatedTo30Days = false;
+
+  if (requestedDays > 30 && hc.getGrantedPermissions) {
+    try {
+      const granted = await hc.getGrantedPermissions();
+      if (!hasHealthConnectHistoryPermission(granted)) {
+        effectiveDays = 30;
+        truncatedTo30Days = true;
+      }
+    } catch {
+      // Proceed and let Health Connect enforce permissions
+    }
+  }
+
+  const startDate = shiftIsoDate(cleanEndDate, -(effectiveDays - 1));
+  const syncedAt = nowIso ?? getNowIso();
+  const timeRangeFilter: HealthConnectReadOptions['timeRangeFilter'] = {
+    operator: 'between',
+    startTime: `${startDate}T00:00:00.000Z`,
+    endTime: `${cleanEndDate}T23:59:59.999Z`,
+  };
+
+  const [stepRecs, sleepRecs, weightRecs, exerciseRecs] = await Promise.all([
+    safeReadAll(hc, 'Steps', timeRangeFilter),
+    safeReadAll(hc, 'SleepSession', timeRangeFilter),
+    safeReadAll(hc, 'Weight', timeRangeFilter),
+    safeReadAll(hc, 'ExerciseSession', timeRangeFilter),
+  ]);
+
+  // Bucket records by date (YYYY-MM-DD)
+  const stepsByDay = new Map<string, number>();
+  for (const r of stepRecs) {
+    const day = extractIsoDate(r.startTime) ?? extractIsoDate(r.endTime);
+    if (!day) continue;
+    const count = Number.isFinite(r.count) ? Math.max(0, Math.round(r.count)) : 0;
+    if (count > 0) stepsByDay.set(day, (stepsByDay.get(day) ?? 0) + count);
+  }
+
+  const sleepByDay = new Map<string, HealthConnectRecordMap['SleepSession'][]>();
+  for (const r of sleepRecs) {
+    // Attribute sleep session to wake-up date (endTime), falling back to startTime
+    const day = extractIsoDate(r.endTime) ?? extractIsoDate(r.startTime);
+    if (!day) continue;
+    const list = sleepByDay.get(day) ?? [];
+    list.push(r);
+    sleepByDay.set(day, list);
+  }
+
+  const weightByDay = new Map<string, HealthConnectRecordMap['Weight'][]>();
+  for (const r of weightRecs) {
+    const day = extractIsoDate(r.time);
+    if (!day) continue;
+    const list = weightByDay.get(day) ?? [];
+    list.push(r);
+    weightByDay.set(day, list);
+  }
+
+  const touchedDays = new Set<string>([
+    ...stepsByDay.keys(),
+    ...sleepByDay.keys(),
+    ...weightByDay.keys(),
+  ]);
+
+  const dailyTable = db.getTable<FitnessDailyLog>('fitnessDailyLogs');
+  const existingLogs = (await dailyTable.whereEquals('userId', userId)).filter((r) => !r.deletedAt);
+  const existingByDate = new Map<string, FitnessDailyLog>();
+  for (const log of existingLogs) {
+    existingByDate.set(log.date.slice(0, 10), log);
+  }
+
+  let totalSteps = 0;
+  let sleepDaysImported = 0;
+  let weightDaysImported = 0;
+  const sortedTouchedDays = Array.from(touchedDays).sort();
+
+  for (const day of sortedTouchedDays) {
+    const importedSteps = stepsByDay.get(day) ?? 0;
+    const importedSleep = computeSleepHours(sleepByDay.get(day) ?? []);
+    const importedWeight = extractWeightKg(weightByDay.get(day) ?? []);
+
+    if (importedSteps <= 0 && importedSleep == null && importedWeight == null) continue;
+
+    const existing = existingByDate.get(day);
+    const steps = existing ? Math.max(existing.steps ?? 0, importedSteps) : importedSteps;
+    const sleepHours = existing?.sleepHours != null ? existing.sleepHours : importedSleep;
+    const weightKg = existing?.weightKg != null ? existing.weightKg : importedWeight;
+
+    totalSteps += importedSteps;
+    if (importedSleep != null) sleepDaysImported += 1;
+    if (importedWeight != null) weightDaysImported += 1;
+
+    if (existing) {
+      const changed =
+        steps !== (existing.steps ?? 0) ||
+        sleepHours !== (existing.sleepHours ?? null) ||
+        weightKg !== (existing.weightKg ?? null);
+      if (changed) {
+        await dailyTable.update(existing.id, { steps, sleepHours, weightKg, updatedAt: syncedAt });
+      }
+    } else {
+      await dailyTable.add({
+        id: generateUuid(),
+        userId,
+        date: day,
+        waterMl: 0,
+        steps,
+        sleepHours,
+        weightKg,
+        lowEnergyMode: false,
+        junkFreeOverride: false,
+        notes: null,
+        deletedAt: null,
+        createdAt: syncedAt,
+        updatedAt: syncedAt,
+      });
+    }
+  }
+
+  const workoutTable = db.getTable<WorkoutSession>('workoutSessions');
+  const existingWorkouts = await workoutTable.whereEquals('userId', userId);
+  const seen = new Set(existingWorkouts.map((w) => w.source));
+  let workoutsImported = 0;
+  const workoutDays = new Set<string>();
+
+  for (const r of exerciseRecs) {
+    const day = extractIsoDate(r.startTime) ?? extractIsoDate(r.endTime);
+    if (!day) continue;
+    const hcId = r.metadata?.id ?? r.metadata?.clientRecordId ?? `${r.startTime}_${r.endTime}`;
+    const sourceKey = `health_connect:${day}:${hcId}`;
+    if (seen.has(sourceKey)) continue;
+    const s = Date.parse(r.startTime);
+    const e = Date.parse(r.endTime);
+    const durationMinutes =
+      Number.isFinite(s) && Number.isFinite(e) && e > s
+        ? Math.max(1, Math.round((e - s) / 60_000))
+        : 30;
+    await workoutTable.add({
+      id: generateUuid(),
+      userId,
+      date: day,
+      title: r.title?.trim() || 'Health Connect Workout',
+      workoutType: mapExerciseType(r.exerciseType),
+      durationMinutes,
+      estimatedCaloriesBurned: null,
+      exercises: [],
+      rpe: null,
+      notes: r.notes?.trim() || null,
+      source: sourceKey,
+      deletedAt: null,
+      createdAt: syncedAt,
+      updatedAt: syncedAt,
+    });
+    seen.add(sourceKey);
+    workoutDays.add(day);
+    workoutsImported += 1;
+  }
+
+  const allDays = Array.from(new Set([...sortedTouchedDays, ...workoutDays])).sort();
+  await kv.setItem(HEALTH_CONNECT_LAST_SYNC_KEY, syncedAt);
+
+  return {
+    daysSynced: allDays.length,
+    totalSteps,
+    sleepDaysImported,
+    weightDaysImported,
+    workoutsImported,
+    earliestDate: allDays[0] ?? null,
+    latestDate: allDays[allDays.length - 1] ?? null,
+    truncatedTo30Days,
+    syncedAt,
+  };
 }

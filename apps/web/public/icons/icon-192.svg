@@ -1,65 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" fill="none">
   <defs>
-    <radialGradient id="bg-aura" cx="50%" cy="50%" r="54%">
-      <stop offset="0%" stop-color="#10b981" stop-opacity="0.22" />
-      <stop offset="55%" stop-color="#0d9488" stop-opacity="0.08" />
-      <stop offset="100%" stop-color="#0b0c0e" stop-opacity="0" />
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="192" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#13191b" />
+      <stop offset="100%" stop-color="#090b0c" />
+    </linearGradient>
+    <radialGradient id="aura-grad" cx="0.7" cy="0.25" r="0.62">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.24" />
+      <stop offset="55%" stop-color="#06b6d4" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#090b0c" stop-opacity="0" />
     </radialGradient>
-    <linearGradient id="ribbon-main" x1="108" y1="388" x2="404" y2="124" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#14b8a6" />
-      <stop offset="35%" stop-color="#10b981" />
-      <stop offset="70%" stop-color="#6ee7b7" />
-      <stop offset="100%" stop-color="#a7f3d0" />
+    <linearGradient id="ring-grad" x1="45" y1="45" x2="147" y2="147" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6ee7b7" />
+      <stop offset="50%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#0d9488" />
     </linearGradient>
-    <linearGradient id="ribbon-glass" x1="130" y1="130" x2="380" y2="390" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ecfdf5" stop-opacity="0.85" />
-      <stop offset="50%" stop-color="#34d399" stop-opacity="0.55" />
-      <stop offset="100%" stop-color="#0f766e" stop-opacity="0.85" />
+    <linearGradient id="check-grad" x1="69" y1="80" x2="124" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ecfdf5" />
+      <stop offset="100%" stop-color="#6ee7b7" />
     </linearGradient>
-    <linearGradient id="pillar-grad" x1="204" y1="168" x2="316" y2="348" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6ee7b7" stop-opacity="0.92" />
-      <stop offset="55%" stop-color="#10b981" stop-opacity="0.78" />
-      <stop offset="100%" stop-color="#0d9488" stop-opacity="0.9" />
+    <linearGradient id="border-grad" x1="0" y1="0" x2="192" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.45" />
+      <stop offset="50%" stop-color="#10b981" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#14b8a6" stop-opacity="0.32" />
     </linearGradient>
   </defs>
-
-  <rect width="512" height="512" rx="116" fill="#0b0c0e" />
-  <rect width="512" height="512" rx="116" fill="url(#bg-aura)" />
-
-  <!-- Left & right sculptural H pillars -->
-  <path
-    d="M 212 174 C 194 182 186 198 186 220 L 186 308 C 186 336 168 358 148 358"
-    stroke="url(#pillar-grad)"
-    stroke-width="28"
-    stroke-linecap="round"
-  />
-  <path
-    d="M 300 338 C 318 330 326 314 326 292 L 326 204 C 326 176 344 154 364 154"
-    stroke="url(#pillar-grad)"
-    stroke-width="28"
-    stroke-linecap="round"
-  />
-
-  <!-- Continuous luminous infinity-flow ribbon -->
-  <path
-    d="M 148 358 C 104 358 98 302 146 270 C 196 238 316 274 366 242 C 414 210 408 154 364 154 C 322 154 300 198 300 246 L 300 338"
-    stroke="url(#ribbon-main)"
-    stroke-width="34"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-  <path
-    d="M 148 358 C 190 358 212 314 212 266 L 212 174"
-    stroke="url(#ribbon-main)"
-    stroke-width="34"
-    stroke-linecap="round"
-  />
-
-  <!-- Specular glass highlight along center wave -->
-  <path
-    d="M 134 334 C 122 308 144 282 182 268 C 234 248 288 256 342 232 C 378 216 392 190 382 168"
-    stroke="url(#ribbon-glass)"
-    stroke-width="10"
-    stroke-linecap="round"
-  />
+  <rect x="3" y="3" width="186" height="186" rx="44" fill="url(#bg-grad)" />
+  <rect x="3" y="3" width="186" height="186" rx="44" fill="url(#aura-grad)" />
+  <rect x="4" y="4" width="184" height="184" rx="43" stroke="url(#border-grad)" stroke-width="1.5" />
+  <circle cx="96" cy="96" r="51" stroke="#ffffff" stroke-opacity="0.07" stroke-width="11.5" />
+  <path d="M 137.4 66.0 A 51 51 0 1 1 91.5 45.2" stroke="url(#ring-grad)" stroke-width="11.5" stroke-linecap="round" />
+  <circle cx="117" cy="49.5" r="5.6" fill="#34d399" />
+  <circle cx="117" cy="49.5" r="2.4" fill="#ecfdf5" />
+  <path d="M 72.8 97.9 L 88.5 113.6 L 121.5 79.1" stroke="url(#check-grad)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" />
 </svg>

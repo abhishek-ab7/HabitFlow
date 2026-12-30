@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Activity, CheckCircle2, RefreshCw, ShieldCheck } from 'lucide-react-native';
+import { Activity, CheckCircle2, History, RefreshCw, ShieldCheck } from 'lucide-react-native';
 import { getIstIsoDate } from '@habitflow/core';
 import {
   getControllersRuntime,
@@ -12,13 +12,17 @@ import {
 } from '@habitflow/controllers';
 import { RADII, SPACING } from '@habitflow/ui-tokens';
 import {
+  HEALTH_CONNECT_ALL_HISTORY_DAYS,
   getGrantedHealthConnectPermissions,
   getHealthConnectAvailability,
   getLastHealthConnectSyncAt,
+  hasHealthConnectHistoryPermission,
   requestHealthConnectPermissions,
   syncHealthConnectDay,
+  syncHealthConnectHistory,
   type HealthConnectAvailability,
   type SyncHealthConnectDayResult,
+  type SyncHealthConnectHistoryResult,
 } from '../../services/health-connect';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button, Card, Chip, SectionHeader } from '../ui';
@@ -26,7 +30,16 @@ import { Button, Card, Chip, SectionHeader } from '../ui';
 export interface HealthConnectCardProps {
   date?: string;
   onSynced?: (result: SyncHealthConnectDayResult) => void;
+  onHistorySynced?: (result: SyncHealthConnectHistoryResult) => void;
 }
+
+type HistoryRangeOption = 30 | 90 | typeof HEALTH_CONNECT_ALL_HISTORY_DAYS;
+
+const HISTORY_RANGE_OPTIONS: readonly { label: string; days: HistoryRangeOption }[] = [
+  { label: '30d', days: 30 },
+  { label: '90d', days: 90 },
+  { label: 'All History', days: HEALTH_CONNECT_ALL_HISTORY_DAYS },
+] as const;
 
 function formatSyncTime(iso: string | null): string {
   if (!iso) return 'Not synced yet';
@@ -36,16 +49,23 @@ function formatSyncTime(iso: string | null): string {
     : `Last synced ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 }
 
-export function HealthConnectCard({ date, onSynced }: HealthConnectCardProps): React.JSX.Element {
+export function HealthConnectCard({
+  date,
+  onSynced,
+  onHistorySynced,
+}: HealthConnectCardProps): React.JSX.Element {
   const { tokens } = useAppTheme();
   const { notifier } = usePlatform();
   const loadFitness = useFitnessStore((s) => s.loadFitness);
 
   const [availability, setAvailability] = useState<HealthConnectAvailability>('unavailable');
   const [hasPermissions, setHasPermissions] = useState(false);
+  const [hasHistoryPermission, setHasHistoryPermission] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [syncingHistory, setSyncingHistory] = useState(false);
+  const [historyDays, setHistoryDays] = useState<HistoryRangeOption>(HEALTH_CONNECT_ALL_HISTORY_DAYS);
 
   const refreshStatus = useCallback(async () => {
     if (Platform.OS !== 'android') {
@@ -55,7 +75,9 @@ export function HealthConnectCard({ date, onSynced }: HealthConnectCardProps): R
     const status = await getHealthConnectAvailability();
     setAvailability(status);
     if (status === 'available') {
-      setHasPermissions((await getGrantedHealthConnectPermissions()).length > 0);
+      const granted = await getGrantedHealthConnectPermissions();
+      setHasPermissions(granted.length > 0);
+      setHasHistoryPermission(hasHealthConnectHistoryPermission(granted));
     }
     try {
       setLastSyncAt(await getLastHealthConnectSyncAt(getControllersRuntime().kv));
@@ -74,6 +96,7 @@ export function HealthConnectCard({ date, onSynced }: HealthConnectCardProps): R
     try {
       const res = await requestHealthConnectPermissions();
       setHasPermissions(res.granted);
+      setHasHistoryPermission(hasHealthConnectHistoryPermission(res.permissions));
       if (res.granted) {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
         notifier.success('Health Connect permissions granted');
@@ -89,7 +112,7 @@ export function HealthConnectCard({ date, onSynced }: HealthConnectCardProps): R
   }, [connecting, notifier]);
 
   const handleSyncToday = useCallback(async () => {
-    if (syncing) return;
+    if (syncing || syncingHistory) return;
     setSyncing(true);
     try {
       const { db, kv } = getControllersRuntime();
@@ -116,7 +139,50 @@ export function HealthConnectCard({ date, onSynced }: HealthConnectCardProps): R
     } finally {
       setSyncing(false);
     }
-  }, [date, loadFitness, notifier, onSynced, syncing]);
+  }, [date, loadFitness, notifier, onSynced, syncing, syncingHistory]);
+
+  const handleSyncHistory = useCallback(async () => {
+    if (syncing || syncingHistory) return;
+    setSyncingHistory(true);
+    try {
+      const { db, kv } = getControllersRuntime();
+      const result = await syncHealthConnectHistory({
+        db,
+        kv,
+        userId: resolveRuntimeUserId(),
+        endDateStr: date ?? getIstIsoDate(),
+        days: historyDays,
+      });
+      setLastSyncAt(result.syncedAt);
+      setHasPermissions(true);
+      await loadFitness();
+      notifyRuntimeSync('fitness');
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      if (result.daysSynced === 0) {
+        notifier.info(
+          result.truncatedTo30Days
+            ? 'No data in last 30 days. Tap Permissions to allow full history.'
+            : 'No past Health Connect records found in this range'
+        );
+      } else {
+        const parts = [
+          `${result.daysSynced} day(s)`,
+          `${result.totalSteps.toLocaleString()} steps`,
+        ];
+        if (result.workoutsImported > 0) parts.push(`${result.workoutsImported} workout(s)`);
+        const suffix = result.truncatedTo30Days
+          ? ' (capped at 30d — tap Permissions to enable full history)'
+          : '';
+        notifier.success(`Imported ${parts.join(' · ')}${suffix}`);
+      }
+      onHistorySynced?.(result);
+    } catch (err) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => undefined);
+      notifier.error(err instanceof Error ? err.message : 'Health Connect history sync failed');
+    } finally {
+      setSyncingHistory(false);
+    }
+  }, [date, historyDays, loadFitness, notifier, onHistorySynced, syncing, syncingHistory]);
 
   const chip =
     availability === 'unavailable'
@@ -128,6 +194,7 @@ export function HealthConnectCard({ date, onSynced }: HealthConnectCardProps): R
           : { label: 'Not Connected', color: tokens.info, selected: false };
 
   const canInteract = Platform.OS === 'android' && availability === 'available';
+  const busy = connecting || syncing || syncingHistory;
 
   return (
     <Card style={styles.card}>
@@ -160,8 +227,11 @@ export function HealthConnectCard({ date, onSynced }: HealthConnectCardProps): R
       >
         <ShieldCheck size={15} color={tokens.primary} />
         <Text style={[styles.rationaleText, { color: tokens.mutedForeground }]}>
-          Reads steps, sleep, weight &amp; workouts on Android. Local steps use zero-clobber
-          max-merge so manual logs are never overwritten.
+          Reads current and historical steps, sleep, weight &amp; workouts on Android. Local steps
+          use zero-clobber max-merge so manual logs are never overwritten.
+          {hasPermissions && !hasHistoryPermission
+            ? ' Tap Permissions to grant full history (>30 days).'
+            : ''}
         </Text>
       </View>
       <View style={styles.actionsRow}>
@@ -170,7 +240,7 @@ export function HealthConnectCard({ date, onSynced }: HealthConnectCardProps): R
           variant={hasPermissions ? 'secondary' : 'primary'}
           size="sm"
           loading={connecting}
-          disabled={!canInteract || syncing}
+          disabled={!canInteract || syncing || syncingHistory}
           onPress={() => void handleConnect()}
           style={styles.actionBtn}
         />
@@ -179,7 +249,7 @@ export function HealthConnectCard({ date, onSynced }: HealthConnectCardProps): R
           variant={hasPermissions ? 'primary' : 'secondary'}
           size="sm"
           loading={syncing}
-          disabled={!canInteract || connecting}
+          disabled={!canInteract || connecting || syncingHistory}
           leftIcon={
             <RefreshCw
               size={14}
@@ -188,6 +258,32 @@ export function HealthConnectCard({ date, onSynced }: HealthConnectCardProps): R
           }
           onPress={() => void handleSyncToday()}
           style={styles.actionBtn}
+        />
+      </View>
+      <View style={styles.historySection}>
+        <View style={styles.rangeRow}>
+          {HISTORY_RANGE_OPTIONS.map((opt) => (
+            <Chip
+              key={opt.days}
+              label={opt.label}
+              selected={historyDays === opt.days}
+              color={tokens.primary}
+              onPress={() => setHistoryDays(opt.days)}
+            />
+          ))}
+        </View>
+        <Button
+          label={
+            historyDays === HEALTH_CONNECT_ALL_HISTORY_DAYS
+              ? 'Sync All Past Data'
+              : `Sync Past ${historyDays} Days`
+          }
+          variant="secondary"
+          size="sm"
+          loading={syncingHistory}
+          disabled={!canInteract || busy}
+          leftIcon={<History size={14} color={tokens.secondaryForeground} />}
+          onPress={() => void handleSyncHistory()}
         />
       </View>
     </Card>
@@ -207,4 +303,6 @@ const styles = StyleSheet.create({
   rationaleText: { flex: 1, fontSize: 12, lineHeight: 17 },
   actionsRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   actionBtn: { flex: 1 },
+  historySection: { gap: SPACING.xs + 2, paddingTop: SPACING.xs },
+  rangeRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs, flexWrap: 'wrap' },
 });
