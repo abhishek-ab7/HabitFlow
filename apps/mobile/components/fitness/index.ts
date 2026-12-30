@@ -6,3 +6,4 @@ export { GymExercisePickerModal, type GymExercisePickerModalProps } from './GymE
 export { SupplementsTab } from './SupplementsTab';
 export { AddSupplementModal, type AddSupplementModalProps } from './AddSupplementModal';
 export { RoutineQuitTab } from './RoutineQuitTab';
+export { HealthConnectCard, type HealthConnectCardProps } from './HealthConnectCard';

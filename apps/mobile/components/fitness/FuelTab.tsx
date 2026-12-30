@@ -20,6 +20,7 @@ import { useAppTheme } from '../../theme/ThemeProvider';
 import { Button, Card, Chip, EmptyState, ProgressBar, SectionHeader } from '../ui';
 import { BioCheckInCard } from './BioCheckInCard';
 import { CustomMealModal } from './CustomMealModal';
+import { HealthConnectCard } from './HealthConnectCard';
 
 function shiftIsoDate(isoDate: string, deltaDays: number): string {
   const [y, m, d] = isoDate.split('-').map(Number);
@@ -153,6 +154,9 @@ export function FuelTab(): React.JSX.Element {
         upsertDailyLog={ctrl.upsertDailyLog}
         onQuickSteps={ctrl.handleQuickSteps}
       />
+
+      {/* Android Health Connect (Google Health / Fitbit / Samsung Health sync) */}
+      <HealthConnectCard date={ctrl.date} />
 
       {/* Pinned Indian Staples + Custom Meal */}
       <Card surface="card" domain="fitness" style={styles.cardGap}>

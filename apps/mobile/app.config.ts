@@ -28,7 +28,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
-      backgroundColor: "#0b0d0e",
+      backgroundColor: "#0b0c0e",
     },
     intentFilters: [
       {
