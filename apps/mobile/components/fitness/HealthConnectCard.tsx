@@ -18,6 +18,7 @@ import {
   getLastHealthConnectSyncAt,
   hasHealthConnectHistoryPermission,
   requestHealthConnectPermissions,
+  setHealthConnectAutoPushSuppressed,
   syncHealthConnectDay,
   syncHealthConnectHistory,
   type HealthConnectAvailability,
@@ -125,12 +126,25 @@ export function HealthConnectCard({
       setLastSyncAt(result.syncedAt);
       setHasPermissions(true);
       await loadFitness();
-      notifyRuntimeSync('fitness');
+      setHealthConnectAutoPushSuppressed(true);
+      try {
+        notifyRuntimeSync('fitness');
+      } finally {
+        setHealthConnectAutoPushSuppressed(false);
+      }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       const parts = [`${result.steps.toLocaleString()} steps`];
       if (result.sleepHours != null) parts.push(`${result.sleepHours}h sleep`);
       if (result.weightKg != null) parts.push(`${result.weightKg} kg`);
-      if (result.workoutsImported > 0) parts.push(`${result.workoutsImported} workout(s)`);
+      if (result.workoutsImported > 0) parts.push(`${result.workoutsImported} workout(s) in`);
+      const exp = result.exported;
+      if (exp) {
+        const pushed: string[] = [];
+        if (exp.mealsExported > 0) pushed.push(`${exp.mealsExported} meal(s)`);
+        if (exp.workoutsExported > 0) pushed.push(`${exp.workoutsExported} workout(s)`);
+        if (exp.hydrationDaysExported > 0) pushed.push('water');
+        if (pushed.length > 0) parts.push(`sent ${pushed.join(', ')}`);
+      }
       notifier.success(`Synced: ${parts.join(' · ')}`);
       onSynced?.(result);
     } catch (err) {
@@ -156,24 +170,38 @@ export function HealthConnectCard({
       setLastSyncAt(result.syncedAt);
       setHasPermissions(true);
       await loadFitness();
-      notifyRuntimeSync('fitness');
+      setHealthConnectAutoPushSuppressed(true);
+      try {
+        notifyRuntimeSync('fitness');
+      } finally {
+        setHealthConnectAutoPushSuppressed(false);
+      }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-      if (result.daysSynced === 0) {
+      const exp = result.exported;
+      const exportedTotal =
+        (exp?.mealsExported ?? 0) +
+        (exp?.workoutsExported ?? 0) +
+        (exp?.hydrationDaysExported ?? 0) +
+        (exp?.weightDaysExported ?? 0);
+      if (result.daysSynced === 0 && exportedTotal === 0) {
         notifier.info(
           result.truncatedTo30Days
             ? 'No data in last 30 days. Tap Permissions to allow full history.'
             : 'No past Health Connect records found in this range'
         );
       } else {
-        const parts = [
-          `${result.daysSynced} day(s)`,
-          `${result.totalSteps.toLocaleString()} steps`,
-        ];
-        if (result.workoutsImported > 0) parts.push(`${result.workoutsImported} workout(s)`);
+        const parts: string[] = [];
+        if (result.daysSynced > 0) {
+          parts.push(`pulled ${result.daysSynced}d (${result.totalSteps.toLocaleString()} steps)`);
+        }
+        if (result.workoutsImported > 0) parts.push(`${result.workoutsImported} workout(s) in`);
+        if (exp && exportedTotal > 0) {
+          parts.push(`pushed ${exp.mealsExported} meal(s), ${exp.workoutsExported} workout(s)`);
+        }
         const suffix = result.truncatedTo30Days
-          ? ' (capped at 30d — tap Permissions to enable full history)'
+          ? ' (pull capped at 30d — tap Permissions for full history)'
           : '';
-        notifier.success(`Imported ${parts.join(' · ')}${suffix}`);
+        notifier.success(`Synced: ${parts.join(' · ')}${suffix}`);
       }
       onHistorySynced?.(result);
     } catch (err) {
@@ -227,8 +255,8 @@ export function HealthConnectCard({
       >
         <ShieldCheck size={15} color={tokens.primary} />
         <Text style={[styles.rationaleText, { color: tokens.mutedForeground }]}>
-          Reads current and historical steps, sleep, weight &amp; workouts on Android. Local steps
-          use zero-clobber max-merge so manual logs are never overwritten.
+          Reads steps, sleep, weight &amp; workouts from Health Connect, and writes your HabitFlow
+          meals (nutrition), water, workouts/walks &amp; weight back so Google Health stays in sync.
           {hasPermissions && !hasHistoryPermission
             ? ' Tap Permissions to grant full history (>30 days).'
             : ''}

@@ -7,8 +7,9 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState, Platform, type AppStateStatus } from 'react-native';
 import * as Crypto from 'expo-crypto';
+import { scheduleHealthConnectAutoPush } from './health-connect';
 import { ACTIVE_USER_KV_KEY } from '@habitflow/storage';
 import { setUuidGenerator } from '@habitflow/core';
 import {
@@ -117,6 +118,9 @@ export function MobileAppProvider({
 
     const dispatchSync = (domain: SyncTriggerDomain = 'all'): void => {
       const engine = syncEngineRef.current;
+      if (domain === 'fitness' && Platform.OS === 'android' && userIdRef.current) {
+        scheduleHealthConnectAutoPush({ db: opened.db, userId: userIdRef.current });
+      }
       if (!engine) return;
       if (domain === 'finance') engine.triggerFinanceSync();
       else if (domain === 'fitness') engine.triggerFitnessSync();

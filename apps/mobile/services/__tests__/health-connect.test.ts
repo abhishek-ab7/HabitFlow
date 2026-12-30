@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FitnessDailyLog, KeyValueStorageAdapter, WorkoutSession } from '@habitflow/core';
+import type { FitnessDailyLog, KeyValueStorageAdapter, MealLog, WorkoutSession } from '@habitflow/core';
 import { createMemoryDatabaseAdapter } from '@habitflow/storage';
 import {
   HEALTH_CONNECT_ALL_HISTORY_DAYS,
@@ -9,12 +9,16 @@ import {
   getHealthConnectAvailability,
   getLastHealthConnectSyncAt,
   hasHealthConnectHistoryPermission,
+  mapMealTypeToHealthConnect,
+  mapWorkoutToExerciseType,
+  pushHabitFlowToHealthConnect,
   requestHealthConnectPermissions,
   syncHealthConnectDay,
   syncHealthConnectHistory,
   type HealthConnectDriver,
   type HealthConnectRecordMap,
   type HealthConnectRecordType,
+  type HealthConnectWriteRecord,
 } from '../health-connect';
 
 function createMemoryKv(): KeyValueStorageAdapter {
@@ -434,5 +438,187 @@ describe('health-connect service', () => {
     expect(res.truncatedTo30Days).toBe(true);
     expect(seenOpts[0]?.timeRangeFilter.startTime).toBe('2026-12-01T00:00:00.000Z');
     expect(seenOpts[0]?.timeRangeFilter.endTime).toBe('2026-12-30T23:59:59.999Z');
+  });
+
+  it('pushes meals (Nutrition), water (Hydration), workouts & walks (ExerciseSession + ActiveCalories), weight, and deletes removed records while NEVER writing Steps or Sleep', async () => {
+    const db = createMemoryDatabaseAdapter();
+    const mealTable = db.getTable<MealLog>('mealLogs');
+    const workoutTable = db.getTable<WorkoutSession>('workoutSessions');
+    const dailyTable = db.getTable<FitnessDailyLog>('fitnessDailyLogs');
+
+    await mealTable.add({
+      id: 'meal-1',
+      userId,
+      date: '2026-12-30',
+      mealType: 'lunch',
+      name: 'Paneer Bhurji & 2 Roti',
+      calories: 540,
+      proteinG: 32,
+      carbsG: 48,
+      fatG: 22,
+      fiberG: 6,
+      quantityMultiplier: 1,
+      isJunk: false,
+      source: 'manual',
+      loggedAt: '2026-12-30T08:00:00.000Z',
+      deletedAt: null,
+      createdAt: '2026-12-30T08:00:00.000Z',
+      updatedAt: '2026-12-30T08:05:00.000Z',
+    });
+
+    await mealTable.add({
+      id: 'meal-deleted',
+      userId,
+      date: '2026-12-30',
+      mealType: 'snack',
+      name: 'Deleted Snack',
+      calories: 200,
+      proteinG: 5,
+      carbsG: 30,
+      fatG: 8,
+      quantityMultiplier: 1,
+      isJunk: true,
+      source: 'manual',
+      loggedAt: '2026-12-30T10:00:00.000Z',
+      deletedAt: '2026-12-30T10:05:00.000Z',
+      createdAt: '2026-12-30T10:00:00.000Z',
+      updatedAt: '2026-12-30T10:05:00.000Z',
+    });
+
+    // HabitFlow walk session -> should map to WALKING (79) + ActiveCaloriesBurned
+    await workoutTable.add({
+      id: 'wo-walk-1',
+      userId,
+      date: '2026-12-30',
+      title: 'Evening Brisk Walk',
+      workoutType: 'cardio',
+      durationMinutes: 40,
+      estimatedCaloriesBurned: 190,
+      exercises: [],
+      source: 'manual',
+      deletedAt: null,
+      createdAt: '2026-12-30T12:30:00.000Z',
+      updatedAt: '2026-12-30T13:10:00.000Z',
+    });
+
+    // Imported from Health Connect -> MUST NOT be written back
+    await workoutTable.add({
+      id: 'wo-hc-imported',
+      userId,
+      date: '2026-12-30',
+      title: 'Fitbit Run',
+      workoutType: 'cardio',
+      durationMinutes: 30,
+      exercises: [],
+      source: 'health_connect:2026-12-30:ext-99',
+      deletedAt: null,
+      createdAt: '2026-12-30T06:00:00.000Z',
+      updatedAt: '2026-12-30T06:30:00.000Z',
+    });
+
+    // Soft-deleted workout -> should be deleted in Health Connect
+    await workoutTable.add({
+      id: 'wo-deleted',
+      userId,
+      date: '2026-12-30',
+      title: 'Cancelled Gym',
+      workoutType: 'push',
+      durationMinutes: 45,
+      exercises: [],
+      source: 'manual',
+      deletedAt: '2026-12-30T14:00:00.000Z',
+      createdAt: '2026-12-30T13:00:00.000Z',
+      updatedAt: '2026-12-30T14:00:00.000Z',
+    });
+
+    // Daily log with steps, sleep, water, weight -> ONLY water & weight should be pushed
+    await dailyTable.add({
+      id: 'daily-1',
+      userId,
+      date: '2026-12-30',
+      steps: 9200,
+      sleepHours: 7.5,
+      waterMl: 2500,
+      weightKg: 71.6,
+      deletedAt: null,
+      createdAt: '2026-12-30T05:00:00.000Z',
+      updatedAt: '2026-12-30T15:00:00.000Z',
+    });
+
+    const inserted: HealthConnectWriteRecord[] = [];
+    const deletedCalls: Array<{ type: string; clientIds: string[] }> = [];
+
+    const readRecords: HealthConnectDriver['readRecords'] = vi.fn(
+      async <T extends HealthConnectRecordType>(_recordType: T) => ({
+        records: [] as HealthConnectRecordMap[T][],
+      })
+    );
+    const driver: HealthConnectDriver = {
+      initialize: vi.fn(async () => true),
+      getSdkStatus: vi.fn(async () => HEALTH_CONNECT_SDK_AVAILABLE),
+      requestPermission: vi.fn(async (perms) => perms),
+      readRecords,
+      insertRecords: vi.fn(async (records: HealthConnectWriteRecord[]) => {
+        inserted.push(...records);
+        return records.map((_r, i: number) => `hc-id-${i}`);
+      }),
+      deleteRecordsByUuids: vi.fn(async (type, _ids, clientIds) => {
+        deletedCalls.push({ type, clientIds });
+      }),
+      getGrantedPermissions: vi.fn(async () => [...HEALTH_CONNECT_PERMISSIONS]),
+    };
+
+    const result = await pushHabitFlowToHealthConnect({
+      db,
+      userId,
+      startDate: '2026-12-30',
+      endDate: '2026-12-30',
+      driver,
+    });
+
+    expect(result).toEqual({
+      mealsExported: 1,
+      workoutsExported: 1,
+      hydrationDaysExported: 1,
+      weightDaysExported: 1,
+      recordsDeleted: 2,
+    });
+
+    // Verify record types written (NO Steps, NO SleepSession)
+    const types = inserted.map((r) => r.recordType);
+    expect(types).toEqual([
+      'Nutrition',
+      'ExerciseSession',
+      'ActiveCaloriesBurned',
+      'Hydration',
+      'Weight',
+    ]);
+
+    const nutrition = inserted.find((r) => r.recordType === 'Nutrition');
+    expect(nutrition).toMatchObject({
+      name: 'Paneer Bhurji & 2 Roti',
+      mealType: mapMealTypeToHealthConnect('lunch'),
+      energy: { value: 540, unit: 'kilocalories' },
+      protein: { value: 32, unit: 'grams' },
+      totalCarbohydrate: { value: 48, unit: 'grams' },
+      totalFat: { value: 22, unit: 'grams' },
+      dietaryFiber: { value: 6, unit: 'grams' },
+      metadata: expect.objectContaining({ clientRecordId: 'habitflow:meal:meal-1' }),
+    });
+
+    const exercise = inserted.find((r) => r.recordType === 'ExerciseSession');
+    expect(exercise).toMatchObject({
+      exerciseType: 79, // WALKING
+      title: 'Evening Brisk Walk',
+      metadata: expect.objectContaining({ clientRecordId: 'habitflow:workout:wo-walk-1' }),
+    });
+    expect(mapWorkoutToExerciseType('push', 'Monday Push Day')).toBe(70);
+
+    // Verify deletes mirrored cleanly
+    expect(deletedCalls).toEqual([
+      { type: 'Nutrition', clientIds: ['habitflow:meal:meal-deleted'] },
+      { type: 'ExerciseSession', clientIds: ['habitflow:workout:wo-deleted'] },
+      { type: 'ActiveCaloriesBurned', clientIds: ['habitflow:calories:wo-deleted'] },
+    ]);
   });
 });

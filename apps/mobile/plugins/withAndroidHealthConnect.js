@@ -12,6 +12,9 @@ const HEALTH_CONNECT_PERMISSIONS = [
   "android.permission.health.READ_HEALTH_DATA_HISTORY",
   "android.permission.health.WRITE_WEIGHT",
   "android.permission.health.WRITE_EXERCISE",
+  "android.permission.health.WRITE_ACTIVE_CALORIES_BURNED",
+  "android.permission.health.WRITE_NUTRITION",
+  "android.permission.health.WRITE_HYDRATION",
 ];
 
 const RATIONALE_ACTION = "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE";

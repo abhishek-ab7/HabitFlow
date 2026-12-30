@@ -1,8 +1,11 @@
 import {
   generateUuid,
+  getIstIsoDate,
   getNowIso,
   type FitnessDailyLog,
   type KeyValueStorageAdapter,
+  type MealLog,
+  type MealType,
   type WorkoutSession,
   type WorkoutType,
 } from '@habitflow/core';
@@ -14,13 +17,27 @@ export const HEALTH_CONNECT_SDK_UPDATE_REQUIRED = 2;
 export const HEALTH_CONNECT_SDK_AVAILABLE = 3;
 
 export type HealthConnectRecordType = 'Steps' | 'SleepSession' | 'Weight' | 'ExerciseSession';
-export type HealthConnectPermissionRecordType = HealthConnectRecordType | 'ReadHealthDataHistory';
+export type HealthConnectWriteRecordType =
+  | 'Nutrition'
+  | 'Hydration'
+  | 'ExerciseSession'
+  | 'ActiveCaloriesBurned'
+  | 'Weight';
+export type HealthConnectPermissionRecordType =
+  | HealthConnectRecordType
+  | HealthConnectWriteRecordType
+  | 'ReadHealthDataHistory';
 export type HealthConnectAvailability = 'available' | 'update_required' | 'unavailable';
 export interface HealthConnectPermission {
   accessType: 'read' | 'write';
   recordType: HealthConnectPermissionRecordType;
 }
-export interface HealthConnectRecordMeta { id?: string; clientRecordId?: string; }
+export interface HealthConnectRecordMeta {
+  id?: string;
+  clientRecordId?: string;
+  clientRecordVersion?: number;
+  recordingMethod?: number;
+}
 export interface HealthConnectReadOptions {
   timeRangeFilter: { operator: 'between'; startTime: string; endTime: string };
   pageSize?: number;
@@ -35,6 +52,9 @@ export const HEALTH_CONNECT_PERMISSIONS: readonly HealthConnectPermission[] = [
   { accessType: 'write', recordType: 'Weight' },
   { accessType: 'read', recordType: 'ExerciseSession' },
   { accessType: 'write', recordType: 'ExerciseSession' },
+  { accessType: 'write', recordType: 'ActiveCaloriesBurned' },
+  { accessType: 'write', recordType: 'Nutrition' },
+  { accessType: 'write', recordType: 'Hydration' },
   { accessType: 'read', recordType: 'ReadHealthDataHistory' },
 ] as const;
 
@@ -56,6 +76,66 @@ export interface HealthConnectRecordMap {
   };
 }
 
+export type HealthConnectWriteRecord =
+  | {
+      recordType: 'Nutrition';
+      startTime: string;
+      endTime: string;
+      name?: string;
+      mealType: number;
+      energy?: { value: number; unit: 'kilocalories' };
+      protein?: { value: number; unit: 'grams' };
+      totalCarbohydrate?: { value: number; unit: 'grams' };
+      totalFat?: { value: number; unit: 'grams' };
+      dietaryFiber?: { value: number; unit: 'grams' };
+      metadata?: HealthConnectRecordMeta;
+    }
+  | {
+      recordType: 'Hydration';
+      startTime: string;
+      endTime: string;
+      volume: { value: number; unit: 'milliliters' };
+      metadata?: HealthConnectRecordMeta;
+    }
+  | {
+      recordType: 'ExerciseSession';
+      startTime: string;
+      endTime: string;
+      exerciseType: number;
+      title?: string;
+      notes?: string;
+      metadata?: HealthConnectRecordMeta;
+    }
+  | {
+      recordType: 'ActiveCaloriesBurned';
+      startTime: string;
+      endTime: string;
+      energy: { value: number; unit: 'kilocalories' };
+      metadata?: HealthConnectRecordMeta;
+    }
+  | {
+      recordType: 'Weight';
+      time: string;
+      weight: { value: number; unit: 'kilograms' };
+      metadata?: HealthConnectRecordMeta;
+    };
+
+export interface PushHealthConnectParams {
+  db: LocalDatabaseAdapter;
+  userId: string;
+  startDate: string;
+  endDate: string;
+  driver?: HealthConnectDriver | null;
+}
+
+export interface PushHealthConnectResult {
+  mealsExported: number;
+  workoutsExported: number;
+  hydrationDaysExported: number;
+  weightDaysExported: number;
+  recordsDeleted: number;
+}
+
 export interface HealthConnectDriver {
   initialize: () => Promise<boolean>;
   getSdkStatus: () => Promise<number>;
@@ -64,6 +144,12 @@ export interface HealthConnectDriver {
     recordType: T,
     options: HealthConnectReadOptions
   ) => Promise<{ records: HealthConnectRecordMap[T][]; pageToken?: string }>;
+  insertRecords?: (records: HealthConnectWriteRecord[]) => Promise<string[]>;
+  deleteRecordsByUuids?: (
+    recordType: HealthConnectWriteRecordType,
+    recordIdsList: string[],
+    clientRecordIdsList: string[]
+  ) => Promise<void>;
   getGrantedPermissions?: () => Promise<HealthConnectPermission[]>;
   openHealthConnectSettings?: () => void;
 }
@@ -82,6 +168,7 @@ export interface SyncHealthConnectDayResult {
   sleepHours: number | null;
   weightKg: number | null;
   workoutsImported: number;
+  exported?: PushHealthConnectResult;
   syncedAt: string;
 }
 
@@ -103,6 +190,7 @@ export interface SyncHealthConnectHistoryResult {
   sleepDaysImported: number;
   weightDaysImported: number;
   workoutsImported: number;
+  exported?: PushHealthConnectResult;
   earliestDate: string | null;
   latestDate: string | null;
   truncatedTo30Days: boolean;
@@ -126,6 +214,9 @@ async function resolveDriver(driver?: HealthConnectDriver | null): Promise<Healt
           records: HealthConnectRecordMap[typeof type][];
           pageToken?: string;
         }>,
+      insertRecords: (records) => mod.insertRecords(records as never),
+      deleteRecordsByUuids: (recordType, recordIdsList, clientRecordIdsList) =>
+        mod.deleteRecordsByUuids(recordType as never, recordIdsList, clientRecordIdsList),
       getGrantedPermissions: () =>
         mod.getGrantedPermissions() as unknown as Promise<HealthConnectPermission[]>,
       openHealthConnectSettings: () => mod.openHealthConnectSettings(),
@@ -314,8 +405,26 @@ export async function syncHealthConnectDay({
     workoutsImported += 1;
   }
 
+  let exported: PushHealthConnectResult | undefined;
+  if (hc.insertRecords) {
+    exported = await pushHabitFlowToHealthConnect({
+      db,
+      userId,
+      startDate: cleanDate,
+      endDate: cleanDate,
+      driver: hc,
+    });
+  }
+
   await kv.setItem(HEALTH_CONNECT_LAST_SYNC_KEY, syncedAt);
-  return { steps, sleepHours, weightKg, workoutsImported, syncedAt };
+  return {
+    steps,
+    sleepHours,
+    weightKg,
+    workoutsImported,
+    ...(exported ? { exported } : {}),
+    syncedAt,
+  };
 }
 
 export async function syncHealthConnectHistory({
@@ -491,6 +600,17 @@ export async function syncHealthConnectHistory({
     workoutsImported += 1;
   }
 
+  let exported: PushHealthConnectResult | undefined;
+  if (hc.insertRecords) {
+    exported = await pushHabitFlowToHealthConnect({
+      db,
+      userId,
+      startDate,
+      endDate: cleanEndDate,
+      driver: hc,
+    });
+  }
+
   const allDays = Array.from(new Set([...sortedTouchedDays, ...workoutDays])).sort();
   await kv.setItem(HEALTH_CONNECT_LAST_SYNC_KEY, syncedAt);
 
@@ -500,9 +620,360 @@ export async function syncHealthConnectHistory({
     sleepDaysImported,
     weightDaysImported,
     workoutsImported,
+    ...(exported ? { exported } : {}),
     earliestDate: allDays[0] ?? null,
     latestDate: allDays[allDays.length - 1] ?? null,
     truncatedTo30Days,
     syncedAt,
   };
+}
+
+// ============================================
+// OUTBOUND SYNC: HABITFLOW -> HEALTH CONNECT
+// (Nutrition, Hydration, Workouts/Walks, Weight — NEVER Steps or Sleep)
+// ============================================
+
+const RECORDING_METHOD_MANUAL_ENTRY = 3;
+
+export function mapMealTypeToHealthConnect(mealType: MealType): number {
+  switch (mealType) {
+    case 'breakfast':
+      return 1;
+    case 'lunch':
+      return 2;
+    case 'dinner':
+      return 3;
+    case 'snack':
+    case 'pre_workout':
+    case 'post_workout':
+    default:
+      return 4;
+  }
+}
+
+export function mapWorkoutToExerciseType(workoutType: WorkoutType, title?: string): number {
+  const lower = (title ?? '').toLowerCase();
+  if (/\bwalk(ing|s)?\b/.test(lower)) return 79; // WALKING
+  if (/\b(run|running|jog|jogging|sprint|5k|10k|marathon)\b/.test(lower)) return 56; // RUNNING
+  if (/\b(cycl(e|ing)|bik(e|ing)|spin)\b/.test(lower)) return 8; // BIKING
+  if (/\bswim(ming)?\b/.test(lower)) return 75; // SWIMMING_POOL
+  if (/\byoga\b/.test(lower)) return 83; // YOGA
+  if (/\b(stretch|stretching|mobility|rehab)\b/.test(lower)) return 74; // STRETCHING
+
+  switch (workoutType) {
+    case 'cardio':
+      return 79; // WALKING (safe general cardio/walk default)
+    case 'mobility':
+      return 74; // STRETCHING
+    case 'sports':
+      return 2; // BADMINTON / general sports
+    case 'push':
+    case 'pull':
+    case 'legs':
+    case 'upper':
+    case 'lower':
+    case 'full_body':
+    case 'strength':
+    default:
+      return 70; // STRENGTH_TRAINING
+  }
+}
+
+function toClientVersion(iso?: string): number {
+  const ms = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(ms) && ms > 0 ? Math.floor(ms) : 1;
+}
+
+function resolveInterval(baseIso: string | undefined, dateStr: string, durationMinutes: number): {
+  startTime: string;
+  endTime: string;
+} {
+  const parsed = baseIso ? Date.parse(baseIso) : NaN;
+  const startMs = Number.isFinite(parsed)
+    ? parsed
+    : Date.parse(`${dateStr.slice(0, 10)}T12:00:00.000Z`);
+  const safeDurationMs = Math.max(1, Math.round(durationMinutes)) * 60_000;
+  return {
+    startTime: new Date(startMs).toISOString(),
+    endTime: new Date(startMs + safeDurationMs).toISOString(),
+  };
+}
+
+function isDateInRange(dateStr: string, startDate: string, endDate: string): boolean {
+  const d = dateStr.slice(0, 10);
+  return d >= startDate.slice(0, 10) && d <= endDate.slice(0, 10);
+}
+
+function buildNutritionRecord(meal: MealLog): HealthConnectWriteRecord {
+  const { startTime, endTime } = resolveInterval(meal.loggedAt || meal.createdAt, meal.date, 15);
+  return {
+    recordType: 'Nutrition',
+    startTime,
+    endTime,
+    name: meal.name.trim() || 'Meal',
+    mealType: mapMealTypeToHealthConnect(meal.mealType),
+    ...(meal.calories > 0 ? { energy: { value: roundTwo(meal.calories), unit: 'kilocalories' } } : {}),
+    ...(meal.proteinG > 0 ? { protein: { value: roundTwo(meal.proteinG), unit: 'grams' } } : {}),
+    ...(meal.carbsG > 0
+      ? { totalCarbohydrate: { value: roundTwo(meal.carbsG), unit: 'grams' } }
+      : {}),
+    ...(meal.fatG > 0 ? { totalFat: { value: roundTwo(meal.fatG), unit: 'grams' } } : {}),
+    ...(meal.fiberG && meal.fiberG > 0
+      ? { dietaryFiber: { value: roundTwo(meal.fiberG), unit: 'grams' } }
+      : {}),
+    metadata: {
+      clientRecordId: `habitflow:meal:${meal.id}`,
+      clientRecordVersion: toClientVersion(meal.updatedAt),
+      recordingMethod: RECORDING_METHOD_MANUAL_ENTRY,
+    },
+  };
+}
+
+function buildExerciseRecords(workout: WorkoutSession): {
+  exercise: HealthConnectWriteRecord;
+  calories?: HealthConnectWriteRecord;
+} {
+  const { startTime, endTime } = resolveInterval(
+    workout.createdAt,
+    workout.date,
+    Math.max(1, workout.durationMinutes || 30)
+  );
+  const version = toClientVersion(workout.updatedAt);
+  const exercise: HealthConnectWriteRecord = {
+    recordType: 'ExerciseSession',
+    startTime,
+    endTime,
+    exerciseType: mapWorkoutToExerciseType(workout.workoutType, workout.title),
+    title: workout.title.trim() || 'HabitFlow Workout',
+    ...(workout.notes?.trim() ? { notes: workout.notes.trim() } : {}),
+    metadata: {
+      clientRecordId: `habitflow:workout:${workout.id}`,
+      clientRecordVersion: version,
+      recordingMethod: RECORDING_METHOD_MANUAL_ENTRY,
+    },
+  };
+  const calories: HealthConnectWriteRecord | undefined =
+    workout.estimatedCaloriesBurned && workout.estimatedCaloriesBurned > 0
+      ? {
+          recordType: 'ActiveCaloriesBurned',
+          startTime,
+          endTime,
+          energy: { value: roundTwo(workout.estimatedCaloriesBurned), unit: 'kilocalories' },
+          metadata: {
+            clientRecordId: `habitflow:calories:${workout.id}`,
+            clientRecordVersion: version,
+            recordingMethod: RECORDING_METHOD_MANUAL_ENTRY,
+          },
+        }
+      : undefined;
+  return { exercise, calories };
+}
+
+function hasWritePermission(
+  granted: readonly HealthConnectPermission[],
+  recordType: HealthConnectWriteRecordType
+): boolean {
+  return granted.some((p) => p.accessType === 'write' && p.recordType === recordType);
+}
+
+export async function pushHabitFlowToHealthConnect({
+  db,
+  userId,
+  startDate,
+  endDate,
+  driver,
+}: PushHealthConnectParams): Promise<PushHealthConnectResult> {
+  const empty: PushHealthConnectResult = {
+    mealsExported: 0,
+    workoutsExported: 0,
+    hydrationDaysExported: 0,
+    weightDaysExported: 0,
+    recordsDeleted: 0,
+  };
+
+  const hc = await resolveDriver(driver);
+  if (!hc?.insertRecords) return empty;
+  if (!(await hc.initialize())) return empty;
+
+  let granted: HealthConnectPermission[] = [...HEALTH_CONNECT_PERMISSIONS];
+  if (hc.getGrantedPermissions) {
+    try {
+      granted = await hc.getGrantedPermissions();
+    } catch {
+      return empty;
+    }
+  }
+
+  const canWriteNutrition = hasWritePermission(granted, 'Nutrition');
+  const canWriteHydration = hasWritePermission(granted, 'Hydration');
+  const canWriteExercise = hasWritePermission(granted, 'ExerciseSession');
+  const canWriteCalories = hasWritePermission(granted, 'ActiveCaloriesBurned');
+  const canWriteWeight = hasWritePermission(granted, 'Weight');
+
+  if (!canWriteNutrition && !canWriteHydration && !canWriteExercise && !canWriteWeight) {
+    return empty;
+  }
+
+  const [allMeals, allWorkouts, allDailyLogs] = await Promise.all([
+    db.getTable<MealLog>('mealLogs').whereEquals('userId', userId),
+    db.getTable<WorkoutSession>('workoutSessions').whereEquals('userId', userId),
+    db.getTable<FitnessDailyLog>('fitnessDailyLogs').whereEquals('userId', userId),
+  ]);
+
+  const toInsert: HealthConnectWriteRecord[] = [];
+  const deletedMealClientIds: string[] = [];
+  const deletedWorkoutClientIds: string[] = [];
+  const deletedCalorieClientIds: string[] = [];
+
+  let mealsExported = 0;
+  let workoutsExported = 0;
+  let hydrationDaysExported = 0;
+  let weightDaysExported = 0;
+
+  if (canWriteNutrition) {
+    for (const meal of allMeals) {
+      if (!isDateInRange(meal.date, startDate, endDate)) continue;
+      if (meal.deletedAt) {
+        deletedMealClientIds.push(`habitflow:meal:${meal.id}`);
+        continue;
+      }
+      toInsert.push(buildNutritionRecord(meal));
+      mealsExported += 1;
+    }
+  }
+
+  if (canWriteExercise) {
+    for (const workout of allWorkouts) {
+      if (!isDateInRange(workout.date, startDate, endDate)) continue;
+      // Never write back workouts originally imported from Health Connect
+      if (typeof workout.source === 'string' && workout.source.startsWith('health_connect:')) {
+        continue;
+      }
+      if (workout.deletedAt) {
+        deletedWorkoutClientIds.push(`habitflow:workout:${workout.id}`);
+        if (canWriteCalories) deletedCalorieClientIds.push(`habitflow:calories:${workout.id}`);
+        continue;
+      }
+      const { exercise, calories } = buildExerciseRecords(workout);
+      toInsert.push(exercise);
+      if (canWriteCalories && calories) toInsert.push(calories);
+      workoutsExported += 1;
+    }
+  }
+
+  for (const log of allDailyLogs) {
+    if (log.deletedAt || !isDateInRange(log.date, startDate, endDate)) continue;
+    const day = log.date.slice(0, 10);
+    const version = toClientVersion(log.updatedAt);
+
+    if (canWriteHydration && typeof log.waterMl === 'number' && log.waterMl > 0) {
+      toInsert.push({
+        recordType: 'Hydration',
+        startTime: `${day}T00:00:00.000Z`,
+        endTime: `${day}T23:59:00.000Z`,
+        volume: { value: Math.round(log.waterMl), unit: 'milliliters' },
+        metadata: {
+          clientRecordId: `habitflow:hydration:${day}`,
+          clientRecordVersion: version,
+          recordingMethod: RECORDING_METHOD_MANUAL_ENTRY,
+        },
+      });
+      hydrationDaysExported += 1;
+    }
+
+    if (canWriteWeight && typeof log.weightKg === 'number' && log.weightKg > 0) {
+      toInsert.push({
+        recordType: 'Weight',
+        time: `${day}T08:00:00.000Z`,
+        weight: { value: roundTwo(log.weightKg), unit: 'kilograms' },
+        metadata: {
+          clientRecordId: `habitflow:weight:${day}`,
+          clientRecordVersion: version,
+          recordingMethod: RECORDING_METHOD_MANUAL_ENTRY,
+        },
+      });
+      weightDaysExported += 1;
+    }
+  }
+
+  // Insert in chunks of 100 to respect Health Connect IPC payload limits
+  if (toInsert.length > 0) {
+    const CHUNK = 100;
+    for (let i = 0; i < toInsert.length; i += CHUNK) {
+      try {
+        await hc.insertRecords(toInsert.slice(i, i + CHUNK));
+      } catch {
+        // Best-effort chunked write so one bad record doesn't block the rest
+      }
+    }
+  }
+
+  let recordsDeleted = 0;
+  if (hc.deleteRecordsByUuids) {
+    if (deletedMealClientIds.length > 0) {
+      try {
+        await hc.deleteRecordsByUuids('Nutrition', [], deletedMealClientIds);
+        recordsDeleted += deletedMealClientIds.length;
+      } catch {
+        // Ignore delete errors if record was never pushed
+      }
+    }
+    if (deletedWorkoutClientIds.length > 0) {
+      try {
+        await hc.deleteRecordsByUuids('ExerciseSession', [], deletedWorkoutClientIds);
+        recordsDeleted += deletedWorkoutClientIds.length;
+      } catch {
+        // Ignore delete errors if record was never pushed
+      }
+    }
+    if (deletedCalorieClientIds.length > 0) {
+      try {
+        await hc.deleteRecordsByUuids('ActiveCaloriesBurned', [], deletedCalorieClientIds);
+      } catch {
+        // Ignore delete errors if record was never pushed
+      }
+    }
+  }
+
+  return {
+    mealsExported,
+    workoutsExported,
+    hydrationDaysExported,
+    weightDaysExported,
+    recordsDeleted,
+  };
+}
+
+let autoPushTimer: ReturnType<typeof setTimeout> | null = null;
+let suppressAutoPush = false;
+
+export function setHealthConnectAutoPushSuppressed(suppressed: boolean): void {
+  suppressAutoPush = suppressed;
+}
+
+/**
+ * Debounced silent background push to Health Connect whenever a fitness mutation
+ * occurs in HabitFlow (meal logged/edited/deleted, workout saved/deleted, water, weight).
+ * Covers the last 2 days so late-night / yesterday edits are always mirrored cleanly.
+ */
+export function scheduleHealthConnectAutoPush(params: {
+  db: LocalDatabaseAdapter;
+  userId: string;
+  dateStr?: string;
+  delayMs?: number;
+}): void {
+  if (suppressAutoPush) return;
+  if (autoPushTimer) clearTimeout(autoPushTimer);
+  autoPushTimer = setTimeout(() => {
+    autoPushTimer = null;
+    if (suppressAutoPush) return;
+    const endDate = (params.dateStr ?? getIstIsoDate()).slice(0, 10);
+    const startDate = shiftIsoDate(endDate, -1);
+    void pushHabitFlowToHealthConnect({
+      db: params.db,
+      userId: params.userId,
+      startDate,
+      endDate,
+    }).catch(() => undefined);
+  }, params.delayMs ?? 1500);
 }
